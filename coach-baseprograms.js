@@ -240,6 +240,7 @@ async function openBaseProgramEditor(bpId) {
     cycles: bp.cycles || [],
     hierarchy: bp.hierarchy || null
   };
+  _bpUnlockedMicros = new Set(Array.isArray(bp.unlockedMicros) ? bp.unlockedMicros : []);
   
   // Migrer les cycles vers hiérarchie si nécessaire
   if (!_bpProgramData.hierarchy && _bpProgramData.cycles.length > 0) {

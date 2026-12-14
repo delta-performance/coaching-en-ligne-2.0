@@ -108,13 +108,23 @@ async function bpToggleCycleUnlock(id) {
   
   if (_bpUnlockedMicros.has(unlockKey)) {
     _bpUnlockedMicros.delete(unlockKey);
-    toast('Cycle verrouillé', 'i');
   } else {
     _bpUnlockedMicros.add(unlockKey);
-    toast('Cycle accessible au client', 's');
   }
   
-  bpRenderCycleStatus();
+  currentBaseProgram.unlockedMicros = Array.from(_bpUnlockedMicros);
+  try {
+    await bpSaveHierarchy();
+    bpRenderCycleStatus();
+    toast(_bpUnlockedMicros.has(unlockKey) ? 'Cycle accessible au client' : 'Cycle verrouillé',
+      _bpUnlockedMicros.has(unlockKey) ? 's' : 'i');
+  } catch (e) {
+    if (_bpUnlockedMicros.has(unlockKey)) _bpUnlockedMicros.delete(unlockKey);
+    else _bpUnlockedMicros.add(unlockKey);
+    currentBaseProgram.unlockedMicros = Array.from(_bpUnlockedMicros);
+    bpRenderCycleStatus();
+    toast('Erreur sauvegarde des accès', 'e');
+  }
 }
 
 async function bpDeleteCycleBtn(id) {

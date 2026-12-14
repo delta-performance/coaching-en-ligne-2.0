@@ -246,7 +246,7 @@ async function createClient() {
   };
   
   await window.fdb.setDoc(window.fdb.doc(window.db,'apps',APP_ID,'clients',newId,'data','hierarchy'), initHierarchy);
-  await window.fdb.setDoc(window.fdb.doc(window.db,'apps',APP_ID,'clients',newId,'data','unlock'), { unlocked: [1], archived: [] });
+  await window.fdb.setDoc(window.fdb.doc(window.db,'apps',APP_ID,'clients',newId,'data','unlock'), { unlocked: ['1-1-1'], archived: [] });
   
   closeModal('modal-add-client');
   ['nc-prenom','nc-email','nc-phone','nc-password','nc-code','nc-objectif'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
@@ -711,8 +711,9 @@ async function bulkDelete() {
 function renderUnlockGrid() {
   const g = document.getElementById('unlock-grid'); if (!g) return;
   g.innerHTML = clientProgram.map(c => {
-    const on = clientUnlocked.has(c.id); const arc = clientArchived.has(c.id);
-    return `<label onclick="toggleUnlock(${c.id})" style="display:flex;flex-direction:column;align-items:center;gap:.4rem;padding:.75rem;border-radius:1rem;border:1px solid ${on?'rgba(240,165,0,.5)':'var(--border)'};background:${on?'rgba(240,165,0,.08)':'var(--surface)'};cursor:pointer">
+    const unlockKey = getClientUnlockKey(c);
+    const on = clientUnlocked.has(unlockKey); const arc = clientArchived.has(c.id);
+    return `<label onclick="toggleUnlock(${c.id},${c.macroId ?? 'null'},${c.mesoId ?? 'null'})" style="display:flex;flex-direction:column;align-items:center;gap:.4rem;padding:.75rem;border-radius:1rem;border:1px solid ${on?'rgba(240,165,0,.5)':'var(--border)'};background:${on?'rgba(240,165,0,.08)':'var(--surface)'};cursor:pointer">
       <span style="font-family:'Barlow Condensed',sans-serif;font-size:.65rem;font-weight:900;font-style:italic;text-transform:uppercase;color:${on?'var(--gold)':'var(--muted)'}">C${c.id}</span>
       ${arc?'<span style="font-size:.5rem;color:var(--muted)">arch.</span>':''}
       <div style="width:1.25rem;height:1.25rem;border-radius:.375rem;border:2px solid ${on?'var(--gold)':'var(--muted)'};background:${on?'var(--gold)':'transparent'};display:flex;align-items:center;justify-content:center">
@@ -721,7 +722,13 @@ function renderUnlockGrid() {
     </label>`;
   }).join('');
 }
-function toggleUnlock(id) { if (clientUnlocked.has(id)) clientUnlocked.delete(id); else clientUnlocked.add(id); renderUnlockGrid(); }
+function toggleUnlock(id, macroId = null, mesoId = null) {
+  const cycle = clientProgram.find(c => c.id === id && (macroId == null || c.macroId === macroId) && (mesoId == null || c.mesoId === mesoId));
+  if (!cycle) return;
+  const unlockKey = getClientUnlockKey(cycle);
+  if (clientUnlocked.has(unlockKey)) clientUnlocked.delete(unlockKey); else clientUnlocked.add(unlockKey);
+  renderUnlockGrid();
+}
 async function saveUnlock() {
   if (!currentClient) return;
   try { await saveClientUnlock(currentClient.id); renderClientGrid(); toast('Accès enregistré','s'); }
