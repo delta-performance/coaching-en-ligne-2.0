@@ -389,7 +389,11 @@ function renderClientGrid() {
       const macros = getVisibleMacros();
       macros.forEach(macro => {
         (macro.mesos || []).filter(m => !m.hidden).forEach(meso => {
-          allMicros = allMicros.concat(meso.micros || []);
+          allMicros = allMicros.concat((meso.micros || []).map(micro => ({
+            ...micro,
+            macroId: macro.id,
+            mesoId: meso.id
+          })));
         });
       });
     }
