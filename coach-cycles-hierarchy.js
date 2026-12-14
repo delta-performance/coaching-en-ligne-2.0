@@ -881,24 +881,30 @@ async function duplicateMicroCycle(macroId, mesoId, microId) {
 }
 
 // Fonction pour toggle unlock/verrouiller un microcycle
-function toggleUnlockMicro(macroId, mesoId, microId) {
+async function toggleUnlockMicro(macroId, mesoId, microId) {
   if (!window.currentClient) return;
   
   const micro = getMicroById(macroId, mesoId, microId);
   if (!micro) return;
   
-  // Utiliser le clientUnlocked global avec une clé composite
   const unlockKey = `${macroId}-${mesoId}-${microId}`;
+  const wasUnlocked = window.clientUnlocked.has(unlockKey);
   if (window.clientUnlocked.has(unlockKey)) {
     window.clientUnlocked.delete(unlockKey);
   } else {
     window.clientUnlocked.add(unlockKey);
   }
   
-  // Sauvegarder et rafraîchir
-  if (typeof saveClientUnlock === 'function') {
-    saveClientUnlock(window.currentClient.id);
+  try {
+    await saveClientUnlock(window.currentClient.id);
+  } catch (e) {
+    if (wasUnlocked) window.clientUnlocked.add(unlockKey);
+    else window.clientUnlocked.delete(unlockKey);
+    console.error('Unable to save client cycle access', e);
+    toast('Erreur sauvegarde de l’accès', 'e');
+    return;
   }
+
   renderHierarchy();
   
   const isUnlocked = window.clientUnlocked.has(unlockKey);

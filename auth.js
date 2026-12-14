@@ -463,6 +463,7 @@ function doLogout() {
   localStorage.removeItem(_CODE_SESSION_KEY);
   localStorage.removeItem(_CREDENTIALS_KEY);
   _auth.signOut().catch(() => {});
+  if (typeof stopClientDataListeners === 'function') stopClientDataListeners();
   currentUser = null; currentClient = null;
   currentAuthUser = null;
   currentUserRole = 'guest';
