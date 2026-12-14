@@ -2,6 +2,9 @@
 if (typeof workoutData === 'undefined') window.workoutData = {};
 if (typeof _weightHistory === 'undefined') window._weightHistory = [];
 
+let unsubClientUnlock = null;
+let unsubBaseProgram = null;
+
 function getClientUnlockKey(cycle) {
   return cycle?.macroId != null && cycle?.mesoId != null
     ? `${cycle.macroId}-${cycle.mesoId}-${cycle.id}`
@@ -9,6 +12,8 @@ function getClientUnlockKey(cycle) {
 }
 
 async function loadClientData(clientId) {
+  if (unsubClientUnlock) { unsubClientUnlock(); unsubClientUnlock = null; }
+  if (unsubBaseProgram) { unsubBaseProgram(); unsubBaseProgram = null; }
   try {
     console.log('loadClientData started for', clientId);
     
@@ -25,7 +30,7 @@ async function loadClientData(clientId) {
     
     // Vérifier si le client utilise un programme de base (générique)
     const useBaseProgram = clientProfile?.programMode === 'generic' && clientProfile?.baseProgramId;
-    let baseProgramUnlocks = [];
+    let baseProgramUnlocks = new Set();
     
     // Un programme générique doit toujours utiliser la hiérarchie partagée,
     // même si une ancienne hiérarchie personnalisée existe encore chez le client.
@@ -34,7 +39,7 @@ async function loadClientData(clientId) {
       console.log('Loading shared base program:', clientProfile.baseProgramId);
       const bpDoc = await window.fdb.getDoc(window.fdb.doc(window.db,'apps',APP_ID,'basePrograms',clientProfile.baseProgramId));
       const baseProgram = bpDoc.exists ? (bpDoc.data() || {}) : {};
-      baseProgramUnlocks = Array.isArray(baseProgram.unlockedMicros) ? baseProgram.unlockedMicros : [];
+      baseProgramUnlocks = new Set(Array.isArray(baseProgram.unlockedMicros) ? baseProgram.unlockedMicros : []);
       if (baseProgram.hierarchy?.macros) {
         window.clientProgramHierarchy = { macros: baseProgram.hierarchy.macros };
         if (typeof syncClientProgram === 'function') {
@@ -103,6 +108,7 @@ async function loadClientData(clientId) {
       });
     }
     if (migratedUnlocks) await saveClientUnlock(clientId);
+    const clientSpecificUnlocks = new Set(clientUnlocked);
     baseProgramUnlocks.forEach(key => clientUnlocked.add(key));
     
     // Charger l'historique poids (toujours individuel)
@@ -145,12 +151,49 @@ async function loadClientData(clientId) {
         if (currentClient && !document.getElementById('sub-logs').classList.contains('hidden')) renderLogs();
       }
     );
+
+    const applyUnlockState = () => {
+      if (currentClient?.id !== clientId && currentUser?.id !== clientId) return;
+      clientUnlocked = new Set(clientSpecificUnlocks);
+      baseProgramUnlocks.forEach(key => clientUnlocked.add(key));
+      renderClientGrid();
+      if (currentUser?.isCoach && currentClient?.id === clientId && typeof renderHierarchy === 'function') {
+        renderHierarchy();
+      }
+    };
+    const unlockRef = window.fdb.doc(window.db,'apps',APP_ID,'clients',clientId,'data','unlock');
+    unsubClientUnlock = window.fdb.onSnapshot(unlockRef, snap => {
+      if (!snap.exists || (currentClient?.id !== clientId && currentUser?.id !== clientId)) return;
+      const data = snap.data() || {};
+      clientSpecificUnlocks.clear();
+      (data.unlocked || []).forEach(key => clientSpecificUnlocks.add(key));
+      clientArchived = new Set(data.archived || []);
+      applyUnlockState();
+    });
+    if (useBaseProgram) {
+      const baseProgramRef = window.fdb.doc(window.db,'apps',APP_ID,'basePrograms',clientProfile.baseProgramId);
+      unsubBaseProgram = window.fdb.onSnapshot(baseProgramRef, snap => {
+        if (!snap.exists || (currentClient?.id !== clientId && currentUser?.id !== clientId)) return;
+        const data = snap.data() || {};
+        baseProgramUnlocks = new Set(Array.isArray(data.unlockedMicros) ? data.unlockedMicros : []);
+        if (data.hierarchy?.macros) {
+          window.clientProgramHierarchy = { macros: data.hierarchy.macros };
+          if (typeof syncClientProgram === 'function') syncClientProgram();
+        }
+        applyUnlockState();
+      });
+    }
     
     console.log('loadClientData completed successfully');
   } catch(e) { 
     console.error('loadClientData error:', e); 
     toast('Erreur chargement', 'e'); 
   }
+}
+
+function stopClientDataListeners() {
+  if (unsubClientUnlock) { unsubClientUnlock(); unsubClientUnlock = null; }
+  if (unsubBaseProgram) { unsubBaseProgram(); unsubBaseProgram = null; }
 }
 
 async function saveClientProgram(clientId) {
