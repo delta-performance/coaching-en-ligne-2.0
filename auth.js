@@ -1,5 +1,7 @@
 const _CODE_SESSION_KEY = 'delta-code-session';
 const _CREDENTIALS_KEY = 'delta-credentials';
+let _pendingGoogleCredential = null;
+let _pendingGoogleEmail = '';
 
 async function findClientByAccessCode(rawCode) {
   const code = String(rawCode || '').trim().toUpperCase();
@@ -39,7 +41,8 @@ async function findClientByAuthUid(uid, email = '') {
   let found = null;
   snap.forEach(d => {
     const c = d.data() || {};
-    if ((uid && c.authUid === uid) || (email && String(c.email || '').toLowerCase() === email.toLowerCase())) {
+    const clientEmail = String(c.email || '').trim().toLowerCase();
+    if ((uid && c.authUid === uid) || (email && clientEmail === email.trim().toLowerCase())) {
       found = { id: d.id, ...c };
     }
   });
@@ -292,7 +295,8 @@ async function doClientLogin() {
   }
   try {
     await _auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
-    await _auth.signInWithEmailAndPassword(email, password);
+    const credential = await _auth.signInWithEmailAndPassword(email, password);
+    await _linkPendingGoogleCredential(credential.user);
     if (errEl) errEl.classList.add('hidden');
   } catch (e) {
     console.error(e);
@@ -313,8 +317,42 @@ async function doGoogleLogin() {
   }
 }
 
+async function _linkPendingGoogleCredential(user) {
+  if (!_pendingGoogleCredential) return;
+  if (_pendingGoogleEmail && String(user.email || '').trim().toLowerCase() !== _pendingGoogleEmail) {
+    toast('Le mot de passe saisi ne correspond pas à l’email Google.', 'e', 6000);
+    return;
+  }
+  try {
+    await user.linkWithCredential(_pendingGoogleCredential);
+    _pendingGoogleCredential = null;
+    _pendingGoogleEmail = '';
+    toast('Google est maintenant lié à ton compte.', 's');
+  } catch (e) {
+    console.error('Google account linking failed', e);
+    toast(e.code === 'auth/credential-already-in-use'
+      ? 'Ce compte Google est déjà lié à un autre compte.'
+      : 'Connexion réussie, mais la liaison Google a échoué. Réessaie depuis ton compte.', 'e', 6000);
+  }
+}
+
 function _googleLoginError(e) {
   if (!e || ['auth/popup-closed-by-user', 'auth/cancelled-popup-request'].includes(e.code)) return;
+  if (e.code === 'auth/account-exists-with-different-credential') {
+    _pendingGoogleCredential = firebase.auth.GoogleAuthProvider.credentialFromError(e);
+    _pendingGoogleEmail = String(e.email || '').trim().toLowerCase();
+    const clientMode = !document.getElementById('login-client-mode')?.classList.contains('hidden');
+    const emailInput = document.getElementById(clientMode ? 'login-client-email' : 'login-email');
+    const errorEl = document.getElementById(clientMode ? 'login-error-client' : 'login-error-coach');
+    if (emailInput && _pendingGoogleEmail) emailInput.value = _pendingGoogleEmail;
+    if (errorEl) {
+      errorEl.textContent = 'Cet email a déjà un compte avec mot de passe. Saisis ce mot de passe puis clique sur « Se connecter » pour lier Google.';
+      errorEl.classList.remove('hidden');
+    } else {
+      toast('Connecte-toi avec ton mot de passe une fois pour lier Google à ce compte.', 'i', 6000);
+    }
+    return;
+  }
   console.error(e);
   const msgs = {
     'auth/operation-not-allowed': 'Connexion Google pas encore activée (console Firebase).',
@@ -345,7 +383,8 @@ async function doCoachLogin() {
     localStorage.removeItem(_CREDENTIALS_KEY);
     
     await _auth.setPersistence(remember ? firebase.auth.Auth.Persistence.LOCAL : firebase.auth.Auth.Persistence.SESSION);
-    await _auth.signInWithEmailAndPassword(email, password);
+    const credential = await _auth.signInWithEmailAndPassword(email, password);
+    await _linkPendingGoogleCredential(credential.user);
     errEl.classList.add('hidden');
   } catch (e) {
     console.error(e);

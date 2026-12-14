@@ -2,6 +2,12 @@
 if (typeof workoutData === 'undefined') window.workoutData = {};
 if (typeof _weightHistory === 'undefined') window._weightHistory = [];
 
+function getClientUnlockKey(cycle) {
+  return cycle?.macroId != null && cycle?.mesoId != null
+    ? `${cycle.macroId}-${cycle.mesoId}-${cycle.id}`
+    : cycle?.id;
+}
+
 async function loadClientData(clientId) {
   try {
     console.log('loadClientData started for', clientId);
@@ -19,10 +25,29 @@ async function loadClientData(clientId) {
     
     // Vérifier si le client utilise un programme de base (générique)
     const useBaseProgram = clientProfile?.programMode === 'generic' && clientProfile?.baseProgramId;
+    let baseProgramUnlocks = [];
     
-    // CHARGEMENT UNIQUEMENT DEPUIS HIERARCHY
+    // Un programme générique doit toujours utiliser la hiérarchie partagée,
+    // même si une ancienne hiérarchie personnalisée existe encore chez le client.
     const hierarchyDoc = await window.fdb.getDoc(window.fdb.doc(window.db,'apps',APP_ID,'clients',clientId,'data','hierarchy'));
-    if (hierarchyDoc.exists && hierarchyDoc.data().macros) {
+    if (useBaseProgram) {
+      console.log('Loading shared base program:', clientProfile.baseProgramId);
+      const bpDoc = await window.fdb.getDoc(window.fdb.doc(window.db,'apps',APP_ID,'basePrograms',clientProfile.baseProgramId));
+      const baseProgram = bpDoc.exists ? (bpDoc.data() || {}) : {};
+      baseProgramUnlocks = Array.isArray(baseProgram.unlockedMicros) ? baseProgram.unlockedMicros : [];
+      if (baseProgram.hierarchy?.macros) {
+        window.clientProgramHierarchy = { macros: baseProgram.hierarchy.macros };
+        if (typeof syncClientProgram === 'function') {
+          syncClientProgram();
+        }
+      } else if (hierarchyDoc.exists && hierarchyDoc.data().macros) {
+        window.clientProgramHierarchy = { macros: hierarchyDoc.data().macros };
+        if (typeof syncClientProgram === 'function') syncClientProgram();
+      } else {
+        window.clientProgramHierarchy = { macros: [] };
+        clientProgram = [];
+      }
+    } else if (hierarchyDoc.exists && hierarchyDoc.data().macros) {
       window.clientProgramHierarchy = { macros: hierarchyDoc.data().macros };
       console.log('Client hierarchy loaded:', window.clientProgramHierarchy.macros.length, 'macros');
       
@@ -48,24 +73,6 @@ async function loadClientData(clientId) {
         clientProgram = allMicros.filter(m => !m.archived);
         clientArchived = new Set(allMicros.filter(m => m.archived).map(m => m.id));
       }
-    } else if (useBaseProgram) {
-      // Pas de hiérarchie client: charger depuis le programme de base
-      console.log('No client hierarchy, loading from base program:', clientProfile.baseProgramId);
-      const bpDoc = await window.fdb.getDoc(window.fdb.doc(window.db,'apps',APP_ID,'basePrograms',clientProfile.baseProgramId));
-      if (bpDoc.exists && bpDoc.data().hierarchy && bpDoc.data().hierarchy.macros) {
-        window.clientProgramHierarchy = { macros: bpDoc.data().hierarchy.macros };
-        console.log('Base program hierarchy loaded:', window.clientProgramHierarchy.macros.length, 'macros');
-        
-        // Synchroniser
-        if (typeof syncClientProgram === 'function') {
-          syncClientProgram();
-        }
-      } else {
-        // Fallback: créer une hiérarchie par défaut
-        console.log('Creating default hierarchy');
-        window.clientProgramHierarchy = { macros: [] };
-        clientProgram = [];
-      }
     } else {
       // Pas de hiérarchie: créer une hiérarchie par défaut pour nouveau client
       console.log('No hierarchy found, creating default');
@@ -83,6 +90,20 @@ async function loadClientData(clientId) {
       clientUnlocked = new Set(unlockDoc.data().unlocked || []);
       clientArchived = new Set(unlockDoc.data().archived || []);
     } else { clientUnlocked = new Set(); clientArchived = new Set(); await saveClientUnlock(clientId); }
+    let migratedUnlocks = false;
+    if (typeof getAllMicros === 'function') {
+      Array.from(clientUnlocked).forEach(key => {
+        if (!/^\d+$/.test(String(key))) return;
+        const matches = getAllMicros().filter(micro => String(micro.id) === String(key));
+        if (matches.length !== 1) return;
+        const micro = matches[0];
+        clientUnlocked.delete(key);
+        clientUnlocked.add(`${micro.macroId}-${micro.mesoId}-${micro.id}`);
+        migratedUnlocks = true;
+      });
+    }
+    if (migratedUnlocks) await saveClientUnlock(clientId);
+    baseProgramUnlocks.forEach(key => clientUnlocked.add(key));
     
     // Charger l'historique poids (toujours individuel)
     try {
@@ -338,7 +359,7 @@ function renderClientGrid() {
     sorted.forEach(c => {
       const isArch = clientArchived.has(c.id);
       // Clé unlock complète si macro/meso disponibles
-      const unlockKey = c.macroId && c.mesoId ? `${c.macroId}-${c.mesoId}-${c.id}` : `${c.id}`;
+      const unlockKey = getClientUnlockKey(c);
       const isUnlock = clientUnlocked.has(unlockKey);
       const active = getActiveSessions(c);
       // Utiliser macroId et mesoId si disponibles, sinon juste micro.id

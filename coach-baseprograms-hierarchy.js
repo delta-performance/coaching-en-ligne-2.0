@@ -590,7 +590,7 @@ async function bpDuplicateMicroCycle(macroId, mesoId, microId) {
   return { macroId, mesoId, microId: newMicro.id };
 }
 
-function bpToggleUnlockMicro(macroId, mesoId, microId) {
+async function bpToggleUnlockMicro(macroId, mesoId, microId) {
   const micro = bpGetMicroById(macroId, mesoId, microId);
   if (!micro) return;
   
@@ -603,10 +603,19 @@ function bpToggleUnlockMicro(macroId, mesoId, microId) {
     _bpUnlockedMicros.add(unlockKey);
   }
   
-  bpRenderHierarchy();
-  
   const isUnlocked = _bpUnlockedMicros.has(unlockKey);
-  toast(isUnlocked ? 'Microcycle accessible au client' : 'Microcycle verrouillé', isUnlocked ? 's' : 'i');
+  currentBaseProgram.unlockedMicros = Array.from(_bpUnlockedMicros);
+  try {
+    await bpSaveHierarchy();
+    bpRenderHierarchy();
+    toast(isUnlocked ? 'Microcycle accessible au client' : 'Microcycle verrouillé', isUnlocked ? 's' : 'i');
+  } catch (e) {
+    if (isUnlocked) _bpUnlockedMicros.delete(unlockKey);
+    else _bpUnlockedMicros.add(unlockKey);
+    currentBaseProgram.unlockedMicros = Array.from(_bpUnlockedMicros);
+    bpRenderHierarchy();
+    toast('Erreur sauvegarde des accès', 'e');
+  }
 }
 
 function bpIsMicroUnlocked(macroId, mesoId, microId) {
