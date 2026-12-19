@@ -115,7 +115,7 @@ function renderClientMobileHome() {
       ${session.rest ? `<span>Repos ${h(session.rest)}</span>` : ''}
       ${session.tours ? `<span>${h(session.tours)} tour${session.tours === '1' ? '' : 's'}</span>` : ''}
     </div>
-    <button class="btn btn-primary" type="button" onclick="${startExpression}">Commencer la séance <span aria-hidden="true">→</span></button>
+    <button class="btn btn-primary" type="button" onclick="${h(startExpression)}">Commencer la séance <span aria-hidden="true">→</span></button>
     <button class="mobile-link-button" type="button" onclick="switchClientTab('planning')">Voir tout le planning</button>`;
   if (weekRoot) {
     const count = _mobileSessionCandidates().length;
@@ -231,6 +231,7 @@ function _installClientMobileWrappers() {
     window.loadClientData = async function (...args) {
       const result = await window._clientMobileLoadData.apply(this, args);
       if (currentUser && !currentUser.isCoach) {
+        document.body.classList.add('client-mode');
         renderClientMobileHome();
         const themeSelect = document.getElementById('client-theme-mode');
         if (themeSelect) themeSelect.value = getThemeMode();
@@ -242,7 +243,12 @@ function _installClientMobileWrappers() {
     window._clientMobileEnterApp = window.enterApp;
     window.enterApp = function (...args) {
       const result = window._clientMobileEnterApp.apply(this, args);
-      if (currentUser && !currentUser.isCoach) switchClientMobileTab('home');
+      if (currentUser && !currentUser.isCoach) {
+        document.body.classList.add('client-mode');
+        switchClientMobileTab('home');
+      } else {
+        document.body.classList.remove('client-mode');
+      }
       return result;
     };
   }
