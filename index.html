@@ -7,6 +7,7 @@
 <link rel="icon" type="image/jpeg" href="Source%20de%20donne%CC%81es/LOGO%20DELTA%202023.jpg?v=523f951e41ee">
 <link rel="manifest" href="manifest.json?v=0c06a06c7f7a">
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=e71ccd590474">
+<link rel="stylesheet" href="client-mobile.css?v=b602afe1d600">
 <meta name="theme-color" content="#080c12">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -924,15 +925,31 @@ select.inp option{background:var(--surface);}
           <p style="color:var(--muted);margin-top:.5rem">Bienvenu dans ton programme.</p>
         </header>
         <!-- Onglets client -->
-        <div style="display:flex;gap:.5rem;margin-bottom:1.5rem;border-bottom:1px solid var(--border);padding-bottom:0">
+        <div id="client-desktop-tabs" style="display:flex;gap:.5rem;margin-bottom:1.5rem;border-bottom:1px solid var(--border);padding-bottom:0">
           <button id="ctab-programme" onclick="switchClientTab('programme')" class="sub-tab-pill on" style="font-size:.75rem">Programme</button>
           <button id="ctab-tracking" onclick="switchClientTab('tracking')" class="sub-tab-pill off" style="font-size:.75rem">Suivi</button>
           <button id="ctab-nutrition" onclick="switchClientTab('nutrition')" class="sub-tab-pill off" style="font-size:.75rem">Nutrition</button>
           <button id="ctab-documents" onclick="switchClientTab('documents')" class="sub-tab-pill off" style="font-size:.75rem">Mes Documents</button>
+          <button id="ctab-settings" onclick="switchClientTab('settings')" class="sub-tab-pill off" style="font-size:.75rem">Paramètres</button>
+        </div>
+        <div id="client-tab-home" class="hidden">
+          <section class="mobile-next-session">
+            <span class="mobile-eyebrow">TA PROCHAINE SÉANCE</span>
+            <div id="client-next-session-card"></div>
+          </section>
+          <div class="mobile-home-secondary">
+            <section class="mobile-home-card">
+              <span class="mobile-eyebrow">CETTE SEMAINE</span>
+              <div id="client-mobile-week-summary"></div>
+            </section>
+            <section id="client-mobile-status-card" class="mobile-home-card">
+              <span class="mobile-eyebrow">TON ESPACE</span>
+              <p>Retrouve ton programme, tes séances et ton suivi ici.</p>
+            </section>
+          </div>
         </div>
         <!-- Tab: Programme -->
         <div id="client-tab-programme" style="width:100%;max-width:100%;">
-          <div id="client-equipment-panel" style="margin-bottom:1rem"></div>
           <div id="cycles-grid" style="width:100%;"></div>
           <div id="archive-section" class="hidden" style="margin-top:2rem">
             <button onclick="toggleArchive()" style="display:flex;align-items:center;gap:.75rem;color:var(--muted);background:none;border:none;cursor:pointer;font-family:'Barlow Condensed',sans-serif;font-weight:700;font-style:italic;font-size:.75rem;text-transform:uppercase;letter-spacing:.1em;margin-bottom:1.5rem">
@@ -954,17 +971,53 @@ select.inp option{background:var(--surface);}
         <div id="client-tab-nutrition" class="hidden">
           <div id="client-nutrition-section"></div>
         </div>
+        <div id="client-tab-settings" class="hidden">
+          <section class="mobile-settings-card">
+            <span class="mobile-eyebrow">APPARENCE</span>
+            <h3>Thème</h3>
+            <p>Choisis une apparence ou suis automatiquement la préférence de ton téléphone.</p>
+            <label for="client-theme-mode">Thème de l’application</label>
+            <select id="client-theme-mode" class="inp" onchange="setThemeMode(this.value)">
+              <option value="auto">Automatique · téléphone</option>
+              <option value="light">Clair</option>
+              <option value="dark">Sombre</option>
+            </select>
+          </section>
+          <div id="client-equipment-panel"></div>
+          <section class="mobile-settings-card">
+            <span class="mobile-eyebrow">ESPACE CLIENT</span>
+            <button class="btn btn-ghost" type="button" onclick="switchClientTab('documents')">Documents et profil <span aria-hidden="true">→</span></button>
+            <a href="privacy.html">Confidentialité et gestion des données</a>
+          </section>
+        </div>
       </div>
+      <nav id="client-bottom-nav" class="client-bottom-nav" aria-label="Navigation principale client">
+        <button type="button" data-client-bottom-tab="home" aria-current="page" onclick="switchClientTab('home')">
+          <span class="client-bottom-icon" aria-hidden="true">◉</span><span>Séance</span>
+        </button>
+        <button type="button" data-client-bottom-tab="planning" onclick="switchClientTab('planning')">
+          <span class="client-bottom-icon" aria-hidden="true">▦</span><span>Planning</span>
+        </button>
+        <button type="button" data-client-bottom-tab="nutrition" onclick="switchClientTab('nutrition')">
+          <span class="client-bottom-icon" aria-hidden="true">●</span><span>Nutrition</span>
+        </button>
+        <button type="button" data-client-bottom-tab="tracking" onclick="switchClientTab('tracking')">
+          <span class="client-bottom-icon" aria-hidden="true">⌁</span><span>Suivi</span>
+        </button>
+        <button type="button" data-client-bottom-tab="settings" onclick="switchClientTab('settings')">
+          <span class="client-bottom-icon" aria-hidden="true">⚙</span><span>Réglages</span>
+        </button>
+      </nav>
       <!-- DETAIL -->
       <div id="client-detail-view" class="hidden">
         <button onclick="closeDetail()" class="btn btn-ghost btn-sm" style="margin-bottom:1.5rem;display:flex;align-items:center;gap:.5rem">
           <svg style="width:1rem;height:1rem" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M15 19l-7-7 7-7"/></svg>
           Retour
         </button>
-        <div class="card" style="overflow:hidden">
+        <div class="card client-detail-card" style="overflow:hidden">
           <div id="detail-bar" style="height:5px"></div>
           <div style="padding:2.5rem">
-            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:1.5rem;border-bottom:1px solid var(--border);padding-bottom:2rem;margin-bottom:2rem">
+            <div class="detail-heading" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:1.5rem;border-bottom:1px solid var(--border);padding-bottom:2rem;margin-bottom:2rem">
               <div>
                 <span id="detail-tag" class="badge" style="background:var(--surface);color:var(--gold);border:1px solid rgba(240,165,0,.2);margin-bottom:.75rem">C1•A</span>
                 <h2 id="detail-title" style="font-size:3rem;font-weight:900;font-style:italic;text-transform:uppercase;letter-spacing:-.02em">SEANCE</h2>
@@ -2123,7 +2176,7 @@ select.inp option{background:var(--surface);}
 <script src="rugby-import.js?v=34f70e55b2ca"></script>
 <script src="coach-visu.js?v=e404773e4b43"></script>
 <script src="coach-profiles.js?v=8397ab4d6fc7"></script>
-<script src="coach-extras.js?v=00cea9a0be1f"></script>
+<script src="coach-extras.js?v=b19388cb54cf"></script>
 <script src="nutrition.js?v=2c11ab61c629"></script>
 <script src="coach-database.js?v=4004e82875dd"></script>
 <!-- Modal add base program -->
@@ -2174,5 +2227,6 @@ select.inp option{background:var(--surface);}
 </div>
 
 <script src="pwa.js?v=ecd794cc9afa"></script>
+<script src="client-mobile.js?v=2a4c9caee1c0"></script>
 </body>
 </html>

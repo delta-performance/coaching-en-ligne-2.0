@@ -37,31 +37,28 @@ function openDocument(e, url, type) {
 }
 
 (function initTheme() {
-  // Toujours utiliser la préférence du navigateur au chargement
-  const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-  if (prefersDark) {
-    document.documentElement.classList.remove('light-mode');
-    document.documentElement.classList.add('dark-forced');
-  } else {
-    document.documentElement.classList.add('light-mode');
-    document.documentElement.classList.remove('dark-forced');
-  }
-  _updateThemeBtn();
-  
-  // Écouter les changements de préférence système en temps réel
-  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
-    if (e.matches) {
-      document.documentElement.classList.remove('light-mode');
-      document.documentElement.classList.add('dark-forced');
-    } else {
-      document.documentElement.classList.add('light-mode');
-      document.documentElement.classList.remove('dark-forced');
-    }
+  try {
+    const saved = localStorage.getItem('delta-theme-mode');
+    window._themePreference = ['light', 'dark', 'auto'].includes(saved) ? saved : 'auto';
+  } catch (_) { window._themePreference = 'auto'; }
+  const media = window.matchMedia('(prefers-color-scheme: dark)');
+  const apply = () => {
+    const mode = window._themePreference || 'auto';
+    const dark = mode === 'dark' || (mode === 'auto' && media.matches);
+    document.documentElement.classList.toggle('light-mode', !dark);
+    document.documentElement.classList.toggle('dark-forced', dark);
     _updateThemeBtn();
-  });
+  };
+  apply();
+  if (media.addEventListener) media.addEventListener('change', apply);
+  else if (media.addListener) media.addListener(apply);
 })();
 
 function toggleTheme() {
+  if (typeof setThemeMode === 'function') {
+    setThemeMode(document.documentElement.classList.contains('light-mode') ? 'dark' : 'light');
+    return;
+  }
   const isLight = document.documentElement.classList.contains('light-mode');
   if (isLight) {
     document.documentElement.classList.remove('light-mode');
