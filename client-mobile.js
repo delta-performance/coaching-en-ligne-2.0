@@ -171,7 +171,7 @@ function renderClientSwipeSlide(index) {
   const restEx = group.type === 'superset' ? group.items[group.items.length - 1]?.ex?.restEx : group.ex?.restEx;
   list.innerHTML = `${progress}<section class="client-swipe-stage" data-swipe-stage>
     <div class="client-swipe-stage-head"><strong>${group.type === 'superset' ? 'Superset' : 'Exercice'} ${bounded + 1} / ${groups.length}</strong>
-      <span class="badge">${h(_clientSwipeWorkout.cycleId)} · ${h(type)}</span></div>
+      <span class="badge">${h(String(_clientSwipeWorkout.cycleId))} · ${h(type)}</span></div>
     ${cards}
     ${restEx ? `<p class="client-swipe-rest">Repos avant la suite · ${h(restEx)}</p>` : ''}
     <div class="client-swipe-controls">
