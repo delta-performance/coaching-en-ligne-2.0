@@ -93,7 +93,7 @@ function _mobileSessionCandidates() {
 
 function renderClientMobileHome() {
   const root = document.getElementById('client-next-session-card');
-  if (!root || currentUser?.isCoach) return;
+  if (!root || (currentUser?.isCoach && !window._clientAppPreviewMode)) return;
   const next = _mobileSessionCandidates()[0];
   const weekRoot = document.getElementById('client-mobile-week-summary');
   if (!next) {
@@ -129,7 +129,7 @@ function _mobileJsValue(value) {
 
 function renderClientSwipeWorkout(sessionParams, exercises) {
   const { cycle: cycleId, type, macroId, mesoId } = currentSess || {};
-  if (currentUser?.isCoach || window._clientAppPreviewMode || sessionParams?.type !== 'physical' || !exercises?.length) return false;
+  if ((currentUser?.isCoach && !window._clientAppPreviewMode) || sessionParams?.type !== 'physical' || !exercises?.length) return false;
   const cycle = macroId && mesoId && typeof getMicroById === 'function'
     ? getMicroById(macroId, mesoId, cycleId)
     : clientProgram.find(item => String(item.id) === String(cycleId));
@@ -206,7 +206,7 @@ function _installClientMobileWrappers() {
     window._clientMobileOpenDetail = window.openDetail;
     window.openDetail = function (...args) {
       const result = window._clientMobileOpenDetail.apply(this, args);
-      if (currentUser && !currentUser.isCoach) {
+      if (currentUser && (!currentUser.isCoach || window._clientAppPreviewMode)) {
         const cycle = currentSess?.macroId && currentSess?.mesoId && typeof getMicroById === 'function'
           ? getMicroById(currentSess.macroId, currentSess.mesoId, currentSess.cycle)
           : clientProgram.find(item => String(item.id) === String(currentSess?.cycle));

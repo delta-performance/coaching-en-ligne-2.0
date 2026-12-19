@@ -1074,7 +1074,7 @@ function guardClientAppPreviewEvent(event) {
     target.classList.contains('cycle-sess-btn') ||
     target.classList.contains('accordion-header-macro') ||
     target.classList.contains('accordion-header-meso') ||
-    /switchClientTab|handleSess|closeDetail|toggleArchive\(|openDocument/.test(action);
+    /switchClientTab|handleSess|closeDetail|toggleArchive\(|openDocument|renderClientSwipeSlide|switchNutritionMobileView|nutritionSetMobileDate|nutritionSelectMobileMeal/.test(action);
   if (target.matches('input,textarea,select') || !allowed) {
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -1123,7 +1123,7 @@ function openClientAppPreview(macroId, mesoId, microId, session) {
   const greeting = document.getElementById('client-greeting');
   if (greeting) greeting.textContent = `SALUT, ${(currentClient.name || currentClient.code || 'CLIENT').split(' ')[0].toUpperCase()}.`;
   if (typeof closeDetail === 'function') closeDetail();
-  if (typeof switchClientTab === 'function') switchClientTab('programme');
+  if (typeof switchClientTab === 'function') switchClientTab('home');
   if (typeof renderClientGrid === 'function') renderClientGrid();
   overlay.classList.remove('hidden');
   if (microId != null && session != null && typeof openDetail === 'function') {
