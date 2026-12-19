@@ -12,7 +12,6 @@ function initCurrentClient() {
       const found = allClients.find(c => c.id === clientId);
       if (found) {
         currentClient = found;
-        console.log('✅ currentClient initialisé:', found);
         // Charger l'historique des poids
         loadClientWeightHistory();
       }
@@ -26,7 +25,6 @@ async function loadClientWeightHistory() {
   try {
     const doc = await window.fdb.getDoc(window.fdb.doc(window.db,'apps',APP_ID,'clients',currentClient.id,'data','weightHistory'));
     _weightHistory = (doc.exists && doc.data()?.entries) ? doc.data().entries : [];
-    console.log('✅ Historique poids chargé:', _weightHistory.length, 'entrées');
   } catch(e) { 
     console.error('❌ Erreur chargement historique:', e);
     _weightHistory = [];
@@ -42,9 +40,6 @@ function renderClientTracking() {
   // Charger les données PR
   loadClientPRData();
 
-  console.log('🔍 renderClientTracking - currentClient:', currentClient);
-  console.log('🔍 renderClientTracking - currentUser:', currentUser);
-  
   if (!currentClient) {
     el.innerHTML = '<div style="text-align:center;padding:3rem;color:var(--muted)"><p>Chargement des informations client...</p></div>';
     return;
@@ -425,8 +420,6 @@ async function saveClientWeightEntry() {
   const age = currentClient?.birthday ? _calcAge(currentClient.birthday) : 0;
   const gender = currentClient?.gender || '';
   
-  console.log('🧮 Calcul %MG - Poids:', weight, 'Taille:', height, 'Age:', age, 'Genre:', gender);
-  
   if (height && age && gender) {
     const bodyFieldsVisible = document.getElementById('client-meas-body-fields').style.display !== 'none';
     
@@ -435,8 +428,6 @@ async function saveClientWeightEntry() {
       const neck = parseFloat(document.getElementById('client-meas-neck')?.value) || 0;
       const waist = parseFloat(document.getElementById('client-meas-waist')?.value) || 0;
       const hip = parseFloat(document.getElementById('client-meas-hip')?.value) || 0;
-      
-      console.log('📏 Mensurations - Cou:', neck, 'Taille:', waist, 'Hanche:', hip);
       
       if (neck && waist && (gender === 'homme' || hip)) {
         if (gender === 'homme') {
@@ -453,8 +444,6 @@ async function saveClientWeightEntry() {
       const triceps = parseFloat(document.getElementById('client-meas-triceps')?.value) || 0;
       const subscapular = parseFloat(document.getElementById('client-meas-subscapular')?.value) || 0;
       const suprailiac = parseFloat(document.getElementById('client-meas-suprailiac')?.value) || 0;
-      
-      console.log('📏 Plis cutanés - Biceps:', biceps, 'Triceps:', triceps, 'Sous-scap:', subscapular, 'Supra-iliaque:', suprailiac);
       
       if (biceps && triceps && subscapular && suprailiac) {
         const sum = biceps + triceps + subscapular + suprailiac;
@@ -485,7 +474,6 @@ async function saveClientWeightEntry() {
       }
     }
     
-    console.log('📊 Résultat %MG calculé:', bodyFat);
   }
   
   // Afficher le résultat en temps réel
@@ -514,7 +502,6 @@ async function saveClientWeightEntry() {
     }
     
     if (bodyfatCategory) bodyfatCategory.innerText = category;
-    console.log('📈 %MG affiché:', bodyFat.toFixed(1) + '% -', category);
   } else {
     if (bodyfatResult) bodyfatResult.style.display = 'none';
   }
@@ -723,21 +710,21 @@ async function saveClientWeightEntry() {
     }
   }
   
-  // Récupérer les photos
-  const photos = [];
+  const photoFiles = [];
   for (let i = 1; i <= 3; i++) {
     const input = document.getElementById(`client-add-weight-photo-${i}`);
     if (input && input.files && input.files[0]) {
-      const reader = new FileReader();
-      reader.onload = function(e) {
-        photos.push(e.target.result);
-      };
-      reader.readAsDataURL(input.files[0]);
+      photoFiles.push(input.files[0]);
     }
   }
-  
-  // Attendre la lecture des photos
-  await new Promise(resolve => setTimeout(resolve, 500));
+  let photos = [];
+  try {
+    photos = await Promise.all(photoFiles.map(file => compressImageToDataUrl(file)));
+  } catch (error) {
+    console.error('Impossible de lire les photos de la pesée.', error);
+    toast('Une photo n’a pas pu être compressée en WebP (80 Ko max). Vérifie le format et réessaie.', 'e');
+    return;
+  }
   
   // Récupérer les mensurations
   let measurements = null;
@@ -782,18 +769,15 @@ async function saveClientWeightEntry() {
     entry.measurements = measurements;
   }
   
-  console.log('📝 Entrée à sauvegarder:', entry);
-  
-  _weightHistory.push(entry);
-  
+  const nextWeightHistory = [..._weightHistory, entry];
   try {
-    await window.fdb.setDoc(window.fdb.doc(window.db,'apps',APP_ID,'clients',currentClient.id,'data','weightHistory'), { entries: _weightHistory });
-    console.log('✅ Données sauvegardées avec succès!');
+    await window.fdb.setDoc(window.fdb.doc(window.db,'apps',APP_ID,'clients',currentClient.id,'data','weightHistory'), { entries: nextWeightHistory });
   } catch(e) {
-    console.error('❌ Erreur Firebase:', e);
-    alert('Erreur de sauvegarde: ' + e.message);
+    console.error('Erreur de sauvegarde de la pesée.', e);
+    toast('Impossible d’enregistrer cette mesure. Vérifie ta connexion et réessaie.', 'e');
     return;
   }
+  _weightHistory = nextWeightHistory;
   closeModal('modal-client-add-weight');
   
   // Mettre à jour les vues

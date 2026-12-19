@@ -1,0 +1,1526 @@
+// ── JOURNAL NUTRITIONNEL CLIENT / COACH ───────────────────
+let _clientNutritionEntries = [];
+let _coachNutritionEntries = [];
+let _nutritionEntrySource = 'manual';
+let _nutritionTargets = {};
+let _coachNutritionPlan = null;
+let _coachNutritionPlanClientId = null;
+let _coachNutritionWeek = 1;
+let _coachNutritionMealDraft = null;
+let _coachNutritionMealDraftClientId = null;
+let _nutritionFoodItems = null;
+let _nutritionFoodItemsPromise = null;
+let _nutritionSegmenter = null;
+let _nutritionSegmenterPromise = null;
+let _nutritionMealPhotoUrl = '';
+window._nutritionPhotoSuggestions = [];
+
+const NUTRITION_SEGMENTER_SIZE = 513;
+const NUTRITION_TFLITE_VERSION = '0.0.1-alpha.10';
+const NUTRITION_TFLITE_BASE = `https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-tflite@${NUTRITION_TFLITE_VERSION}`;
+const NUTRITION_FOOD_GROUPS = [
+  null,
+  { label: 'Légumes-feuilles', grams: 80, example: 'ex. salade, épinards' },
+  { label: 'Légumes-tiges', grams: 100, example: 'ex. asperges, céleri' },
+  { label: 'Légumes-racines', grams: 100, example: 'ex. carotte, betterave' },
+  { label: 'Autres légumes', grams: 100, example: 'ex. courgette, tomate' },
+  { label: 'Fruits', grams: 120, example: 'ex. pomme, banane' },
+  { label: 'Viande', grams: 120, example: 'ex. boeuf, steak' },
+  { label: 'Volaille', grams: 120, example: 'ex. poulet, dinde' },
+  { label: 'Poisson / fruits de mer', grams: 120, example: 'ex. saumon, crevettes' },
+  { label: 'Oeufs', grams: 60, example: 'ex. oeuf dur, omelette' },
+  { label: 'Légumineuses / noix', grams: 100, example: 'ex. lentilles, pois chiches' },
+  { label: 'Pain / produits céréaliers', grams: 60, example: 'ex. pain, baguette' },
+  { label: 'Céréales / féculents', grams: 150, example: 'ex. riz, quinoa, semoule' },
+  { label: 'Pâtes / nouilles', grams: 150, example: 'ex. pâtes cuites' },
+  { label: 'Légumes féculents', grams: 150, example: 'ex. pomme de terre' },
+  { label: 'Autres féculents', grams: 150, example: 'ex. céréales cuites' },
+  { label: 'Soupe / plat mijoté', grams: 200, example: 'ex. soupe de légumes' },
+  { label: 'Herbes / épices', grams: 3, example: 'ex. herbes, épices' },
+  { label: 'Produits laitiers', grams: 125, example: 'ex. yaourt, fromage' },
+  { label: 'Collation', grams: 60, example: 'à préciser' },
+  { label: 'Dessert', grams: 100, example: 'ex. gâteau, glace' },
+  { label: 'Boisson', grams: 200, example: 'à préciser' },
+  { label: 'Sauce / huile', grams: 40, example: 'ex. sauce tomate, huile' },
+  null,
+  null,
+  { label: 'Autre aliment', grams: 100, example: 'à préciser' }
+];
+
+const NUTRITION_PHOTO_DEFAULT_CODES = {
+  12: '9104',
+  14: '4003',
+  22: '25525'
+};
+
+const NUTRITION_MEALS = [
+  ['breakfast', 'Petit-déjeuner'],
+  ['lunch', 'Déjeuner'],
+  ['dinner', 'Dîner'],
+  ['snack', 'Collation']
+];
+
+function nutritionLocalDate(date = new Date()) {
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+  return local.toISOString().slice(0, 10);
+}
+
+function nutritionClientId() {
+  return currentUser?.isCoach ? currentClient?.id : (currentUser?.id || currentUser?.uid);
+}
+
+function nutritionActorId() {
+  return currentUser?.uid || currentUser?.id || null;
+}
+
+function nutritionFormat(value) {
+  return Number(value || 0).toLocaleString('fr-FR', { maximumFractionDigits: 1 });
+}
+
+function nutritionTotals(entries) {
+  return (entries || []).reduce((totals, entry) => {
+    totals.kcal += Number(entry.calories) || 0;
+    totals.protein += Number(entry.protein) || 0;
+    totals.carbs += Number(entry.carbs) || 0;
+    totals.fat += Number(entry.fat) || 0;
+    return totals;
+  }, { kcal: 0, protein: 0, carbs: 0, fat: 0 });
+}
+
+function nutritionTotalsMarkup(entries) {
+  const totals = nutritionTotals(entries);
+  return `<div class="grid-2" style="grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:.65rem">
+    ${[
+      ['Énergie', `${nutritionFormat(totals.kcal)} kcal`],
+      ['Protéines', `${nutritionFormat(totals.protein)} g`],
+      ['Glucides', `${nutritionFormat(totals.carbs)} g`],
+      ['Lipides', `${nutritionFormat(totals.fat)} g`]
+    ].map(([label, value]) => `<div class="card" style="padding:1rem">
+      <div style="font-size:.62rem;color:var(--muted);font-weight:800;text-transform:uppercase;letter-spacing:.08em">${label}</div>
+      <div style="font-family:'Barlow Condensed',sans-serif;font-size:1.35rem;font-weight:900;color:var(--gold);margin-top:.25rem">${value}</div>
+    </div>`).join('')}
+  </div>`;
+}
+
+function nutritionProgressMarkup(entries, targets) {
+  const totals = nutritionTotals(entries);
+  const goals = [
+    ['Énergie', 'kcal', totals.kcal, 'kcal'],
+    ['Protéines', 'protein', totals.protein, 'g'],
+    ['Glucides', 'carbs', totals.carbs, 'g'],
+    ['Lipides', 'fat', totals.fat, 'g']
+  ].filter(([, key]) => Number(targets?.[key]) > 0);
+  if (!goals.length) {
+    if ((targets?.customGoals || []).some(goal => goal.name)) return '';
+    return '<p style="font-size:.65rem;color:var(--muted);margin-top:.75rem">Aucun objectif quotidien défini par le coach pour le moment.</p>';
+  }
+  return `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.65rem;margin-top:.8rem">
+    ${goals.map(([label, key, actual, unit]) => {
+      const target = Number(targets[key]);
+      const percent = Math.min(100, Math.max(0, actual / target * 100));
+      return `<div class="card" style="padding:.85rem">
+        <div style="display:flex;justify-content:space-between;gap:.4rem;font-size:.62rem;color:var(--muted)">
+          <span style="font-weight:800;text-transform:uppercase">${label}</span>
+          <span>${nutritionFormat(actual)} / ${nutritionFormat(target)} ${unit}</span>
+        </div>
+        <div style="height:5px;background:var(--border);border-radius:99px;margin-top:.55rem;overflow:hidden">
+          <div style="height:100%;width:${percent}%;background:var(--gold);border-radius:99px"></div>
+        </div>
+      </div>`;
+    }).join('')}
+  </div>`;
+}
+
+function nutritionCustomGoalsInputMarkup(targets, values) {
+  const goals = (targets?.customGoals || []).filter(goal => goal.name);
+  if (!goals.length) return '';
+  return `<section class="card" style="padding:.85rem;margin-top:.8rem">
+    <h5 style="font-size:.68rem;font-weight:800;text-transform:uppercase;margin-bottom:.55rem">Autres objectifs du jour</h5>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:.55rem">
+      ${goals.map((goal, index) => `<label style="font-size:.62rem;color:var(--muted)">${h(goal.name)} · objectif ${nutritionFormat(goal.value)} ${h(goal.unit || '')}
+        <input class="inp nutrition-custom-actual" data-goal-index="${index}" type="number" min="0" max="100000" step="any" value="${values?.[goal.name] ?? ''}" placeholder="Saisir le réalisé" style="margin-top:.25rem">
+      </label>`).join('')}
+    </div>
+    <button type="button" class="btn btn-ghost btn-sm" onclick="nutritionSaveCustomGoals()" style="margin-top:.6rem">Enregistrer ces objectifs</button>
+  </section>`;
+}
+
+function nutritionCustomGoalsProgressMarkup(targets, values) {
+  const goals = (targets?.customGoals || []).filter(goal => goal.name);
+  if (!goals.length) return '';
+  return `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.5rem;margin-top:.55rem">
+    ${goals.map(goal => {
+      const actual = values?.[goal.name];
+      const target = Number(goal.value) || 0;
+      const percent = Number.isFinite(Number(actual)) && target > 0 ? Math.min(100, Math.max(0, Number(actual) / target * 100)) : 0;
+      return `<div class="card" style="padding:.65rem;font-size:.62rem">
+        <strong style="text-transform:uppercase">${h(goal.name)}</strong>
+        <div style="color:var(--muted);margin-top:.2rem">Objectif ${nutritionFormat(target)} ${h(goal.unit || '')} · réalisé ${actual == null ? '—' : `${nutritionFormat(actual)} ${h(goal.unit || '')}`}</div>
+        <div style="height:4px;background:var(--border);border-radius:99px;margin-top:.4rem;overflow:hidden"><div style="height:100%;width:${percent}%;background:var(--gold)"></div></div>
+      </div>`;
+    }).join('')}
+  </div>`;
+}
+
+function nutritionClientPlanMarkup(plan, date) {
+  const guidance = plan?.guidance || {};
+  const weekdayIndex = (new Date(`${date}T12:00:00`).getDay() + 6) % 7;
+  const aiDay = plan?.aiMealSuggestions?.days?.[weekdayIndex];
+  const hasGuidance = Object.values(guidance).some(value => String(value || '').trim());
+  if (!hasGuidance && !aiDay) return '';
+  return `<section class="card" style="padding:1rem;margin-top:.85rem">
+    <h4 style="font-family:'Barlow Condensed',sans-serif;font-size:1rem;font-weight:900;text-transform:uppercase">Repères & idées pour aujourd’hui</h4>
+    ${guidance.general ? `<p style="font-size:.7rem;color:var(--muted);margin-top:.35rem">${h(guidance.general).replace(/\n/g, '<br>')}</p>` : ''}
+    ${NUTRITION_MEALS.map(([meal, label]) => {
+      const advice = guidance[meal] || '';
+      const suggestion = aiDay?.meals?.[meal] || '';
+      if (!advice && !suggestion) return '';
+      return `<div style="border-top:1px solid var(--border);padding:.5rem 0;margin-top:.4rem">
+        <strong style="font-size:.65rem;text-transform:uppercase">${label}</strong>
+        ${advice ? `<p style="font-size:.67rem;margin-top:.2rem"><span style="color:var(--gold);font-weight:800">CONSEIL</span> · ${h(advice).replace(/\n/g, '<br>')}</p>` : ''}
+        ${suggestion ? `<p style="font-size:.67rem;margin-top:.2rem"><span style="color:#8ab4f8;font-weight:800">IDÉE REPAS</span> · ${h(suggestion).replace(/\n/g, '<br>')}</p>` : ''}
+      </div>`;
+    }).join('')}
+    ${aiDay ? '<p style="font-size:.58rem;color:var(--muted);margin-top:.35rem">Les idées sont des suggestions à adapter à ta faim, tes préférences et ton quotidien.</p>' : ''}
+  </section>`;
+}
+
+function nutritionMealLabel(meal) {
+  return NUTRITION_MEALS.find(([key]) => key === meal)?.[1] || 'Collation';
+}
+
+function nutritionEntriesPath(clientId) {
+  return window.fdb.collection(window.db, 'apps', APP_ID, 'clients', clientId, 'nutritionEntries');
+}
+
+async function nutritionFetchTargets(clientId) {
+  try {
+    const ref = window.fdb.doc(window.db, 'apps', APP_ID, 'clients', clientId, 'data', 'nutritionTargets');
+    const snapshot = await window.fdb.getDoc(ref);
+    return snapshot.exists ? (snapshot.data() || {}) : {};
+  } catch (error) {
+    console.warn('Chargement des objectifs nutritionnels impossible', error);
+    return {};
+  }
+}
+
+async function nutritionFetchDailyGoalValues(clientId, date) {
+  try {
+    const ref = window.fdb.doc(window.db, 'apps', APP_ID, 'clients', clientId, 'data', `nutritionDailyGoals_${date}`);
+    const snapshot = await window.fdb.getDoc(ref);
+    return snapshot.exists ? (snapshot.data()?.values || {}) : {};
+  } catch (error) {
+    console.warn('Chargement des objectifs quotidiens complémentaires impossible', error);
+    return {};
+  }
+}
+
+async function nutritionFetchPlan(clientId) {
+  try {
+    const ref = window.fdb.doc(window.db, 'apps', APP_ID, 'clients', clientId, 'data', 'nutritionPlan');
+    const snapshot = await window.fdb.getDoc(ref);
+    return snapshot.exists ? (snapshot.data() || {}) : {};
+  } catch (error) {
+    console.warn('Chargement du plan alimentaire impossible', error);
+    return {};
+  }
+}
+
+async function nutritionFetchEntries(clientId, startDate, endDate) {
+  if (!clientId) return [];
+  const query = nutritionEntriesPath(clientId)
+    .where('date', '>=', startDate)
+    .where('date', '<=', endDate);
+  const snapshot = await window.fdb.getDocs(query);
+  const entries = [];
+  snapshot.forEach(doc => entries.push({ id: doc.id, ...doc.data() }));
+  return entries.sort((a, b) =>
+    String(a.date).localeCompare(String(b.date)) ||
+    String(a.meal).localeCompare(String(b.meal)) ||
+    String(a.createdAt).localeCompare(String(b.createdAt))
+  );
+}
+
+function nutritionEntryMarkup(entry, editable) {
+  const sourceLabel = entry.source === 'barcode' ? 'Code-barres'
+    : entry.source === 'photo-estimate' ? 'Suggestion photo'
+      : 'Saisie manuelle';
+  return `<article class="card" style="padding:1rem;margin-top:.6rem">
+    <div style="display:flex;justify-content:space-between;gap:1rem;align-items:flex-start;flex-wrap:wrap">
+      <div style="min-width:0;flex:1">
+        <strong style="font-family:'Barlow Condensed',sans-serif;font-size:1.1rem;font-weight:900;text-transform:uppercase">${h(entry.food || 'Aliment')}</strong>
+        <div style="font-size:.68rem;color:var(--muted);margin-top:.2rem">${nutritionFormat(entry.grams)} g · ${sourceLabel}${entry.barcode ? ` · ${h(entry.barcode)}` : ''}</div>
+        <div style="font-size:.75rem;margin-top:.45rem">${nutritionFormat(entry.calories)} kcal <span style="color:var(--muted)">· P ${nutritionFormat(entry.protein)} g · G ${nutritionFormat(entry.carbs)} g · L ${nutritionFormat(entry.fat)} g</span></div>
+      </div>
+      ${editable ? `<div style="display:flex;gap:.4rem">
+        <button class="btn btn-ghost btn-sm" onclick="nutritionEditEntry('${entry.id}')">Modifier</button>
+        <button class="btn btn-danger btn-sm" onclick="nutritionDeleteEntry('${entry.id}')">Supprimer</button>
+      </div>` : ''}
+    </div>
+  </article>`;
+}
+
+function nutritionGroupedEntriesMarkup(entries, editable) {
+  if (!entries.length) {
+    return '<div class="card" style="padding:2rem;text-align:center;color:var(--muted);font-style:italic;margin-top:1rem">Aucun aliment enregistré pour cette période.</div>';
+  }
+  const groups = new Map();
+  entries.forEach(entry => {
+    const key = `${entry.date}|${entry.meal}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(entry);
+  });
+  return Array.from(groups.entries()).map(([key, items]) => {
+    const [date, meal] = key.split('|');
+    const dateLabel = new Date(`${date}T12:00:00`).toLocaleDateString('fr-FR', {
+      weekday: 'long', day: '2-digit', month: 'long'
+    });
+    return `<section style="margin-top:1.25rem">
+      <div style="display:flex;align-items:baseline;justify-content:space-between;gap:.75rem;flex-wrap:wrap">
+        <h4 style="font-family:'Barlow Condensed',sans-serif;font-size:1rem;font-weight:900;text-transform:uppercase">${h(dateLabel)} · ${nutritionMealLabel(meal)}</h4>
+        <span style="font-size:.68rem;color:var(--muted)">${nutritionFormat(nutritionTotals(items).kcal)} kcal</span>
+      </div>
+      ${items.map(entry => nutritionEntryMarkup(entry, editable)).join('')}
+    </section>`;
+  }).join('');
+}
+
+function renderClientNutrition() {
+  const root = document.getElementById('client-nutrition-section');
+  if (!root || (currentUser?.isCoach && !window._clientAppPreviewMode)) return;
+  const date = document.getElementById('nutrition-date')?.value || nutritionLocalDate();
+  root.innerHTML = `<div style="display:flex;flex-direction:column;gap:1rem">
+    <div class="card" style="padding:1.25rem">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;margin-bottom:1rem">
+        <div>
+          <h3 style="font-family:'Barlow Condensed',sans-serif;font-size:1.55rem;font-weight:900;font-style:italic;text-transform:uppercase">MON JOURNAL ALIMENTAIRE</h3>
+          <p style="font-size:.72rem;color:var(--muted);margin-top:.2rem">Les quantités et les valeurs sont modifiables. Le scan photo donne une suggestion à confirmer.</p>
+        </div>
+        <label style="font-size:.68rem;color:var(--muted)">Date
+          <input id="nutrition-date" class="inp" type="date" value="${h(date)}" onchange="loadClientNutritionEntries()" style="margin-top:.3rem">
+        </label>
+      </div>
+      <div id="nutrition-day-totals"></div>
+      <div id="nutrition-day-progress"></div>
+      <div id="nutrition-client-plan"></div>
+    </div>
+
+    <div class="card" style="padding:1.25rem">
+      <h4 style="font-family:'Barlow Condensed',sans-serif;font-size:1.1rem;font-weight:900;text-transform:uppercase;margin-bottom:.9rem">
+        <span id="nutrition-form-title">Ajouter un aliment</span>
+      </h4>
+      <input id="nutrition-entry-id" type="hidden">
+      <div class="grid-2" style="gap:.75rem">
+        <label style="font-size:.68rem;color:var(--muted)">Repas
+          <select id="nutrition-meal" class="inp" style="margin-top:.3rem">
+            ${NUTRITION_MEALS.map(([key, label]) => `<option value="${key}">${label}</option>`).join('')}
+          </select>
+        </label>
+        <label style="font-size:.68rem;color:var(--muted)">Aliment ou produit
+          <input id="nutrition-food" class="inp" maxlength="120" placeholder="Ex. yaourt nature" style="margin-top:.3rem">
+        </label>
+      </div>
+      <div style="display:flex;gap:.55rem;align-items:flex-end;flex-wrap:wrap;margin-top:.8rem">
+        <label style="font-size:.68rem;color:var(--muted);flex:1;min-width:190px">Code-barres
+          <input id="nutrition-barcode" class="inp" inputmode="numeric" autocomplete="off" placeholder="Saisir le code" style="margin-top:.3rem">
+        </label>
+        <button class="btn btn-ghost btn-sm" type="button" onclick="nutritionLookupBarcode()">Rechercher</button>
+        <button class="btn btn-ghost btn-sm" type="button" onclick="document.getElementById('nutrition-barcode-photo').click()">Photo du code</button>
+        <input id="nutrition-barcode-photo" type="file" accept="image/*" capture="environment" class="hidden" onchange="nutritionDecodeBarcodePhoto(this.files?.[0])">
+      </div>
+      <p style="font-size:.62rem;color:var(--muted);margin-top:.35rem">Catalogue Open Food Facts. Si le produit est absent, renseigne les valeurs de l’étiquette ci-dessous.</p>
+
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:.65rem;margin-top:1rem">
+        <label style="font-size:.66rem;color:var(--muted)">Quantité consommée (g)<input id="nutrition-grams" class="inp" type="number" min="0.1" max="10000" step="1" value="100" oninput="nutritionUpdatePreview()" style="margin-top:.3rem"></label>
+        <label style="font-size:.66rem;color:var(--muted)">kcal / 100 g<input id="nutrition-kcal-100" class="inp" type="number" min="0" max="1000" step="0.1" oninput="nutritionUpdatePreview()" style="margin-top:.3rem"></label>
+        <label style="font-size:.66rem;color:var(--muted)">Protéines / 100 g<input id="nutrition-protein-100" class="inp" type="number" min="0" max="100" step="0.1" oninput="nutritionUpdatePreview()" style="margin-top:.3rem"></label>
+        <label style="font-size:.66rem;color:var(--muted)">Glucides / 100 g<input id="nutrition-carbs-100" class="inp" type="number" min="0" max="100" step="0.1" oninput="nutritionUpdatePreview()" style="margin-top:.3rem"></label>
+        <label style="font-size:.66rem;color:var(--muted)">Lipides / 100 g<input id="nutrition-fat-100" class="inp" type="number" min="0" max="100" step="0.1" oninput="nutritionUpdatePreview()" style="margin-top:.3rem"></label>
+      </div>
+      <div id="nutrition-entry-preview" style="font-size:.72rem;color:var(--muted);margin-top:.75rem">Renseigne les valeurs nutritionnelles pour voir le calcul de ta portion.</div>
+      <div style="display:flex;gap:.6rem;flex-wrap:wrap;margin-top:1rem">
+        <button id="nutrition-save-button" class="btn btn-primary" type="button" onclick="nutritionSaveEntry()">Ajouter au journal</button>
+        <button id="nutrition-cancel-edit" class="btn btn-ghost hidden" type="button" onclick="nutritionResetForm()">Annuler la modification</button>
+      </div>
+    </div>
+
+    <div class="card" style="padding:1.25rem">
+      <h4 style="font-family:'Barlow Condensed',sans-serif;font-size:1.1rem;font-weight:900;text-transform:uppercase">Photo du repas — analyse sur cet appareil</h4>
+      <p style="font-size:.7rem;color:var(--muted);margin:.35rem 0 .8rem">Le modèle repère de grandes familles d’aliments. Il ne connaît ni les ingrédients exacts ni le poids : vérifie chaque proposition, modifie les aliments et les grammes avant de confirmer. La photo n’est pas envoyée à un service d’analyse. La première utilisation télécharge le modèle local (environ 10 Mo) et ses outils.</p>
+      <input id="nutrition-meal-photo" type="file" accept="image/*" capture="environment" onchange="nutritionPreviewMealPhoto(this.files?.[0])" style="max-width:100%">
+      <div id="nutrition-photo-preview" style="margin-top:.65rem"></div>
+      <button id="nutrition-photo-analyze-button" class="btn btn-ghost btn-sm" type="button" onclick="nutritionAnalyzeMealPhoto()" style="margin-top:.7rem">Repérer les aliments sur la photo</button>
+      <div id="nutrition-photo-status" role="status" aria-live="polite" style="font-size:.68rem;color:var(--muted);margin-top:.6rem"></div>
+      <div id="nutrition-photo-suggestions" style="margin-top:.65rem"></div>
+      <p style="font-size:.6rem;color:var(--muted);margin-top:.7rem">Les quantités proposées sont des portions types, pas une pesée par la caméra. Les valeurs nutritionnelles affichées proviennent de la table CIQUAL 2025 de l’ANSES.</p>
+    </div>
+
+    <div>
+      <h4 style="font-family:'Barlow Condensed',sans-serif;font-size:1.1rem;font-weight:900;text-transform:uppercase;margin-bottom:.5rem">Repas de la journée</h4>
+      <div id="nutrition-day-entries"></div>
+    </div>
+  </div>`;
+  loadClientNutritionEntries();
+}
+
+async function loadClientNutritionEntries() {
+  const root = document.getElementById('client-nutrition-section');
+  if (!root || (currentUser?.isCoach && !window._clientAppPreviewMode)) return;
+  const clientId = nutritionClientId();
+  const dateInput = document.getElementById('nutrition-date');
+  if (!clientId || !dateInput) return;
+  try {
+    const [entries, targets, customValues, plan] = await Promise.all([
+      nutritionFetchEntries(clientId, dateInput.value, dateInput.value),
+      nutritionFetchTargets(clientId),
+      nutritionFetchDailyGoalValues(clientId, dateInput.value),
+      nutritionFetchPlan(clientId)
+    ]);
+    if (document.getElementById('nutrition-date')?.value !== dateInput.value) return;
+    _clientNutritionEntries = entries;
+    _nutritionTargets = targets;
+    const totals = document.getElementById('nutrition-day-totals');
+    const progress = document.getElementById('nutrition-day-progress');
+    const planPanel = document.getElementById('nutrition-client-plan');
+    const list = document.getElementById('nutrition-day-entries');
+    if (totals) totals.innerHTML = nutritionTotalsMarkup(entries);
+    if (progress) progress.innerHTML = nutritionProgressMarkup(entries, targets) + nutritionCustomGoalsInputMarkup(targets, customValues);
+    if (planPanel) planPanel.innerHTML = nutritionClientPlanMarkup(plan, dateInput.value);
+    if (list) list.innerHTML = nutritionGroupedEntriesMarkup(entries, true);
+  } catch (error) {
+    console.error('Chargement du journal nutritionnel impossible', error);
+    const list = document.getElementById('nutrition-day-entries');
+    if (list) list.innerHTML = '<div class="card" style="padding:1rem;color:var(--orange)">Impossible de charger le journal. Vérifie la connexion et les règles Firestore.</div>';
+  }
+}
+
+async function nutritionSaveCustomGoals() {
+  const clientId = nutritionClientId();
+  const date = document.getElementById('nutrition-date')?.value || nutritionLocalDate();
+  if (!clientId || currentUser?.isCoach) return;
+  const values = {};
+  for (const [index, goal] of (_nutritionTargets.customGoals || []).entries()) {
+    const raw = document.querySelector(`.nutrition-custom-actual[data-goal-index="${index}"]`)?.value ?? '';
+    if (raw.trim() === '') continue;
+    const value = Number(raw);
+    if (!Number.isFinite(value) || value < 0 || value > 100000) {
+      toast(`Vérifie la valeur pour « ${goal.name} ».`, 'w');
+      return;
+    }
+    values[goal.name] = value;
+  }
+  try {
+    const ref = window.fdb.doc(window.db, 'apps', APP_ID, 'clients', clientId, 'data', `nutritionDailyGoals_${date}`);
+    const actorId = nutritionActorId();
+    await window.fdb.setDoc(ref, {
+      date,
+      values,
+      updatedAt: new Date().toISOString(),
+      ...(actorId ? { updatedBy: actorId } : {})
+    });
+    await loadClientNutritionEntries();
+    toast('Objectifs complémentaires enregistrés.', 's');
+  } catch (error) {
+    console.error('Enregistrement des objectifs complémentaires impossible', error);
+    toast('Impossible d’enregistrer ces objectifs.', 'e');
+  }
+}
+
+function nutritionUpdatePreview() {
+  const gramsValue = document.getElementById('nutrition-grams')?.value;
+  const nutrientInputs = ['nutrition-kcal-100', 'nutrition-protein-100', 'nutrition-carbs-100', 'nutrition-fat-100']
+    .map(id => document.getElementById(id)?.value ?? '');
+  const grams = Number(gramsValue);
+  const [kcal, protein, carbs, fat] = nutrientInputs.map(Number);
+  const preview = document.getElementById('nutrition-entry-preview');
+  if (!preview) return;
+  if (!(grams > 0) || nutrientInputs.some(value => value.trim() === '') ||
+      ![kcal, protein, carbs, fat].every(Number.isFinite)) {
+    preview.textContent = 'Renseigne la quantité et les valeurs nutritionnelles pour voir le calcul de ta portion.';
+    return;
+  }
+  const scale = grams / 100;
+  preview.textContent = `Pour ${nutritionFormat(grams)} g : ${nutritionFormat(kcal * scale)} kcal · P ${nutritionFormat(protein * scale)} g · G ${nutritionFormat(carbs * scale)} g · L ${nutritionFormat(fat * scale)} g`;
+}
+
+function nutritionResetForm() {
+  ['nutrition-entry-id', 'nutrition-food', 'nutrition-barcode', 'nutrition-kcal-100',
+    'nutrition-protein-100', 'nutrition-carbs-100', 'nutrition-fat-100'].forEach(id => {
+    const field = document.getElementById(id);
+    if (field) field.value = '';
+  });
+  const grams = document.getElementById('nutrition-grams');
+  if (grams) grams.value = '100';
+  const meal = document.getElementById('nutrition-meal');
+  if (meal) meal.value = 'breakfast';
+  const save = document.getElementById('nutrition-save-button');
+  if (save) save.textContent = 'Ajouter au journal';
+  document.getElementById('nutrition-form-title').textContent = 'Ajouter un aliment';
+  document.getElementById('nutrition-cancel-edit')?.classList.add('hidden');
+  _nutritionEntrySource = 'manual';
+  nutritionUpdatePreview();
+}
+
+function nutritionEditEntry(id) {
+  const entry = _clientNutritionEntries.find(item => item.id === id);
+  if (!entry) return;
+  document.getElementById('nutrition-entry-id').value = entry.id;
+  document.getElementById('nutrition-meal').value = entry.meal;
+  document.getElementById('nutrition-food').value = entry.food;
+  document.getElementById('nutrition-barcode').value = entry.barcode || '';
+  document.getElementById('nutrition-grams').value = entry.grams;
+  document.getElementById('nutrition-kcal-100').value = entry.kcalPer100;
+  document.getElementById('nutrition-protein-100').value = entry.proteinPer100;
+  document.getElementById('nutrition-carbs-100').value = entry.carbsPer100;
+  document.getElementById('nutrition-fat-100').value = entry.fatPer100;
+  document.getElementById('nutrition-form-title').textContent = 'Modifier un aliment';
+  document.getElementById('nutrition-save-button').textContent = 'Enregistrer les changements';
+  document.getElementById('nutrition-cancel-edit').classList.remove('hidden');
+  _nutritionEntrySource = entry.source || 'manual';
+  nutritionUpdatePreview();
+  document.getElementById('nutrition-form-title').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+async function nutritionSaveEntry() {
+  const clientId = nutritionClientId();
+  if (!clientId || currentUser?.isCoach) return;
+  const food = document.getElementById('nutrition-food')?.value.trim();
+  const gramsInput = document.getElementById('nutrition-grams')?.value || '';
+  const nutrientInputs = ['nutrition-kcal-100', 'nutrition-protein-100', 'nutrition-carbs-100', 'nutrition-fat-100']
+    .map(id => document.getElementById(id)?.value ?? '');
+  const grams = Number(gramsInput);
+  const [kcalPer100, proteinPer100, carbsPer100, fatPer100] = nutrientInputs.map(Number);
+  const nutrientValues = [kcalPer100, proteinPer100, carbsPer100, fatPer100];
+  if (!food || !(grams > 0 && grams <= 10000) || nutrientInputs.some(value => value.trim() === '') ||
+      !nutrientValues.every(value => Number.isFinite(value) && value >= 0) ||
+      kcalPer100 > 1000 || [proteinPer100, carbsPer100, fatPer100].some(value => value > 100)) {
+    toast('Vérifie le nom, la quantité et les valeurs pour 100 g.', 'w');
+    return;
+  }
+  const date = document.getElementById('nutrition-date')?.value || nutritionLocalDate();
+  const entryId = document.getElementById('nutrition-entry-id')?.value;
+  const scale = grams / 100;
+  const actorId = nutritionActorId();
+  const entry = {
+    date,
+    meal: document.getElementById('nutrition-meal')?.value || 'snack',
+    food,
+    barcode: document.getElementById('nutrition-barcode')?.value.trim() || '',
+    grams,
+    kcalPer100,
+    proteinPer100,
+    carbsPer100,
+    fatPer100,
+    calories: Math.round(kcalPer100 * scale * 10) / 10,
+    protein: Math.round(proteinPer100 * scale * 10) / 10,
+    carbs: Math.round(carbsPer100 * scale * 10) / 10,
+    fat: Math.round(fatPer100 * scale * 10) / 10,
+    source: _nutritionEntrySource,
+    updatedAt: new Date().toISOString(),
+    ...(actorId ? { updatedBy: actorId } : {})
+  };
+  if (!entryId) entry.createdAt = entry.updatedAt;
+  try {
+    const ref = entryId
+      ? window.fdb.doc(window.db, 'apps', APP_ID, 'clients', clientId, 'nutritionEntries', entryId)
+      : window.fdb.doc(window.db, 'apps', APP_ID, 'clients', clientId, 'nutritionEntries', `nutr_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
+    await window.fdb.setDoc(ref, entry);
+    nutritionResetForm();
+    await loadClientNutritionEntries();
+    toast(entryId ? 'Aliment modifié.' : 'Aliment ajouté au journal.', 's');
+  } catch (error) {
+    console.error('Enregistrement nutritionnel impossible', error);
+    toast('Enregistrement impossible. Vérifie les règles Firestore.', 'e');
+  }
+}
+
+async function nutritionDeleteEntry(id) {
+  const clientId = nutritionClientId();
+  if (!clientId || currentUser?.isCoach || !window.confirm('Supprimer cet aliment du journal ?')) return;
+  try {
+    await window.fdb.deleteDoc(window.fdb.doc(window.db, 'apps', APP_ID, 'clients', clientId, 'nutritionEntries', id));
+    await loadClientNutritionEntries();
+    toast('Aliment supprimé du journal.', 'i');
+  } catch (error) {
+    console.error('Suppression nutritionnelle impossible', error);
+    toast('Suppression impossible.', 'e');
+  }
+}
+
+async function nutritionLookupBarcode() {
+  const input = document.getElementById('nutrition-barcode');
+  const barcode = input?.value.trim();
+  if (!barcode || !/^\d{8,14}$/.test(barcode)) {
+    toast('Saisis un code-barres valide (8 à 14 chiffres).', 'w');
+    return;
+  }
+  try {
+    toast('Recherche du produit…', 'i');
+    const response = await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(barcode)}.json?fields=product_name,brands,code,nutriments`, {
+      headers: { Accept: 'application/json' }
+    });
+    if (!response.ok) throw new Error(`Open Food Facts HTTP ${response.status}`);
+    const result = await response.json();
+    const product = result.product;
+    if (result.status !== 1 || !product) {
+      toast('Produit non trouvé. Tu peux saisir les valeurs de l’étiquette.', 'w');
+      return;
+    }
+    const nutrients = product.nutriments || {};
+    const kcal = Number(nutrients['energy-kcal_100g']);
+    const kj = Number(nutrients['energy_100g']);
+    const name = [product.product_name, product.brands].filter(Boolean).join(' — ');
+    document.getElementById('nutrition-food').value = name || `Produit ${barcode}`;
+    document.getElementById('nutrition-barcode').value = product.code || barcode;
+    document.getElementById('nutrition-kcal-100').value = Number.isFinite(kcal) && kcal > 0
+      ? kcal : Number.isFinite(kj) ? kj / 4.184 : '';
+    document.getElementById('nutrition-protein-100').value = nutrients.proteins_100g ?? '';
+    document.getElementById('nutrition-carbs-100').value = nutrients.carbohydrates_100g ?? '';
+    document.getElementById('nutrition-fat-100').value = nutrients.fat_100g ?? '';
+    _nutritionEntrySource = 'barcode';
+    nutritionUpdatePreview();
+    toast('Produit trouvé. Vérifie les informations puis ajoute ta portion.', 's');
+  } catch (error) {
+    console.error('Recherche code-barres impossible', error);
+    toast('Recherche indisponible. Vérifie ta connexion ou saisis les valeurs manuellement.', 'e');
+  }
+}
+
+async function nutritionDecodeBarcodePhoto(file) {
+  if (!file) return;
+  if (!('BarcodeDetector' in window) || !('createImageBitmap' in window)) {
+    toast('Lecture photo non prise en charge sur ce navigateur. Saisis le code manuellement.', 'w');
+    return;
+  }
+  try {
+    const bitmap = await createImageBitmap(file);
+    const detector = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e'] });
+    const codes = await detector.detect(bitmap);
+    bitmap.close();
+    if (!codes.length) {
+      toast('Code non détecté. Essaie avec plus de lumière ou saisis-le manuellement.', 'w');
+      return;
+    }
+    document.getElementById('nutrition-barcode').value = codes[0].rawValue;
+    await nutritionLookupBarcode();
+  } catch (error) {
+    console.warn('Décodage photo du code-barres impossible', error);
+    toast('Impossible de lire cette photo. Tu peux saisir le code manuellement.', 'w');
+  }
+}
+
+function nutritionLoadScriptOnce(id, src) {
+  const existing = document.getElementById(id);
+  if (existing?.dataset.loaded === 'true') return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const script = existing || document.createElement('script');
+    const onLoad = () => {
+      script.dataset.loaded = 'true';
+      resolve();
+    };
+    const onError = () => reject(new Error('La bibliothèque de reconnaissance ne peut pas être chargée.'));
+    script.addEventListener('load', onLoad, { once: true });
+    script.addEventListener('error', onError, { once: true });
+    if (!existing) {
+      script.id = id;
+      script.src = src;
+      script.async = true;
+      document.head.appendChild(script);
+    }
+  });
+}
+
+async function nutritionLoadSegmenter() {
+  if (_nutritionSegmenter) return _nutritionSegmenter;
+  if (_nutritionSegmenterPromise) return _nutritionSegmenterPromise;
+  _nutritionSegmenterPromise = (async () => {
+    await nutritionLoadScriptOnce(
+      'nutrition-tfjs-core',
+      'https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-core@4.9.0/dist/tf-core.min.js'
+    );
+    await nutritionLoadScriptOnce(
+      'nutrition-tfjs-cpu',
+      'https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-backend-cpu@4.9.0/dist/tf-backend-cpu.min.js'
+    );
+    await nutritionLoadScriptOnce(
+      'nutrition-tfjs-tflite',
+      `${NUTRITION_TFLITE_BASE}/dist/tf-tflite.min.js`
+    );
+    if (!window.tf || !window.tflite) throw new Error('Le moteur local de reconnaissance est indisponible.');
+    await window.tf.setBackend('cpu');
+    await window.tf.ready();
+    window.tflite.setWasmPath(`${NUTRITION_TFLITE_BASE}/wasm/`);
+    const modelUrl = new URL('models/mobile_food_segmenter_v1.tflite', document.baseURI).href;
+    _nutritionSegmenter = await window.tflite.loadTFLiteModel(modelUrl);
+    return _nutritionSegmenter;
+  })().catch(error => {
+    _nutritionSegmenterPromise = null;
+    throw error;
+  });
+  return _nutritionSegmenterPromise;
+}
+
+async function nutritionLoadFoodDatabase() {
+  if (_nutritionFoodItems) return _nutritionFoodItems;
+  if (_nutritionFoodItemsPromise) return _nutritionFoodItemsPromise;
+  _nutritionFoodItemsPromise = (async () => {
+    const url = new URL('nutrition-foods.json', document.baseURI).href;
+    const response = await fetch(url);
+    if (!response.ok) throw new Error('La base alimentaire locale est indisponible.');
+    const data = await response.json();
+    if (!Array.isArray(data.items)) throw new Error('Le fichier des aliments est invalide.');
+    _nutritionFoodItems = data.items;
+    return _nutritionFoodItems;
+  })().catch(error => {
+    _nutritionFoodItemsPromise = null;
+    throw error;
+  });
+  return _nutritionFoodItemsPromise;
+}
+
+function nutritionNormalizeFoodName(value) {
+  return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+function nutritionFindFoodExact(value) {
+  const normalized = nutritionNormalizeFoodName(value);
+  if (!normalized || !_nutritionFoodItems) return null;
+  return _nutritionFoodItems.find(item => nutritionNormalizeFoodName(item.name) === normalized) || null;
+}
+
+function nutritionFindFoodByCode(code) {
+  return _nutritionFoodItems?.find(item => String(item.code) === String(code)) || null;
+}
+
+function nutritionSearchFoods(value, limit = 5) {
+  const query = nutritionNormalizeFoodName(value);
+  if (!query || query.length < 2 || !_nutritionFoodItems) return [];
+  const terms = query.split(/\s+/).filter(Boolean);
+  return _nutritionFoodItems.map(item => {
+    const name = nutritionNormalizeFoodName(item.name);
+    const matches = terms.filter(term => name.includes(term)).length;
+    if (matches !== terms.length) return null;
+    const prepared = /\b(cuit|cuite|bouilli|bouillie|grille|grillee|roti|rotie)\b/.test(name);
+    return { item, score: (name.startsWith(query) ? 100 : 0) + (prepared ? 5 : 0) - name.length };
+  }).filter(Boolean).sort((a, b) => b.score - a.score).slice(0, limit).map(result => result.item);
+}
+
+function nutritionPreviewMealPhoto(file) {
+  const preview = document.getElementById('nutrition-photo-preview');
+  const suggestions = document.getElementById('nutrition-photo-suggestions');
+  const status = document.getElementById('nutrition-photo-status');
+  if (_nutritionMealPhotoUrl) URL.revokeObjectURL(_nutritionMealPhotoUrl);
+  _nutritionMealPhotoUrl = '';
+  if (suggestions) suggestions.innerHTML = '';
+  window._nutritionPhotoSuggestions = [];
+  if (status) status.textContent = '';
+  if (!preview) return;
+  if (!file) {
+    preview.innerHTML = '';
+    return;
+  }
+  if (!file.type.startsWith('image/') || file.size > 8 * 1024 * 1024) {
+    preview.innerHTML = '<p style="color:var(--orange);font-size:.7rem">Choisis une image de moins de 8 Mo.</p>';
+    document.getElementById('nutrition-meal-photo').value = '';
+    return;
+  }
+  _nutritionMealPhotoUrl = URL.createObjectURL(file);
+  preview.innerHTML = `<img src="${_nutritionMealPhotoUrl}" alt="Aperçu du repas" style="display:block;max-width:min(100%,360px);max-height:280px;object-fit:contain;border-radius:.75rem;border:1px solid var(--border)">`;
+}
+
+async function nutritionSegmentMealPhoto(file) {
+  const [model] = await Promise.all([nutritionLoadSegmenter(), nutritionLoadFoodDatabase()]);
+  const bitmap = await createImageBitmap(file);
+  const canvas = document.createElement('canvas');
+  canvas.width = NUTRITION_SEGMENTER_SIZE;
+  canvas.height = NUTRITION_SEGMENTER_SIZE;
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  if (!context) throw new Error('Impossible de préparer la photo sur cet appareil.');
+  context.fillStyle = 'rgb(127, 127, 127)';
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  const scale = Math.min(canvas.width / bitmap.width, canvas.height / bitmap.height);
+  const width = bitmap.width * scale;
+  const height = bitmap.height * scale;
+  context.imageSmoothingQuality = 'high';
+  context.drawImage(bitmap, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
+  bitmap.close();
+
+  // The bundled TFLite export expects RGB UINT8 pixels in the 0..255 range.
+  const input = window.tf.browser.fromPixels(canvas).expandDims(0);
+  let output;
+  try {
+    output = await model.predict(input);
+    if (Array.isArray(output)) output = output[0];
+    else if (output && typeof output.dataSync !== 'function') {
+      output = Object.values(output).find(tensor => tensor && typeof tensor.dataSync === 'function');
+    }
+    if (!output || typeof output.dataSync !== 'function') {
+      throw new Error('Le modèle n’a pas retourné de masque alimentaire exploitable.');
+    }
+    const shape = output.shape;
+    const classes = shape[shape.length - 1];
+    const heightOut = shape[shape.length - 3];
+    const widthOut = shape[shape.length - 2];
+    if (classes !== NUTRITION_FOOD_GROUPS.length || !heightOut || !widthOut) {
+      throw new Error('Le format du modèle alimentaire n’est pas reconnu.');
+    }
+    const values = output.dataSync();
+    const pixels = heightOut * widthOut;
+    const counts = new Uint32Array(classes);
+    const confidenceSums = new Float64Array(classes);
+    for (let pixel = 0; pixel < pixels; pixel += 1) {
+      const offset = pixel * classes;
+      let bestClass = 0;
+      let bestScore = -Infinity;
+      for (let classIndex = 0; classIndex < classes; classIndex += 1) {
+        const score = values[offset + classIndex];
+        if (score > bestScore) {
+          bestClass = classIndex;
+          bestScore = score;
+        }
+      }
+      counts[bestClass] += 1;
+      confidenceSums[bestClass] += bestScore;
+    }
+    const excluded = new Set([0, 23, 24]);
+    const minimumPixels = Math.max(400, Math.floor(pixels * 0.004));
+    return Array.from(counts.keys())
+      .filter(classId => !excluded.has(classId) && NUTRITION_FOOD_GROUPS[classId] && counts[classId] >= minimumPixels)
+      .sort((a, b) => counts[b] - counts[a])
+      .slice(0, 8)
+      .map(classId => {
+        const group = NUTRITION_FOOD_GROUPS[classId];
+        const record = nutritionFindFoodByCode(NUTRITION_PHOTO_DEFAULT_CODES[classId]);
+        return {
+          groupId: classId,
+          groupLabel: group.label,
+          foodName: record?.name || '',
+          foodRecord: record,
+          grams: group.grams,
+          confidence: confidenceSums[classId] / counts[classId],
+          areaPercent: counts[classId] / pixels * 100
+        };
+      });
+  } finally {
+    input.dispose();
+    if (output?.dispose) output.dispose();
+  }
+}
+
+function nutritionPhotoFoodMetrics(item) {
+  const record = item.foodRecord;
+  const grams = Number(item.grams);
+  if (!record || !(grams > 0)) {
+    return '<div style="font-size:.65rem;color:var(--muted);margin-top:.45rem">Choisis un aliment de la table CIQUAL pour calculer ses macros.</div>';
+  }
+  const ratio = grams / 100;
+  return `<div style="font-size:.65rem;color:var(--muted);margin-top:.45rem">
+    CIQUAL · ${nutritionFormat(record.kcal)} kcal / 100 g · portion : ${nutritionFormat(record.kcal * ratio)} kcal
+    <span style="display:block;margin-top:.15rem">P ${nutritionFormat(record.protein * ratio)} g · G ${nutritionFormat(record.carbs * ratio)} g · L ${nutritionFormat(record.fat * ratio)} g</span>
+  </div>`;
+}
+
+function nutritionPhotoSearchMarkup(index, query) {
+  const matches = nutritionSearchFoods(query);
+  if (!query || query.trim().length < 2) return '';
+  if (!matches.length) {
+    return '<div style="font-size:.62rem;color:var(--muted);margin-top:.3rem">Aucun résultat exact dans CIQUAL. Tu peux saisir les valeurs dans le formulaire manuel.</div>';
+  }
+  return `<div style="display:flex;flex-direction:column;gap:.25rem;margin-top:.35rem">
+    ${matches.map(item => `<button type="button" class="btn btn-ghost btn-sm" style="text-align:left;white-space:normal" onclick="nutritionPhotoSelectFood(${index},${Number(item.code) || 0})">${h(item.name)}</button>`).join('')}
+  </div>`;
+}
+
+function nutritionRenderPhotoSuggestions() {
+  const target = document.getElementById('nutrition-photo-suggestions');
+  if (!target) return;
+  const items = window._nutritionPhotoSuggestions || [];
+  if (!items.length) {
+    target.innerHTML = '';
+    return;
+  }
+  target.innerHTML = `<div style="border-top:1px solid var(--border);margin-top:.8rem;padding-top:.8rem">
+    <p style="font-size:.68rem;color:var(--muted);margin-bottom:.6rem">Suggestions à vérifier. Les portions en grammes sont des repères de départ. Supprime les éléments faux et ajoute ceux qui manquent.</p>
+    ${items.map((item, index) => `<article class="card" style="padding:.8rem;margin-top:.55rem">
+      <div style="display:flex;justify-content:space-between;gap:.5rem;align-items:center">
+        <div style="font-size:.62rem;color:var(--muted);font-weight:800;text-transform:uppercase">${h(item.groupLabel || 'Ajout manuel')} · zone repérée ${nutritionFormat(item.areaPercent || 0)}%</div>
+        <button type="button" class="btn btn-danger btn-sm" onclick="nutritionPhotoRemoveSuggestion(${index})" aria-label="Supprimer cette suggestion">Retirer</button>
+      </div>
+      <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(110px,.35fr);gap:.55rem;margin-top:.55rem;align-items:end">
+        <label style="font-size:.64rem;color:var(--muted)">Aliment (modifiable)
+          <input id="nutrition-photo-food-${index}" class="inp" type="text" maxlength="120" value="${h(item.foodName || '')}" placeholder="${h(NUTRITION_FOOD_GROUPS[item.groupId]?.example || 'Rechercher un aliment')}" oninput="nutritionPhotoUpdateFood(${index},this.value)" style="margin-top:.25rem">
+        </label>
+        <label style="font-size:.64rem;color:var(--muted)">Quantité (g)
+          <input id="nutrition-photo-grams-${index}" class="inp" type="number" min="1" max="10000" step="1" value="${Number(item.grams) || 100}" oninput="nutritionPhotoUpdateGrams(${index},this.value)" style="margin-top:.25rem">
+        </label>
+      </div>
+      <div id="nutrition-photo-search-${index}">${item.foodRecord ? '' : nutritionPhotoSearchMarkup(index, item.foodName || '')}</div>
+      <div id="nutrition-photo-metrics-${index}">${nutritionPhotoFoodMetrics(item)}</div>
+    </article>`).join('')}
+    <div id="nutrition-photo-total" style="font-size:.72rem;margin-top:.7rem"></div>
+    <label style="display:flex;gap:.55rem;align-items:flex-start;margin-top:.7rem;font-size:.68rem;color:var(--muted)">
+      <input id="nutrition-photo-confirmed" type="checkbox" onchange="nutritionPhotoUpdateSummary()" style="margin-top:.12rem">
+      <span>J’ai vérifié chaque aliment CIQUAL et chaque quantité. L’image ne mesure pas les grammes et les suggestions peuvent être erronées.</span>
+    </label>
+    <div style="display:flex;gap:.45rem;flex-wrap:wrap;margin-top:.65rem">
+      <button type="button" class="btn btn-ghost btn-sm" onclick="nutritionPhotoAddSuggestion()">Ajouter un autre aliment</button>
+      <button id="nutrition-photo-save-button" type="button" class="btn btn-primary btn-sm" onclick="nutritionSavePhotoSuggestions()">Confirmer et ajouter ce repas</button>
+    </div>
+  </div>`;
+  nutritionPhotoUpdateSummary();
+}
+
+function nutritionPhotoUpdateFood(index, value) {
+  nutritionPhotoResetConfirmation();
+  const item = window._nutritionPhotoSuggestions?.[index];
+  if (!item) return;
+  item.foodName = String(value || '');
+  item.foodRecord = nutritionFindFoodExact(item.foodName);
+  const search = document.getElementById(`nutrition-photo-search-${index}`);
+  if (search) search.innerHTML = item.foodRecord ? '' : nutritionPhotoSearchMarkup(index, item.foodName);
+  const metrics = document.getElementById(`nutrition-photo-metrics-${index}`);
+  if (metrics) metrics.innerHTML = nutritionPhotoFoodMetrics(item);
+  nutritionPhotoUpdateSummary();
+}
+
+function nutritionPhotoSelectFood(index, code) {
+  nutritionPhotoResetConfirmation();
+  const item = window._nutritionPhotoSuggestions?.[index];
+  const record = nutritionFindFoodByCode(code);
+  if (!item || !record) return;
+  item.foodName = record.name;
+  item.foodRecord = record;
+  nutritionRenderPhotoSuggestions();
+}
+
+function nutritionPhotoUpdateGrams(index, value) {
+  nutritionPhotoResetConfirmation();
+  const item = window._nutritionPhotoSuggestions?.[index];
+  if (!item) return;
+  item.grams = Number(value);
+  const metrics = document.getElementById(`nutrition-photo-metrics-${index}`);
+  if (metrics) metrics.innerHTML = nutritionPhotoFoodMetrics(item);
+  nutritionPhotoUpdateSummary();
+}
+
+function nutritionPhotoUpdateSummary() {
+  const total = document.getElementById('nutrition-photo-total');
+  const save = document.getElementById('nutrition-photo-save-button');
+  const confirmed = document.getElementById('nutrition-photo-confirmed')?.checked === true;
+  const items = window._nutritionPhotoSuggestions || [];
+  if (!total || !save) return;
+  const complete = items.length > 0 && items.every(item =>
+    item.foodRecord && Number(item.grams) > 0 && Number(item.grams) <= 10000
+  );
+  const totals = items.reduce((sum, item) => {
+    if (!item.foodRecord || !(Number(item.grams) > 0)) return sum;
+    const ratio = Number(item.grams) / 100;
+    sum.kcal += item.foodRecord.kcal * ratio;
+    sum.protein += item.foodRecord.protein * ratio;
+    sum.carbs += item.foodRecord.carbs * ratio;
+    sum.fat += item.foodRecord.fat * ratio;
+    return sum;
+  }, { kcal: 0, protein: 0, carbs: 0, fat: 0 });
+  total.innerHTML = `${complete ? 'Total du repas' : 'Choisis un aliment CIQUAL et une quantité pour chaque ligne'}${items.some(item => !item.foodRecord) ? '' : ` : ${nutritionFormat(totals.kcal)} kcal · P ${nutritionFormat(totals.protein)} g · G ${nutritionFormat(totals.carbs)} g · L ${nutritionFormat(totals.fat)} g`}`;
+  total.style.color = complete ? 'var(--gold)' : 'var(--muted)';
+  save.disabled = !complete || !confirmed;
+}
+
+function nutritionPhotoResetConfirmation() {
+  const checkbox = document.getElementById('nutrition-photo-confirmed');
+  if (checkbox?.checked) {
+    checkbox.checked = false;
+    nutritionPhotoUpdateSummary();
+  }
+}
+
+function nutritionPhotoRemoveSuggestion(index) {
+  nutritionPhotoResetConfirmation();
+  window._nutritionPhotoSuggestions.splice(index, 1);
+  nutritionRenderPhotoSuggestions();
+}
+
+function nutritionPhotoAddSuggestion() {
+  nutritionPhotoResetConfirmation();
+  window._nutritionPhotoSuggestions.push({
+    groupId: null,
+    groupLabel: 'Ajout manuel',
+    foodName: '',
+    foodRecord: null,
+    grams: 100,
+    areaPercent: 0
+  });
+  nutritionRenderPhotoSuggestions();
+  const index = window._nutritionPhotoSuggestions.length - 1;
+  document.getElementById(`nutrition-photo-food-${index}`)?.focus();
+}
+
+async function nutritionAnalyzeMealPhoto() {
+  const file = document.getElementById('nutrition-meal-photo')?.files?.[0];
+  const button = document.getElementById('nutrition-photo-analyze-button');
+  const status = document.getElementById('nutrition-photo-status');
+  if (!file) {
+    toast('Prends ou sélectionne une photo du repas.', 'w');
+    return;
+  }
+  if (!currentUser || currentUser.isCoach) {
+    toast('Connecte-toi à ton espace client pour analyser un repas.', 'w');
+    return;
+  }
+  if (button) button.disabled = true;
+  if (status) status.textContent = 'Préparation du modèle local et analyse de la photo…';
+  try {
+    const suggestions = await nutritionSegmentMealPhoto(file);
+    window._nutritionPhotoSuggestions = suggestions;
+    if (!suggestions.length) {
+      if (status) status.textContent = 'Aucune famille alimentaire nette détectée. Ajoute les aliments manuellement ci-dessous.';
+      nutritionPhotoAddSuggestion();
+      return;
+    }
+    if (status) status.textContent = 'Analyse terminée sur cet appareil. Vérifie les familles détectées, les aliments et les quantités avant confirmation.';
+    nutritionRenderPhotoSuggestions();
+  } catch (error) {
+    console.error('Analyse locale de la photo impossible', error);
+    if (status) status.textContent = 'Reconnaissance indisponible. La photo reste sur cet appareil; tu peux saisir le repas manuellement.';
+    toast(error.message || 'Analyse indisponible. Ajoute les aliments manuellement.', 'w', 6000);
+    if (!window._nutritionPhotoSuggestions.length) nutritionPhotoAddSuggestion();
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
+async function nutritionSavePhotoSuggestions() {
+  const clientId = nutritionClientId();
+  const items = window._nutritionPhotoSuggestions || [];
+  if (!clientId || currentUser?.isCoach || !items.length) return;
+  const valid = items.every(item => item.foodRecord &&
+    Number(item.grams) > 0 && Number(item.grams) <= 10000
+  );
+  const confirmed = document.getElementById('nutrition-photo-confirmed')?.checked === true;
+  if (!confirmed) {
+    toast('Confirme que tu as vérifié les aliments et les quantités.', 'w');
+    return;
+  }
+  if (!valid) {
+    toast('Choisis un aliment dans les résultats CIQUAL et vérifie chaque quantité.', 'w');
+    return;
+  }
+  const date = document.getElementById('nutrition-date')?.value || nutritionLocalDate();
+  const meal = document.getElementById('nutrition-meal')?.value || 'snack';
+  const batch = window.fdb.writeBatch(window.db);
+  const updatedAt = new Date().toISOString();
+  const actorId = nutritionActorId();
+  items.forEach((item, index) => {
+    const food = item.foodRecord;
+    const grams = Number(item.grams);
+    const ratio = grams / 100;
+    const entryId = `nutr_${Date.now()}_${Math.random().toString(36).slice(2, 8)}_${index}`;
+    const ref = window.fdb.doc(window.db, 'apps', APP_ID, 'clients', clientId, 'nutritionEntries', entryId);
+    batch.set(ref, {
+      date,
+      meal,
+      food: food.name,
+      barcode: '',
+      grams,
+      kcalPer100: food.kcal,
+      proteinPer100: food.protein,
+      carbsPer100: food.carbs,
+      fatPer100: food.fat,
+      calories: Math.round(food.kcal * ratio * 10) / 10,
+      protein: Math.round(food.protein * ratio * 10) / 10,
+      carbs: Math.round(food.carbs * ratio * 10) / 10,
+      fat: Math.round(food.fat * ratio * 10) / 10,
+      source: 'photo-estimate',
+      photoGroup: item.groupLabel || 'Ajout manuel depuis photo',
+      photoScore: Number.isFinite(item.confidence) ? item.confidence : null,
+      photoAreaPercent: Number(item.areaPercent) || 0,
+      ciqualCode: food.code,
+      updatedAt,
+      createdAt: updatedAt,
+      ...(actorId ? { updatedBy: actorId } : {})
+    });
+  });
+  try {
+    await batch.commit();
+    window._nutritionPhotoSuggestions = [];
+    const confirmation = document.getElementById('nutrition-photo-confirmed');
+    if (confirmation) confirmation.checked = false;
+    const target = document.getElementById('nutrition-photo-suggestions');
+    if (target) target.innerHTML = '<p style="font-size:.7rem;color:var(--gold);margin-top:.75rem">Repas confirmé et ajouté au journal. La photo n’a pas été enregistrée.</p>';
+    await loadClientNutritionEntries();
+    toast('Repas ajouté au journal.', 's');
+  } catch (error) {
+    console.error('Enregistrement du repas photo impossible', error);
+    toast('Enregistrement impossible. Vérifie la connexion et les règles Firestore.', 'e');
+  }
+}
+
+function nutritionPlanDate(value, dayOffset = 0) {
+  const date = new Date(`${value}T12:00:00`);
+  date.setDate(date.getDate() + dayOffset);
+  return nutritionLocalDate(date);
+}
+
+function nutritionGoalLabel(goal) {
+  return ({
+    performance: 'Performance',
+    fatLoss: 'Perte de gras',
+    fitness: 'Remise en forme',
+    muscleGain: 'Prise de masse'
+  })[goal] || 'Personnalisé';
+}
+
+function nutritionEstimateTargets(goal, weight) {
+  const weightKg = Number(weight);
+  if (!(weightKg > 0) || weightKg > 400) return null;
+  const settings = {
+    performance: { kcal: 33, protein: 1.8 },
+    fatLoss: { kcal: 26, protein: 2 },
+    fitness: { kcal: 30, protein: 1.8 },
+    muscleGain: { kcal: 35, protein: 1.8 }
+  }[goal] || { kcal: 30, protein: 1.8 };
+  const kcal = Math.round(weightKg * settings.kcal / 10) * 10;
+  const protein = Math.round(weightKg * settings.protein);
+  const fat = Math.round(weightKg * 0.8);
+  return { kcal, protein, fat, carbs: Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4)) };
+}
+
+function nutritionApplyEstimate() {
+  const weight = document.getElementById('coach-nutrition-weight')?.value;
+  const goal = document.getElementById('coach-nutrition-goal')?.value;
+  const estimate = nutritionEstimateTargets(goal, weight);
+  if (!estimate) {
+    toast('Renseigne un poids valide pour calculer une proposition.', 'w');
+    return;
+  }
+  Object.entries(estimate).forEach(([key, value]) => {
+    const input = document.getElementById(`coach-nutrition-target-${key}`);
+    if (input) input.value = value;
+  });
+}
+
+function nutritionAddCustomGoalRow(goal = {}) {
+  const list = document.getElementById('coach-nutrition-custom-goals');
+  if (!list) return;
+  const row = document.createElement('div');
+  row.className = 'nutrition-custom-goal';
+  row.style.cssText = 'display:grid;grid-template-columns:minmax(100px,1fr) minmax(70px,.5fr) minmax(60px,.35fr) auto;gap:.4rem;margin-top:.45rem;align-items:center';
+  row.innerHTML = `<input class="inp nutrition-custom-goal-name" maxlength="50" placeholder="Ex. Fibres" value="${h(goal.name || '')}" aria-label="Nom de l’objectif">
+    <input class="inp nutrition-custom-goal-value" type="number" min="0" max="100000" step="any" placeholder="Valeur" value="${Number(goal.value) || ''}" aria-label="Valeur de l’objectif">
+    <input class="inp nutrition-custom-goal-unit" maxlength="12" placeholder="g, L…" value="${h(goal.unit || '')}" aria-label="Unité de l’objectif">
+    <button type="button" class="btn btn-danger btn-sm" onclick="this.closest('.nutrition-custom-goal').remove()" aria-label="Retirer l’objectif">×</button>`;
+  list.appendChild(row);
+}
+
+function nutritionPlanGuidanceMarkup(guidance) {
+  const fields = [
+    ['general', 'Repères généraux', 'Ex. garde une assiette équilibrée, sans pesée stricte.'],
+    ['breakfast', 'Petit-déjeuner', 'Ex. protéines + fibres; glucides selon la faim et l’activité.'],
+    ['lunch', 'Déjeuner', 'Ex. ½ légumes, ¼ protéines, ¼ féculents; ajuste selon l’entraînement.'],
+    ['dinner', 'Dîner', 'Ex. adapte la part de glucides à l’activité du jour, sans interdits automatiques.'],
+    ['snack', 'Collation', 'Ex. utile si faim ou entraînement; pas obligatoire.']
+  ];
+  return `<section style="margin-top:.85rem;padding:.85rem;border:1px solid var(--border);border-radius:.8rem">
+    <h5 style="font-size:.75rem;font-weight:900;text-transform:uppercase">Conseils du coach — indications souples</h5>
+    <p style="font-size:.63rem;color:var(--muted);margin:.3rem 0 .55rem">Note des indications simples (composition de l’assiette, portions, timing, aliments à limiter). L’IA pourra ensuite proposer des idées de repas à partir de ces repères.</p>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:.6rem">
+      ${fields.map(([key, label, placeholder]) => `<label style="display:block;font-size:.62rem;color:var(--muted)">${label}
+        <textarea class="inp coach-nutrition-guidance" data-guidance="${key}" maxlength="1000" rows="${key === 'general' ? 3 : 2}" placeholder="${h(placeholder)}" style="margin-top:.25rem">${h(guidance?.[key] || '')}</textarea>
+      </label>`).join('')}
+    </div>
+  </section>`;
+}
+
+function nutritionGeminiPanelMarkup() {
+  const available = typeof window.deltaGemini?.generateNutritionPlan === 'function';
+  return `<section style="margin-top:.85rem;padding:.85rem;border:1px solid rgba(66,133,244,.28);border-radius:.8rem;background:rgba(66,133,244,.035)">
+    <h5 style="font-size:.75rem;font-weight:900;text-transform:uppercase">Idées de repas avec Gemini</h5>
+    <p style="font-size:.63rem;color:var(--muted);margin:.3rem 0 .55rem">Génère une semaine d’idées alignées sur les objectifs et conseils ci-dessus. Tu peux les relire avant de les enregistrer; ce ne sont pas des prescriptions.</p>
+    <label style="display:block;font-size:.62rem;color:var(--muted)">Préférences à prendre en compte (facultatif)
+      <textarea id="coach-nutrition-gemini-preferences" class="inp" maxlength="1200" rows="2" placeholder="Ex. repas végétariens, recettes simples, budget limité…" style="margin-top:.25rem"></textarea>
+    </label>
+    <p style="font-size:.58rem;color:var(--muted);margin-top:.35rem">Gemini reçoit l’objectif, le poids, les macros, les conseils et tes préférences saisies — pas le nom ni les coordonnées. Ne renseigne pas d’information médicale. Disponible dans l’application bureau.</p>
+    <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin-top:.55rem">
+      <button id="coach-nutrition-gemini-generate" type="button" class="btn btn-ghost btn-sm" onclick="nutritionGenerateGeminiMealPlan()" ${available ? '' : 'disabled'}>✨ Générer une semaine d’idées</button>
+      ${available ? '<button type="button" class="btn btn-ghost btn-sm" onclick="openGeminiSessionModal()">Configurer la clé Gemini</button>' : ''}
+      <span id="coach-nutrition-gemini-status" role="status" aria-live="polite" style="font-size:.62rem;color:var(--muted)">${available ? '' : 'Ouvre l’application bureau DELTA pour utiliser Gemini.'}</span>
+    </div>
+    <div id="coach-nutrition-gemini-preview" style="margin-top:.65rem"></div>
+  </section>`;
+}
+
+function nutritionRenderGeminiMealPreview(suggestions) {
+  const target = document.getElementById('coach-nutrition-gemini-preview');
+  if (!target) return;
+  const days = Array.isArray(suggestions?.days) ? suggestions.days : [];
+  if (!days.length) {
+    target.innerHTML = '';
+    return;
+  }
+  const isDraft = _coachNutritionMealDraftClientId === currentClient?.id && suggestions === _coachNutritionMealDraft;
+  target.innerHTML = `<div class="card" style="padding:.8rem">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap">
+      <strong style="font-size:.7rem;text-transform:uppercase">${isDraft ? 'Aperçu à valider' : 'Suggestions enregistrées'}</strong>
+      ${isDraft ? '<button id="coach-nutrition-gemini-save" type="button" class="btn btn-primary btn-sm" onclick="nutritionSaveGeminiMealPlan()">Enregistrer ces idées</button>' : ''}
+    </div>
+    ${suggestions.summary ? `<p style="font-size:.65rem;color:var(--muted);margin-top:.35rem">${h(suggestions.summary)}</p>` : ''}
+    <p style="font-size:.58rem;color:var(--muted);margin-top:.3rem">Cette semaine type est réutilisée dans les semaines du suivi; vérifie et adapte les idées avant de les partager.</p>
+    ${days.map(day => `<details style="margin-top:.45rem;border:1px solid var(--border);border-radius:.55rem;padding:.45rem .6rem">
+      <summary style="cursor:pointer;font-size:.67rem;font-weight:800">${h(day.day || '')}</summary>
+      ${NUTRITION_MEALS.map(([key, label]) => `<p style="font-size:.62rem;margin-top:.35rem"><strong>${label} :</strong> ${h(day.meals?.[key] || 'Libre / facultatif')}</p>`).join('')}
+    </details>`).join('')}
+  </div>`;
+}
+
+function renderCoachNutrition() {
+  const root = document.getElementById('sub-nutrition');
+  if (!root || !currentClient) return;
+  const today = nutritionLocalDate();
+  const latestWeight = (_weightHistory || []).slice().sort((a, b) => String(b.date).localeCompare(String(a.date)))[0]?.weight;
+  const plan = _coachNutritionPlanClientId === currentClient.id ? (_coachNutritionPlan || {}) : {};
+  const startDate = plan.startDate || today;
+  const weekCount = Math.min(52, Math.max(1, Number(plan.weeks) || 8));
+  _coachNutritionWeek = Math.min(weekCount, Math.max(1, _coachNutritionWeek));
+  root.innerHTML = `<div class="card" style="padding:1.5rem">
+    <header style="margin-bottom:1rem">
+      <h4 style="font-family:'Barlow Condensed',sans-serif;font-size:1.5rem;font-weight:900;font-style:italic;text-transform:uppercase">CONSEILS & SUIVI NUTRITIONNEL</h4>
+      <p style="font-size:.68rem;color:var(--muted);margin-top:.2rem">Pose un cadre et des repères souples; le suivi hebdomadaire montre ensuite ce que le client a réellement déclaré.</p>
+    </header>
+    <section style="padding:1rem;background:var(--surface);border:1px solid var(--border);border-radius:.8rem;margin-bottom:1rem">
+      <h5 style="font-family:'Barlow Condensed',sans-serif;font-size:1rem;font-weight:900;text-transform:uppercase;margin-bottom:.65rem">Définir le cadre nutritionnel</h5>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.65rem">
+        <label style="font-size:.62rem;color:var(--muted)">Objectif
+          <select id="coach-nutrition-goal" class="inp" style="margin-top:.25rem">
+            ${[['performance','Performance'],['fatLoss','Perte de gras'],['fitness','Remise en forme'],['muscleGain','Prise de masse']].map(([value,label]) => `<option value="${value}" ${(plan.goal || 'performance') === value ? 'selected' : ''}>${label}</option>`).join('')}
+          </select>
+        </label>
+        <label style="font-size:.62rem;color:var(--muted)">Poids de référence (kg)
+          <input id="coach-nutrition-weight" class="inp" type="number" min="1" max="400" step=".1" value="${Number(plan.weight) || Number(latestWeight) || Number(currentClient.weight) || ''}" style="margin-top:.25rem">
+        </label>
+        <label style="font-size:.62rem;color:var(--muted)">Début du plan
+          <input id="coach-nutrition-plan-start" class="inp" type="date" value="${h(startDate)}" style="margin-top:.25rem">
+        </label>
+        <label style="font-size:.62rem;color:var(--muted)">Durée (semaines)
+          <input id="coach-nutrition-plan-weeks" class="inp" type="number" min="1" max="52" step="1" value="${weekCount}" style="margin-top:.25rem">
+        </label>
+      </div>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="nutritionApplyEstimate()" style="margin-top:.65rem">Calculer une proposition macros & calories</button>
+      <p style="font-size:.61rem;color:var(--muted);margin-top:.35rem">Estimation indicative basée sur le poids (26–35 kcal/kg, protéines 1,8–2 g/kg, lipides 0,8 g/kg); ajuste-la selon le contexte et le suivi.</p>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:.6rem;margin-top:.75rem">
+        <label style="font-size:.62rem;color:var(--muted)">Calories (kcal)<input id="coach-nutrition-target-kcal" class="inp" type="number" min="0" max="20000" step="10" style="margin-top:.25rem"></label>
+        <label style="font-size:.62rem;color:var(--muted)">Protéines (g)<input id="coach-nutrition-target-protein" class="inp" type="number" min="0" max="1000" step="1" style="margin-top:.25rem"></label>
+        <label style="font-size:.62rem;color:var(--muted)">Glucides (g)<input id="coach-nutrition-target-carbs" class="inp" type="number" min="0" max="1000" step="1" style="margin-top:.25rem"></label>
+        <label style="font-size:.62rem;color:var(--muted)">Lipides (g)<input id="coach-nutrition-target-fat" class="inp" type="number" min="0" max="1000" step="1" style="margin-top:.25rem"></label>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;margin-top:.8rem;flex-wrap:wrap">
+        <strong style="font-size:.68rem">Objectifs complémentaires (ex. fibres, hydratation)</strong>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="nutritionAddCustomGoalRow()">+ Ajouter un objectif</button>
+      </div>
+      <div id="coach-nutrition-custom-goals"></div>
+      ${nutritionPlanGuidanceMarkup(plan.guidance)}
+      ${nutritionGeminiPanelMarkup()}
+      <button class="btn btn-primary btn-sm" onclick="saveCoachNutritionTargets()" style="margin-top:.8rem">Enregistrer les conseils et objectifs</button>
+    </section>
+    <div style="margin:1rem 0">
+      <h5 style="font-family:'Barlow Condensed',sans-serif;font-size:1rem;font-weight:900;text-transform:uppercase;margin-bottom:.55rem">Semaines du plan · ${nutritionGoalLabel(plan.goal || 'performance')} · ${weekCount} au total</h5>
+      <div id="coach-nutrition-weeks" style="display:flex;gap:.4rem;overflow-x:auto;padding:.15rem 0 .5rem">
+        ${Array.from({ length: weekCount }, (_, index) => `<button type="button" class="btn ${index + 1 === _coachNutritionWeek ? 'btn-primary' : 'btn-ghost'} btn-sm" onclick="selectCoachNutritionWeek(${index + 1})">S${String(index + 1).padStart(2, '0')}</button>`).join('')}
+      </div>
+    </div>
+    <div id="coach-nutrition-week-summary"></div>
+    <div id="coach-nutrition-week-days" style="margin-top:.8rem"></div>
+  </div>`;
+  (plan.customGoals || []).forEach(goal => nutritionAddCustomGoalRow(goal));
+  nutritionRenderGeminiMealPreview(
+    _coachNutritionMealDraftClientId === currentClient.id ? _coachNutritionMealDraft : plan.aiMealSuggestions
+  );
+  loadCoachNutritionEntries();
+}
+
+function selectCoachNutritionWeek(week) {
+  const weekCount = Math.max(1, Number(_coachNutritionPlan?.weeks) || 8);
+  _coachNutritionWeek = Math.min(weekCount, Math.max(1, Number(week) || 1));
+  document.querySelectorAll('#coach-nutrition-weeks button').forEach((button, index) => {
+    button.classList.toggle('btn-primary', index + 1 === _coachNutritionWeek);
+    button.classList.toggle('btn-ghost', index + 1 !== _coachNutritionWeek);
+  });
+  nutritionRenderCoachWeek(_coachNutritionEntries, _nutritionTargets, {
+    ...(_coachNutritionPlan || {}),
+    startDate: _coachNutritionPlan?.startDate || nutritionLocalDate()
+  });
+}
+
+async function nutritionGenerateGeminiMealPlan() {
+  const clientId = currentClient?.id;
+  const button = document.getElementById('coach-nutrition-gemini-generate');
+  const status = document.getElementById('coach-nutrition-gemini-status');
+  if (!currentUser?.isCoach || !clientId || typeof window.deltaGemini?.generateNutritionPlan !== 'function') {
+    if (status) status.textContent = 'La génération Gemini est disponible dans l’application bureau DELTA.';
+    return;
+  }
+  if (button) button.disabled = true;
+  if (status) status.textContent = 'Gemini prépare des idées de repas pour les 7 jours…';
+  try {
+    const keys = ['kcal', 'protein', 'carbs', 'fat'];
+    const targets = Object.fromEntries(keys.map(key => [
+      key,
+      Number(document.getElementById(`coach-nutrition-target-${key}`)?.value) || Number(_nutritionTargets[key]) || null
+    ]));
+    const guidance = Object.fromEntries(Array.from(document.querySelectorAll('.coach-nutrition-guidance')).map(input => [
+      input.dataset.guidance,
+      input.value.trim()
+    ]));
+    const result = await window.deltaGemini.generateNutritionPlan({
+      context: {
+        goal: document.getElementById('coach-nutrition-goal')?.value || _coachNutritionPlan?.goal || 'performance',
+        weightKg: Number(document.getElementById('coach-nutrition-weight')?.value) || Number(_coachNutritionPlan?.weight) || null,
+        targets,
+        guidance
+      },
+      preferences: document.getElementById('coach-nutrition-gemini-preferences')?.value || ''
+    });
+    if (currentClient?.id !== clientId) return;
+    if (!Array.isArray(result?.days) || result.days.length !== 7) {
+      throw new Error('La proposition Gemini ne contient pas les 7 jours attendus.');
+    }
+    _coachNutritionMealDraft = {
+      summary: String(result.summary || '').slice(0, 500),
+      days: result.days.map((day, index) => ({
+        day: ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'][index],
+        meals: Object.fromEntries(NUTRITION_MEALS.map(([key]) => [key, String(day?.meals?.[key] || '').slice(0, 800)]))
+      }))
+    };
+    _coachNutritionMealDraftClientId = clientId;
+    nutritionRenderGeminiMealPreview(_coachNutritionMealDraft);
+    if (status) status.textContent = 'Aperçu prêt : relis et enregistre les idées si elles te conviennent.';
+  } catch (error) {
+    console.error('Génération des idées de repas Gemini impossible', error);
+    if (status) status.textContent = error.message || 'La génération a échoué.';
+  } finally {
+    const currentButton = document.getElementById('coach-nutrition-gemini-generate');
+    if (currentButton) currentButton.disabled = false;
+  }
+}
+
+async function nutritionSaveGeminiMealPlan() {
+  const clientId = currentClient?.id;
+  const draft = _coachNutritionMealDraft;
+  if (!currentUser?.isCoach || !clientId || _coachNutritionMealDraftClientId !== clientId || !draft?.days?.length) return;
+  const macroLimits = { kcal: 20000, protein: 1000, carbs: 1000, fat: 1000 };
+  const targets = {};
+  for (const [key, max] of Object.entries(macroLimits)) {
+    const raw = document.getElementById(`coach-nutrition-target-${key}`)?.value ?? '';
+    const value = raw.trim() === '' ? Number(_nutritionTargets[key]) || 0 : Number(raw);
+    if (!Number.isFinite(value) || value < 0 || value > max) {
+      toast('Vérifie les objectifs macros avant d’enregistrer les idées.', 'w');
+      return;
+    }
+    targets[key] = value;
+  }
+  const startDate = document.getElementById('coach-nutrition-plan-start')?.value || nutritionLocalDate();
+  const weeks = Number(document.getElementById('coach-nutrition-plan-weeks')?.value) || 8;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !Number.isInteger(weeks) || weeks < 1 || weeks > 52) {
+    toast('Vérifie la date de début et la durée du plan.', 'w');
+    return;
+  }
+  const customGoals = Array.from(document.querySelectorAll('#coach-nutrition-custom-goals .nutrition-custom-goal')).map(row => ({
+    name: row.querySelector('.nutrition-custom-goal-name')?.value.trim() || '',
+    value: Number(row.querySelector('.nutrition-custom-goal-value')?.value),
+    unit: row.querySelector('.nutrition-custom-goal-unit')?.value.trim() || ''
+  })).filter(goal => goal.name && Number.isFinite(goal.value) && goal.value >= 0);
+  const guidance = Object.fromEntries(Array.from(document.querySelectorAll('.coach-nutrition-guidance')).map(input => [
+    input.dataset.guidance,
+    input.value.trim()
+  ]));
+  const actorId = nutritionActorId();
+  const updatedAt = new Date().toISOString();
+  const basePlan = _coachNutritionPlanClientId === clientId ? (_coachNutritionPlan || {}) : {};
+  const weight = Number(document.getElementById('coach-nutrition-weight')?.value) ||
+    Number(basePlan.weight) || Number(currentClient.weight) || null;
+  const plan = {
+    ...basePlan,
+    goal: document.getElementById('coach-nutrition-goal')?.value || basePlan.goal || 'performance',
+    weight,
+    startDate,
+    weeks,
+    guidance,
+    customGoals,
+    aiMealSuggestions: draft,
+    aiMealSuggestionsUpdatedAt: updatedAt,
+    updatedAt,
+    ...(actorId ? { updatedBy: actorId } : {})
+  };
+  try {
+    await Promise.all([
+      window.fdb.setDoc(
+        window.fdb.doc(window.db, 'apps', APP_ID, 'clients', clientId, 'data', 'nutritionPlan'),
+        plan
+      ),
+      window.fdb.setDoc(
+        window.fdb.doc(window.db, 'apps', APP_ID, 'clients', clientId, 'data', 'nutritionTargets'),
+        { ...targets, customGoals, updatedAt, ...(actorId ? { updatedBy: actorId } : {}) }
+      )
+    ]);
+    _coachNutritionPlan = plan;
+    _coachNutritionPlanClientId = clientId;
+    _nutritionTargets = { ...targets, customGoals };
+    _coachNutritionMealDraft = null;
+    _coachNutritionMealDraftClientId = null;
+    nutritionRenderGeminiMealPreview(plan.aiMealSuggestions);
+    await nutritionRenderCoachWeek(_coachNutritionEntries, _nutritionTargets, {
+      ...plan,
+      startDate: plan.startDate || nutritionLocalDate()
+    });
+    const status = document.getElementById('coach-nutrition-gemini-status');
+    if (status) status.textContent = 'Les suggestions sont enregistrées et apparaissent dans le suivi hebdomadaire.';
+    toast('Suggestions Gemini enregistrées.', 's');
+  } catch (error) {
+    console.error('Enregistrement des suggestions Gemini impossible', error);
+    toast('Impossible d’enregistrer les suggestions Gemini.', 'e');
+  }
+}
+
+async function nutritionRenderCoachWeek(entries, targets, plan) {
+  const start = nutritionPlanDate(plan.startDate, (_coachNutritionWeek - 1) * 7);
+  const dates = Array.from({ length: 7 }, (_, index) => nutritionPlanDate(start, index));
+  const selectedWeek = _coachNutritionWeek;
+  const clientId = currentClient?.id;
+  const weekEntries = entries.filter(entry => dates.includes(entry.date));
+  const totals = document.getElementById('coach-nutrition-week-summary');
+  if (totals) {
+    const range = `${new Date(`${dates[0]}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })} – ${new Date(`${dates[6]}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })}`;
+    totals.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:baseline;gap:.5rem;flex-wrap:wrap"><h5 style="font-family:'Barlow Condensed',sans-serif;font-size:1rem;font-weight:900;text-transform:uppercase">Semaine ${_coachNutritionWeek}</h5><span style="font-size:.65rem;color:var(--muted)">${range}</span></div>${nutritionTotalsMarkup(weekEntries)}`;
+  }
+  const daysTarget = document.getElementById('coach-nutrition-week-days');
+  if (!daysTarget) return;
+  const customActuals = Object.fromEntries(await Promise.all(dates.map(async date => [
+    date,
+    await nutritionFetchDailyGoalValues(clientId, date)
+  ])));
+  if (currentClient?.id !== clientId || _coachNutritionWeek !== selectedWeek ||
+      !document.getElementById('coach-nutrition-week-days')) return;
+  daysTarget.innerHTML = dates.map((date, dayIndex) => {
+    const dayEntries = weekEntries.filter(entry => entry.date === date);
+    const weekdayIndex = (new Date(`${date}T12:00:00`).getDay() + 6) % 7;
+    const dateLabel = new Date(`${date}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+    return `<details style="border:1px solid var(--border);border-radius:.8rem;padding:.75rem;margin-top:.6rem" ${dayIndex === 0 ? 'open' : ''}>
+      <summary style="cursor:pointer;font-family:'Barlow Condensed',sans-serif;font-size:1rem;font-weight:900;text-transform:uppercase">${h(dateLabel)} <span style="font-size:.65rem;color:var(--muted);font-family:inherit;font-weight:600;text-transform:none">· ${nutritionFormat(nutritionTotals(dayEntries).kcal)} kcal consommées</span></summary>
+      ${plan.guidance?.general ? `<p style="padding:.55rem .65rem;background:var(--surface);border-radius:.6rem;font-size:.68rem;margin-top:.55rem"><strong style="color:var(--gold)">REPÈRE</strong> · ${h(plan.guidance.general).replace(/\n/g, '<br>')}</p>` : ''}
+      <div style="margin-top:.6rem">${nutritionProgressMarkup(dayEntries, targets)}</div>
+      ${nutritionCustomGoalsProgressMarkup(targets, customActuals[date])}
+      ${NUTRITION_MEALS.map(([meal, label]) => {
+        const mealEntries = dayEntries.filter(entry => entry.meal === meal);
+        const advice = plan.guidance?.[meal] || '';
+        const mealIdea = (_coachNutritionMealDraftClientId === clientId
+          ? _coachNutritionMealDraft
+          : plan.aiMealSuggestions)?.days?.[weekdayIndex]?.meals?.[meal] || '';
+        return `<section style="padding:.65rem 0;border-top:1px solid var(--border);margin-top:.55rem">
+          <div style="display:flex;justify-content:space-between;gap:.5rem;align-items:baseline;flex-wrap:wrap">
+            <strong style="font-size:.72rem;text-transform:uppercase">${label}</strong>
+            <span style="font-size:.62rem;color:var(--muted)">${nutritionFormat(nutritionTotals(mealEntries).kcal)} kcal enregistrées</span>
+          </div>
+          <div style="font-size:.68rem;margin-top:.3rem"><span style="color:var(--gold);font-weight:800">CONSEIL</span> · ${advice ? h(advice).replace(/\n/g, '<br>') : '<span style="color:var(--muted);font-style:italic">Aucun conseil défini pour ce repas.</span>'}</div>
+          ${mealIdea ? `<div style="font-size:.68rem;margin-top:.25rem"><span style="color:#8ab4f8;font-weight:800">IDÉE GEMINI</span> · ${h(mealIdea).replace(/\n/g, '<br>')}</div>` : ''}
+          <div style="margin-top:.25rem"><span style="font-size:.62rem;color:var(--muted);font-weight:800">RÉALISÉ</span>${mealEntries.length ? mealEntries.map(entry => nutritionEntryMarkup(entry, false)).join('') : '<p style="font-size:.65rem;color:var(--muted);font-style:italic;margin-top:.25rem">Rien de déclaré pour ce repas.</p>'}</div>
+        </section>`;
+      }).join('')}
+    </details>`;
+  }).join('');
+}
+
+async function loadCoachNutritionEntries() {
+  const clientId = currentClient?.id;
+  if (!currentUser?.isCoach || !clientId) return;
+  try {
+    const [targets, plan] = await Promise.all([nutritionFetchTargets(clientId), nutritionFetchPlan(clientId)]);
+    const planStart = plan.startDate || nutritionLocalDate();
+    const planEnd = nutritionPlanDate(planStart, Math.max(0, Math.min(52, Number(plan.weeks) || 8) * 7 - 1));
+    const entries = await nutritionFetchEntries(clientId, planStart, planEnd);
+    if (currentClient?.id !== clientId || !document.getElementById('coach-nutrition-week-days')) return;
+    const planNeedsRender = _coachNutritionPlanClientId !== clientId;
+    if (_coachNutritionMealDraftClientId && _coachNutritionMealDraftClientId !== clientId) {
+      _coachNutritionMealDraft = null;
+      _coachNutritionMealDraftClientId = null;
+    }
+    _coachNutritionEntries = entries;
+    _nutritionTargets = targets;
+    _coachNutritionPlan = plan;
+    _coachNutritionPlanClientId = clientId;
+    if (planNeedsRender) {
+      renderCoachNutrition();
+      return;
+    }
+    ['kcal', 'protein', 'carbs', 'fat'].forEach(key => {
+      const input = document.getElementById(`coach-nutrition-target-${key}`);
+      if (input && document.activeElement !== input) input.value = targets[key] || '';
+    });
+    nutritionRenderCoachWeek(entries, targets, plan.startDate ? plan : { ...plan, startDate: nutritionLocalDate() });
+  } catch (error) {
+    console.error('Chargement du suivi nutritionnel coach impossible', error);
+    const days = document.getElementById('coach-nutrition-week-days');
+    if (days) days.innerHTML = '<p style="color:var(--orange)">Impossible de charger le journal. Vérifie la connexion et les règles Firestore.</p>';
+  }
+}
+
+async function saveCoachNutritionTargets() {
+  const clientId = currentClient?.id;
+  if (!currentUser?.isCoach || !clientId) return;
+  const keys = ['kcal', 'protein', 'carbs', 'fat'];
+  const limits = { kcal: 20000, protein: 1000, carbs: 1000, fat: 1000 };
+  const targets = {};
+  for (const key of keys) {
+    const raw = document.getElementById(`coach-nutrition-target-${key}`)?.value ?? '';
+    const value = raw.trim() === '' ? 0 : Number(raw);
+    if (!Number.isFinite(value) || value < 0 || value > limits[key]) {
+      toast('Vérifie les objectifs saisis.', 'w');
+      return;
+    }
+    targets[key] = value;
+  }
+  const startDate = document.getElementById('coach-nutrition-plan-start')?.value;
+  const weeks = Number(document.getElementById('coach-nutrition-plan-weeks')?.value);
+  const weight = Number(document.getElementById('coach-nutrition-weight')?.value);
+  if (!startDate || !Number.isInteger(weeks) || weeks < 1 || weeks > 52 || !(weight > 0 && weight <= 400)) {
+    toast('Vérifie la date de début, la durée (1 à 52 semaines) et le poids.', 'w');
+    return;
+  }
+  const customGoals = Array.from(document.querySelectorAll('#coach-nutrition-custom-goals .nutrition-custom-goal')).map(row => ({
+    name: row.querySelector('.nutrition-custom-goal-name')?.value.trim() || '',
+    value: Number(row.querySelector('.nutrition-custom-goal-value')?.value),
+    unit: row.querySelector('.nutrition-custom-goal-unit')?.value.trim() || ''
+  })).filter(goal => goal.name && Number.isFinite(goal.value) && goal.value >= 0);
+  const guidance = Object.fromEntries(Array.from(document.querySelectorAll('.coach-nutrition-guidance')).map(input => [
+    input.dataset.guidance,
+    input.value.trim()
+  ]));
+  const updatedAt = new Date().toISOString();
+  const actorId = nutritionActorId();
+  const existingPlan = _coachNutritionPlanClientId === clientId ? (_coachNutritionPlan || {}) : {};
+  const plan = {
+    ...existingPlan,
+    goal: document.getElementById('coach-nutrition-goal')?.value || 'performance',
+    weight,
+    startDate,
+    weeks,
+    guidance,
+    customGoals,
+    updatedAt,
+    ...(actorId ? { updatedBy: actorId } : {})
+  };
+  try {
+    await Promise.all([
+      window.fdb.setDoc(window.fdb.doc(window.db, 'apps', APP_ID, 'clients', clientId, 'data', 'nutritionTargets'),
+        { ...targets, customGoals, updatedAt, ...(actorId ? { updatedBy: actorId } : {}) }),
+      window.fdb.setDoc(window.fdb.doc(window.db, 'apps', APP_ID, 'clients', clientId, 'data', 'nutritionPlan'), plan)
+    ]);
+    _nutritionTargets = { ...targets, customGoals };
+    _coachNutritionPlan = plan;
+    _coachNutritionPlanClientId = clientId;
+    renderCoachNutrition();
+    toast('Conseils et objectifs nutritionnels enregistrés.', 's');
+  } catch (error) {
+    console.error('Enregistrement du plan nutritionnel impossible', error);
+    toast('Impossible d’enregistrer le plan. Vérifie les règles Firestore.', 'e');
+  }
+}

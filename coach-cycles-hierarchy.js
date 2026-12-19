@@ -82,7 +82,6 @@ function migrateToHierarchy() {
       focus: "Général",
       archived: false,
       micros: window.clientProgram.map(c => {
-        console.log('Migration du cycle:', c.id, c.focus);
         return {
           id: c.id,
           focus: c.focus || `Cycle ${c.id}`,
@@ -108,9 +107,11 @@ async function saveHierarchy() {
       window.fdb.doc(window.db, 'apps', window.APP_ID, 'clients', window.currentClient.id, 'data', 'hierarchy'),
       { macros: window.clientProgramHierarchy.macros }
     );
+    return true;
   } catch (e) {
     console.error('Erreur sauvegarde hiérarchie:', e);
     toast('Erreur sauvegarde hiérarchie', 'e');
+    return false;
   }
 }
 
@@ -224,7 +225,6 @@ async function migrateAfterDataLoad() {
   // Si clientProgram a des données
   if (window.clientProgram && window.clientProgram.length > 0) {
     console.log('Cycles trouvés:', window.clientProgram.length);
-    console.log('Cycles IDs:', window.clientProgram.map(c => c.id));
     
     // Vérifier si hiérarchie existe et a des macros
     let hasHierarchy = false;
@@ -944,7 +944,11 @@ function selectMicro(macroId, mesoId, microId) {
   
   // Mettre à jour l'éditeur pour ce microcycle
   window._edSelectedCycle = microId;
-  window._edSelectedSess = getMicroById(macroId, mesoId, microId)?.sessions_active?.[0] || 'A';
+  const selectedMicro = getMicroById(macroId, mesoId, microId);
+  const sessions = window._programDiscipline === 'energetique'
+    ? getAllEnergeticSessions(selectedMicro)
+    : getAllSessions(selectedMicro);
+  window._edSelectedSess = sessions[0] || (window._programDiscipline === 'energetique' ? 'E1' : 'A');
   
   renderHierarchy();
   updateHierarchySelectors();
@@ -1685,16 +1689,37 @@ function renderHierarchySelectors() {
 function onMacroButtonClick(macroId) {
   selectMacro(macroId);
   renderHierarchySelectors();
+  if (typeof updateMusculationContext === 'function') updateMusculationContext();
+  if (typeof renderMusculationOverview === 'function') renderMusculationOverview();
 }
 
 function onMesoButtonClick(macroId, mesoId) {
   selectMeso(macroId, mesoId);
   renderHierarchySelectors();
+  if (typeof updateMusculationContext === 'function') updateMusculationContext();
+  if (typeof renderMusculationOverview === 'function') renderMusculationOverview();
 }
 
 function onMicroButtonClick(macroId, mesoId, microId) {
-  selectMicro(macroId, mesoId, microId);
-  renderHierarchySelectors();
+  const applySelection = () => {
+    selectMicro(macroId, mesoId, microId);
+    renderHierarchySelectors();
+    const micro = getMicroById(macroId, mesoId, microId);
+    const sessions = window._programDiscipline === 'energetique'
+      ? getAllEnergeticSessions(micro)
+      : (micro ? getAllSessions(micro) : []);
+    const firstSession = sessions[0] || (window._programDiscipline === 'energetique' ? 'E1' : 'A');
+    if (typeof _edSelectedSess !== 'undefined') _edSelectedSess = firstSession;
+    if (typeof setEdCycle === 'function') setEdCycle(microId);
+    if (typeof updateMusculationContext === 'function') updateMusculationContext();
+  };
+  const editorDirty = typeof _editorDirty !== 'undefined' && _editorDirty;
+  const selectedCycle = typeof _edSelectedCycle !== 'undefined' ? _edSelectedCycle : null;
+  if (editorDirty && selectedCycle !== microId && typeof _confirmLeaveEditor === 'function') {
+    _confirmLeaveEditor(applySelection);
+    return;
+  }
+  applySelection();
 }
 
 function onMacroSelectChange(macroId) {
@@ -1706,6 +1731,8 @@ function onMacroSelectChange(macroId) {
     selectMacro(parseInt(macroId));
   }
   renderHierarchySelectors();
+  if (typeof updateMusculationContext === 'function') updateMusculationContext();
+  if (typeof renderMusculationOverview === 'function') renderMusculationOverview();
 }
 
 function onMesoSelectChange(macroId, mesoId) {
@@ -1716,13 +1743,18 @@ function onMesoSelectChange(macroId, mesoId) {
     selectMeso(macroId, parseInt(mesoId));
   }
   renderHierarchySelectors();
+  if (typeof updateMusculationContext === 'function') updateMusculationContext();
+  if (typeof renderMusculationOverview === 'function') renderMusculationOverview();
 }
 
 function onMicroSelectChange(macroId, mesoId, microId) {
   if (!microId) {
     _hierarchy.currentMicro = null;
+    renderHierarchySelectors();
+    if (typeof updateMusculationContext === 'function') updateMusculationContext();
+    if (typeof renderMusculationOverview === 'function') renderMusculationOverview();
   } else {
-    selectMicro(macroId, mesoId, parseInt(microId));
+    onMicroButtonClick(macroId, mesoId, parseInt(microId));
   }
 }
 
@@ -1732,8 +1764,6 @@ async function forceMigrateFromProgram() {
     console.log('Pas de client sélectionné');
     return;
   }
-  
-  console.log('Force migration depuis program pour client', window.currentClient.id);
   
   try {
     // Charger directement depuis Firestore
@@ -1748,16 +1778,11 @@ async function forceMigrateFromProgram() {
     }
     
     const data = progDoc.data();
-    console.log('Données program:', data);
-    
     if (!data.cycles || data.cycles.length === 0) {
       console.log('Pas de cycles dans program');
       toast('Pas de cycles à migrer', 'w');
       return;
     }
-    
-    console.log('Cycles trouvés dans program:', data.cycles.length);
-    console.log('Cycles:', data.cycles.map(c => ({ id: c.id, focus: c.focus })));
     
     // Créer la hiérarchie depuis les cycles
     const defaultMacro = {
@@ -1800,13 +1825,12 @@ async function forceMigrateFromProgram() {
 // Fonction de diagnostic pour aider au debug
 async function diagnoseCycles() {
   console.log('=== DIAGNOSTIC CYCLES ===');
-  console.log('currentClient:', window.currentClient?.id, window.currentClient?.name);
   console.log('clientProgram:', window.clientProgram?.length, 'cycles');
   console.log('clientProgramHierarchy:', window.clientProgramHierarchy?.macros?.length, 'macros');
   
   if (window.clientProgram) {
     window.clientProgram.forEach((c, i) => {
-      console.log(`Cycle ${i}:`, { id: c.id, focus: c.focus, sessions: Object.keys(c.sessions || {}).length });
+      console.log(`Cycle ${i}:`, Object.keys(c.sessions || {}).length, 'séances');
     });
   }
   

@@ -4,21 +4,20 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>DELTA Performance 2.0</title>
-<link rel="icon" type="image/jpeg" href="Source%20de%20donne%CC%81es/LOGO%20DELTA%202023.jpg">
-<link rel="manifest" href="manifest.json">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/jpeg" href="Source%20de%20donne%CC%81es/LOGO%20DELTA%202023.jpg?v=523f951e41ee">
+<link rel="manifest" href="manifest.json?v=0c06a06c7f7a">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=e71ccd590474">
 <meta name="theme-color" content="#080c12">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="DELTA">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta property="og:title" content="DELTA Performance">
-<meta property="og:image" content="Source%20de%20donne%CC%81es/LOGO%20DELTA%202023.jpg">
-<script src="https://cdn.tailwindcss.com"></script>
+<meta property="og:image" content="Source%20de%20donne%CC%81es/LOGO%20DELTA%202023.jpg?v=523f951e41ee">
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
-<script src="firebase-init.js"></script>
+<script src="firebase-init.js?v=260466cfc5b5"></script>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,400;0,700;0,900;1,400;1,700;1,900&family=Barlow:wght@300;400;500;600&display=swap');
 /* ── DARK MODE (défaut) ── */
@@ -388,7 +387,7 @@ body{font-family:'Barlow',sans-serif;background:var(--bg);color:var(--text);min-
 h1,h2,h3,h4,h5{font-family:'Barlow Condensed',sans-serif;}
 .hidden{display:none!important;}
 /* LOGIN */
-#screen-login{min-height:100vh;display:flex;align-items:center;justify-content:center;background:var(--bg);position:relative;overflow:hidden;}
+#screen-login{min-height:100vh;display:flex;align-items:center;justify-content:center;background:var(--bg);position:relative;overflow-x:hidden;overflow-y:auto;}
 #screen-login::before{content:'';position:absolute;width:600px;height:600px;background:radial-gradient(circle,rgba(200,16,46,.12) 0%,transparent 70%);top:-100px;left:-100px;pointer-events:none;}
 .btn-google{width:100%;display:flex;align-items:center;justify-content:center;gap:.6rem;background:#fff;color:#1f1f1f;border:1px solid #dadce0;border-radius:.75rem;padding:.9rem;font-family:'Barlow',sans-serif;font-weight:600;font-size:.95rem;cursor:pointer}.btn-google:hover{background:#f3f4f6}.login-or{display:flex;align-items:center;gap:.75rem;color:var(--muted);font-size:.7rem;text-transform:uppercase;letter-spacing:.2em;margin:1rem 0}.login-or::before,.login-or::after{content:'';flex:1;height:1px;background:var(--border)}
 .login-box{background:var(--card);border:1px solid var(--border);border-radius:2rem;padding:3rem;width:100%;max-width:420px;position:relative;z-index:1;box-shadow:0 40px 80px rgba(0,0,0,.6);}
@@ -490,6 +489,15 @@ select.inp option{background:var(--surface);}
 .cycle-badge-locked{position:absolute;top:1rem;right:1rem;background:rgba(8,12,18,.7);border:1px solid var(--border);padding:.25rem .5rem;border-radius:.5rem;}
 .cycle-badge-locked span{font-size:.55rem;font-family:'Barlow Condensed',sans-serif;font-weight:900;font-style:italic;text-transform:uppercase;color:var(--muted);}
 .cycle-sess-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:.5rem;}
+.cycle-sess-grid{display:flex;flex-direction:column;gap:.55rem}
+.cycle-session-line{display:grid;grid-template-columns:78px minmax(0,1fr);gap:.45rem;align-items:center}
+.cycle-session-line-label{font-size:.48rem;font-family:'Barlow Condensed',sans-serif;font-weight:900;letter-spacing:.08em;color:var(--muted)}
+.cycle-session-line-buttons{display:flex;gap:.35rem;flex-wrap:wrap}
+.cycle-session-line-buttons .cycle-sess-btn{flex:1 1 2.4rem;min-width:2.4rem;height:2.35rem}
+.cycle-session-empty{padding:.35rem;color:var(--muted);font-size:.58rem;font-style:italic}
+.cycle-sess-btn.is-muscle{background:linear-gradient(135deg,#1e3a8a,#3b82f6);border-color:transparent;color:#fff}
+.cycle-sess-btn.is-energy{background:linear-gradient(135deg,#065f46,#16c784);border-color:transparent;color:#eafff7}
+.cycle-sess-btn.is-energy:hover{border-color:#34d399;filter:brightness(1.12)}
 .cycle-sess-btn{height:2.75rem;border-radius:.75rem;border:1px solid var(--border);background:var(--surface);font-family:'Barlow Condensed',sans-serif;font-weight:900;font-style:italic;font-size:.85rem;color:var(--muted);cursor:pointer;transition:all .2s;display:flex;align-items:center;justify-content:center;}
 .cycle-sess-btn:hover{border-color:rgba(240,165,0,.4);color:var(--text);}
 .cycle-sess-btn.done{background:linear-gradient(135deg,#059669,#10b981);border-color:transparent;color:#fff;}
@@ -520,6 +528,293 @@ select.inp option{background:var(--surface);}
 .cycle-sess-btn.type-y{background:linear-gradient(135deg,#1e3a8a,#3b82f6);border-color:transparent;color:#fff;}
 .cycle-sess-btn.type-z{background:linear-gradient(135deg,#064e3b,#10b981);border-color:transparent;color:#fff;}
 .ex-card{background:var(--card);border:1px solid var(--border);border-radius:1.25rem;overflow:hidden;}
+.ed-block-intro{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;flex-wrap:wrap;padding:1rem 1.15rem;margin-bottom:.25rem;border:1px solid rgba(200,16,46,.22);border-left:3px solid var(--brand);border-radius:1rem;background:linear-gradient(110deg,rgba(200,16,46,.09),transparent 70%)}
+.ed-block-intro>div:first-child{display:flex;flex-direction:column;gap:.3rem}
+.ed-block-intro strong{font-family:'Barlow Condensed',sans-serif;font-size:1.1rem;text-transform:uppercase;letter-spacing:.02em}
+.ed-block-intro small{color:var(--muted);font-size:.72rem}
+.ed-step{color:var(--brand);font-size:.58rem;font-weight:900;letter-spacing:.16em}
+.ed-block-adds{display:flex;gap:.4rem;flex-wrap:wrap}
+.ed-block-adds button,.ed-block-actions button{border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:.55rem;padding:.45rem .65rem;font-size:.66rem;font-weight:800;cursor:pointer}
+.ed-block-adds button:hover,.ed-block-actions button:hover{border-color:var(--brand);color:var(--brand)}
+.ed-block-adds .ed-add-custom{color:var(--muted)}
+.ed-session-block{border:1px solid var(--border);border-radius:1.1rem;overflow:hidden;background:var(--card);box-shadow:0 10px 26px rgba(0,0,0,.08)}
+.ed-session-block.is-optional{border-style:dashed;border-color:rgba(16,185,129,.45)}
+.ed-session-block-head{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;padding:.8rem 1rem;background:linear-gradient(100deg,rgba(240,165,0,.1),transparent);border-bottom:1px solid var(--border)}
+.ed-block-number{display:grid;place-items:center;width:2rem;height:2rem;border-radius:.65rem;background:var(--gold);color:#1a0900;font-family:'Barlow Condensed',sans-serif;font-size:.9rem;font-weight:900}
+.ed-block-title-wrap{display:flex;flex:1;min-width:180px;flex-direction:column;gap:.2rem}
+.ed-block-type{width:max-content;max-width:100%;border:0;background:transparent;color:var(--gold);font-size:.55rem;font-weight:900;letter-spacing:.12em;text-transform:uppercase}
+.ed-block-title{width:100%;border:0;outline:0;background:transparent;color:var(--text);font-family:'Barlow Condensed',sans-serif;font-size:1.1rem;font-weight:900;text-transform:uppercase}
+.ed-block-count{color:var(--muted);font-size:.65rem;white-space:nowrap}
+.ed-block-optional{display:flex;align-items:center;gap:.3rem;color:#34d399;font-size:.62rem;white-space:nowrap}
+.ed-block-optional input{accent-color:#10b981}
+.ed-block-actions{display:flex;gap:.25rem}
+.ed-block-actions button{padding:.3rem .5rem}
+.ed-block-note{margin:0;padding:.55rem 1rem;color:var(--muted);font-size:.72rem;background:rgba(255,255,255,.015)}
+.ed-block-exercises{display:flex;flex-direction:column;gap:.8rem;padding:1rem}
+.ed-block-empty{padding:.9rem;border:1px dashed var(--border);border-radius:.8rem;color:var(--muted);font-size:.75rem}
+.ed-block-footer{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap;padding:0 1rem 1rem}
+.ed-add-exercise{border:1px solid rgba(200,16,46,.32);border-radius:.7rem;background:rgba(200,16,46,.08);color:var(--text);padding:.6rem .8rem;font-size:.7rem;font-weight:800;cursor:pointer}
+.ed-add-exercise:hover{border-color:var(--brand);background:rgba(200,16,46,.15)}
+.ed-block-note-edit{position:relative;flex:1;min-width:130px}
+.ed-block-note-edit>summary{width:max-content;list-style:none;border:1px solid var(--border);border-radius:.55rem;background:var(--surface);color:var(--muted);padding:.42rem .6rem;cursor:pointer;font-size:.62rem;font-weight:800}
+.ed-block-note-edit>summary::-webkit-details-marker{display:none}
+.ed-block-note-edit[open]>summary{margin-bottom:.35rem;color:var(--text)}
+.ed-block-note-input{flex:1;min-width:190px;border:1px solid var(--border);border-radius:.6rem;background:var(--surface);color:var(--text);padding:.55rem .7rem;font-size:.68rem}
+.ed-block-note-edit .ed-block-note-input{display:block;width:min(100%,380px);min-width:0}
+.ed-ex-block-select{max-width:130px;border:1px solid var(--border);border-radius:.45rem;background:var(--surface);color:var(--muted);font-size:.58rem;padding:.3rem}
+.ed-session-block{overflow:visible;border-radius:1rem;background:linear-gradient(145deg,rgba(255,255,255,.035),rgba(255,255,255,.012));box-shadow:0 12px 32px rgba(0,0,0,.12)}
+.ed-session-block-head{padding:.65rem .8rem;align-items:center}
+.ed-session-block[data-block-kind="warmup"]{--block-accent:#60a5fa}
+.ed-session-block[data-block-kind="strength"]{--block-accent:#fbbf24}
+.ed-session-block[data-block-kind="accessory"]{--block-accent:#c084fc}
+.ed-session-block[data-block-kind="metcon"]{--block-accent:#fb7185}
+.ed-session-block[data-block-kind="mobility"]{--block-accent:#34d399}
+.ed-session-block[data-block-kind="custom"]{--block-accent:#94a3b8}
+.ed-session-block-head{border-left:2px solid var(--block-accent,var(--gold))}
+.ed-block-number{color:var(--block-accent,var(--gold));font-variant-numeric:tabular-nums;font-size:.65rem;font-weight:900}
+.ed-block-toggle{width:1.55rem;height:1.55rem;border:1px solid var(--border);border-radius:.5rem;background:var(--surface);color:var(--muted);cursor:pointer;font-size:.8rem}
+.ed-block-body{padding:.4rem .65rem .65rem}
+.ed-block-exercises{gap:.15rem;padding:.15rem 0 .45rem}
+.ed-grid-head,.ed-ex-row{display:grid;grid-template-columns:34px minmax(200px,2.5fr) 70px 84px 88px 70px minmax(128px,.9fr);align-items:center;gap:.4rem}
+#ed-exos-list.is-energetic .ed-grid-head,#ed-exos-list.is-energetic .ed-ex-row{grid-template-columns:34px minmax(150px,2.1fr) 56px 68px 100px 70px 68px minmax(110px,.9fr)}
+.ed-energy-target-display{display:block;overflow:hidden;padding:.35rem .2rem;border:1px solid rgba(22,199,132,.22);border-radius:.4rem;background:rgba(22,199,132,.07);color:#34d399;text-align:center;text-overflow:ellipsis;white-space:nowrap;font-size:.65rem;font-weight:900}
+.ed-grid-head{padding:.35rem .5rem;color:var(--muted);font-size:.55rem;font-weight:900;letter-spacing:.08em;text-transform:uppercase}
+.ed-ex-row{position:relative;min-height:48px;padding:.35rem .45rem;border-top:1px solid rgba(255,255,255,.055);background:rgba(0,0,0,.08);transition:background .15s,border-color .15s}
+.ed-ex-row:hover,.ed-ex-row:focus-within{background:rgba(255,255,255,.035);border-color:rgba(240,165,0,.23)}
+.ed-ex-row.is-superset{border-left:2px solid rgba(240,165,0,.55)}
+.ed-ex-number{display:grid;place-items:center;width:1.45rem;height:1.45rem;border-radius:.45rem;background:rgba(255,255,255,.06);color:var(--muted);font-size:.62rem;font-weight:800}
+.ed-ex-name{min-width:0}
+.ed-ex-name input,.ed-ex-cell input{width:100%;height:1.9rem;min-width:0;border:1px solid transparent;border-radius:.45rem;background:transparent;color:var(--text);padding:.25rem .45rem;font:inherit;font-size:.73rem}
+.ed-ex-name input{font-weight:750}
+.ed-ex-name input:hover,.ed-ex-cell input:hover{border-color:var(--border);background:var(--surface)}
+.ed-ex-name input:focus,.ed-ex-cell input:focus{outline:none;border-color:var(--gold);background:var(--surface);box-shadow:0 0 0 2px rgba(240,165,0,.1)}
+.ed-ex-cell{display:block;min-width:0}
+.ed-ex-cell input{text-align:center;font-variant-numeric:tabular-nums}
+.ed-field-label{display:none}
+.ed-ex-actions{display:flex;justify-content:flex-end;align-items:center;gap:.15rem}
+.ed-row-icon{width:1.7rem;height:1.7rem;display:grid;place-items:center;border:1px solid transparent;border-radius:.45rem;background:transparent;color:var(--muted);cursor:pointer;font-size:.72rem}
+.ed-row-icon:hover{border-color:var(--border);background:var(--surface);color:var(--text)}
+.ed-row-icon:focus-visible,.ed-block-toggle:focus-visible,.ed-add-exercise:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.ed-row-icon.danger:hover{color:#fb7185;border-color:rgba(251,113,133,.3)}
+.ed-row-more{position:relative}
+.ed-row-more>summary{list-style:none}
+.ed-row-more>summary::-webkit-details-marker{display:none}
+.ed-row-advanced{position:absolute;right:0;top:calc(100% + .35rem);z-index:30;width:min(560px,80vw);max-height:70vh;overflow:auto;padding:.8rem;border:1px solid var(--border);border-radius:.85rem;background:var(--card);box-shadow:0 18px 45px rgba(0,0,0,.4)}
+.ed-row-advanced-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem;margin:.55rem 0}
+.ed-row-advanced label{font-size:.58rem;color:var(--muted)}
+.ed-row-advanced input,.ed-row-advanced select{margin-top:.2rem}
+.ed-row-advanced .inp{font-size:.7rem;padding:.45rem .55rem}
+.ed-ex-mobile-meta{display:none}
+.ed-compact-superset{margin:.4rem 0;border:1px solid rgba(240,165,0,.22);border-radius:.7rem;overflow:visible;background:rgba(240,165,0,.025)}
+.ed-compact-superset-head{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap;padding:.35rem .55rem;color:var(--gold);font-size:.58rem;font-weight:900;text-transform:uppercase}
+.ed-compact-superset-head input{width:56px;height:1.65rem;border:1px solid var(--border);border-radius:.4rem;background:var(--surface);color:var(--text);padding:.2rem .35rem;font-size:.66rem}
+.ed-compact-superset-head .ed-row-icon{margin-left:auto}
+.ed-block-add-exercise{display:flex;align-items:center;gap:.45rem;margin-top:.45rem}
+.ed-block-add-exercise .ed-add-exercise{padding:.48rem .7rem}
+#sub-editor{padding:1.1rem!important}
+#ed-sess-params{gap:.5rem!important;margin-bottom:.75rem!important;padding:.7rem!important;background:linear-gradient(120deg,rgba(255,255,255,.035),rgba(255,255,255,.012))!important}
+#ed-exos-list{gap:.65rem!important}
+.ed-editor-summary{display:flex;gap:.35rem;flex-wrap:wrap;margin-top:.25rem}
+.ed-editor-summary span{padding:.16rem .45rem;border:1px solid var(--border);border-radius:999px;color:var(--muted);font-size:.55rem;font-weight:800}
+.musculation-hub{display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;margin-bottom:1rem;padding:1.1rem 1.25rem;border:1px solid var(--border);border-radius:1rem;background:linear-gradient(115deg,rgba(200,16,46,.12),rgba(240,165,0,.06) 55%,rgba(255,255,255,.015))}
+.musculation-hub h3,.musculation-performance-heading h4{margin:.1rem 0;font-family:'Barlow Condensed',sans-serif;font-size:1.45rem;font-weight:900;font-style:italic;text-transform:uppercase}
+.musculation-hub p,.musculation-performance-heading p{margin:.25rem 0 0;color:var(--muted);font-size:.68rem}
+.musculation-eyebrow{color:var(--gold);font-size:.54rem;font-weight:900;letter-spacing:.15em}
+.musculation-hub-actions{display:flex;gap:.45rem;flex-wrap:wrap}
+.musculation-program-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;align-items:start}
+.musculation-program-grid.with-preview{grid-template-columns:minmax(0,1fr) minmax(320px,390px)}
+.musculation-main-column{min-width:0}
+.musculation-planif-heading,.musculation-cycle-title{display:flex;align-items:end;justify-content:space-between;gap:1rem;flex-wrap:wrap;margin:.35rem 0 .8rem}
+.musculation-planif-heading h4,.musculation-cycle-title h4{margin:.15rem 0 0;font-family:'Barlow Condensed',sans-serif;font-size:1.35rem;font-weight:900;font-style:italic;text-transform:uppercase}
+.musculation-planif-heading p{margin:0;color:var(--muted);font-size:.68rem}
+.musculation-planif-heading>.musculation-planif-actions{display:flex;gap:.4rem;flex-wrap:wrap;margin-left:auto}
+.musculation-planif-tools{display:flex;justify-content:flex-end;margin:.2rem 0 .65rem}
+.musculation-editor-nav{display:flex;align-items:center;gap:1rem;flex-wrap:wrap;margin:0 0 .8rem;padding:.75rem;border:1px solid var(--border);border-radius:.85rem;background:var(--surface)}
+.musculation-editor-nav>div{display:flex;flex-direction:column;gap:.15rem}
+.musculation-editor-nav strong{font-size:.75rem}
+.musculation-cycle-drawer,.musculation-performance-card{min-width:0;border:1px solid var(--border);border-radius:.85rem;background:var(--card);overflow:hidden}
+.musculation-cycle-drawer{margin-bottom:.75rem}
+.musculation-cycle-drawer>summary,.musculation-performance-card>summary{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.75rem 1rem;cursor:pointer;list-style:none;font-size:.72rem;font-weight:850}
+.musculation-cycle-drawer>summary::-webkit-details-marker,.musculation-performance-card>summary::-webkit-details-marker{display:none}
+.musculation-cycle-drawer>summary:after,.musculation-performance-card>summary:after{content:'＋';color:var(--gold);font-size:.9rem}
+.musculation-cycle-drawer[open]>summary:after,.musculation-performance-card[open]>summary:after{content:'−'}
+.musculation-cycle-drawer>summary span{margin-left:auto;color:var(--muted);font-size:.58rem;font-weight:500}
+.musculation-performance-card>summary small{margin-left:auto;color:var(--muted);font-size:.55rem;font-weight:500}
+.musculation-cycle-drawer #sub-cycles{padding:.6rem}
+.musculation-cycle-drawer #sub-cycles>.card{padding:1rem!important}
+#musculation-folder-breadcrumb{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;margin:.65rem 0;color:var(--muted);font-size:.67rem}
+#musculation-folder-breadcrumb button{padding:.2rem .1rem;border:0;background:none;color:var(--gold);font:inherit;font-weight:800;cursor:pointer}
+#musculation-folder-breadcrumb button:hover{text-decoration:underline}
+.musculation-breadcrumb-separator{color:var(--muted);opacity:.55}
+#musculation-folder-breadcrumb [aria-current="page"]{color:var(--text);font-weight:800}
+#musculation-overview-content{display:flex;flex-direction:column;gap:.55rem}
+#musculation-overview-content .visu-cycle-overview-heading{display:none!important}
+#musculation-overview-content .visu-sess-card{cursor:pointer!important}
+#musculation-overview-content .visu-sess-card:hover{transform:translateY(-2px);box-shadow:0 12px 30px rgba(0,0,0,.18)}
+.musculation-folder-card{display:grid;grid-template-columns:2.5rem minmax(0,1fr) auto 1rem;align-items:center;gap:.8rem;width:100%;padding:.9rem 1rem;border:1px solid var(--border);border-radius:.9rem;background:linear-gradient(110deg,var(--card),var(--surface));color:var(--text);text-align:left;cursor:pointer;transition:transform .15s,border-color .15s,background .15s}
+.musculation-folder-card:hover{transform:translateX(3px);border-color:rgba(240,165,0,.5);background:var(--surface)}
+.musculation-folder-card.is-archived{opacity:.62}
+.musculation-folder-icon{display:grid;place-items:center;width:2.35rem;height:2.35rem;border-radius:.65rem;background:rgba(240,165,0,.12);color:var(--gold);font-size:1.1rem}
+.musculation-folder-copy{display:flex;flex-direction:column;gap:.2rem;min-width:0}
+.musculation-folder-copy strong{font-family:'Barlow Condensed',sans-serif;font-size:.9rem;font-weight:900;text-transform:uppercase}
+.musculation-folder-copy small{overflow:hidden;color:var(--muted);font-size:.62rem;text-overflow:ellipsis;white-space:nowrap}
+.musculation-folder-meta{color:var(--muted);font-size:.58rem;white-space:nowrap}
+.musculation-folder-arrow{color:var(--gold);font-size:1.2rem}
+.musculation-planif-empty{display:flex;flex-direction:column;align-items:center;gap:.75rem;padding:1.25rem;border:1px dashed var(--border);border-radius:.85rem;color:var(--muted);font-size:.75rem;text-align:center}
+.musculation-tree-group{min-width:0}
+.musculation-tree-row{display:grid;grid-template-columns:2rem minmax(0,1fr) auto auto;align-items:center;gap:.55rem;padding:.5rem .7rem;border:1px solid var(--border);border-radius:.8rem;background:var(--card);transition:border-color .15s,background .15s}
+.musculation-tree-row:hover{border-color:rgba(240,165,0,.42);background:var(--surface)}
+.musculation-tree-macro{border-left:3px solid var(--gold);background:linear-gradient(100deg,rgba(240,165,0,.08),var(--card) 55%)}
+.musculation-tree-meso{border-left:3px solid #60a5fa}
+.musculation-tree-micro{border-left:3px solid #34d399}
+.musculation-tree-row.is-archived{opacity:.58}
+.musculation-tree-toggle{display:grid;place-items:center;width:1.8rem;height:1.8rem;border:0;border-radius:.45rem;background:transparent;color:var(--gold);font-size:1rem;cursor:pointer}
+.musculation-tree-toggle:hover{background:rgba(240,165,0,.1)}
+.musculation-tree-label{display:flex;flex-direction:column;align-items:flex-start;gap:.1rem;min-width:0;padding:.15rem .2rem;border:0;background:transparent;color:var(--text);text-align:left;cursor:pointer}
+.musculation-tree-label span{color:var(--muted);font-size:.5rem;font-weight:900;letter-spacing:.11em}
+.musculation-tree-label strong{max-width:100%;overflow:hidden;font-family:'Barlow Condensed',sans-serif;font-size:.87rem;font-weight:900;text-overflow:ellipsis;text-transform:uppercase;white-space:nowrap}
+.musculation-tree-label small{max-width:100%;overflow:hidden;color:var(--muted);font-size:.58rem;text-overflow:ellipsis;white-space:nowrap}
+.musculation-tree-count{color:var(--muted);font-size:.57rem;white-space:nowrap}
+.musculation-tree-actions{display:flex;align-items:center;gap:.3rem;flex:none}
+.musculation-tree-add-inline{padding:.28rem .42rem;border:1px solid rgba(240,165,0,.2);border-radius:.45rem;background:rgba(240,165,0,.08);color:var(--gold);font-size:.57rem;font-weight:850;white-space:nowrap;cursor:pointer}
+.musculation-tree-add-inline:hover{background:rgba(240,165,0,.16)}
+.musculation-tree-menu{position:relative;flex:none}
+.musculation-tree-menu>summary{padding:.25rem .35rem;border:1px solid var(--border);border-radius:.45rem;color:var(--muted);font-size:.6rem;font-weight:900;cursor:pointer;list-style:none}
+.musculation-tree-menu>summary::-webkit-details-marker{display:none}
+.musculation-tree-menu>div{position:absolute;top:calc(100% + .25rem);right:0;z-index:30;display:flex;flex-direction:column;min-width:8.5rem;padding:.25rem;border:1px solid var(--border);border-radius:.6rem;background:var(--card);box-shadow:0 10px 28px rgba(0,0,0,.25)}
+.musculation-tree-menu>div button{padding:.4rem .5rem;border:0;border-radius:.35rem;background:transparent;color:var(--text);font-size:.62rem;text-align:left;cursor:pointer}
+.musculation-tree-menu>div button:hover{background:var(--surface);color:var(--gold)}
+.musculation-tree-menu>div button[id^="del-"]{color:var(--danger)}
+.musculation-tree-children{display:flex;flex-direction:column;gap:.45rem;margin:.45rem 0 .45rem 1rem;padding-left:.75rem;border-left:1px solid var(--border)}
+.musculation-tree-sessions{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:.65rem;margin:.45rem 0 .55rem 1.25rem;padding:.55rem .65rem .65rem .75rem;border-left:1px dashed var(--border)}
+.musculation-tree-session-card{display:flex;min-width:0;flex-direction:column;overflow:hidden;border:1px solid var(--border);border-radius:.85rem;background:linear-gradient(145deg,var(--card),var(--surface));transition:transform .15s,border-color .15s,box-shadow .15s}
+.musculation-tree-session-card:hover{transform:translateY(-2px);border-color:rgba(240,165,0,.45);box-shadow:0 10px 24px rgba(0,0,0,.16)}
+.musculation-tree-session-main{display:flex;min-width:0;flex:1;flex-direction:column;align-items:stretch;gap:.65rem;padding:.75rem;border:0;background:transparent;color:var(--text);text-align:left;cursor:pointer}
+.musculation-tree-session-card-heading{display:flex;align-items:center;gap:.55rem}
+.musculation-tree-session-card-heading>span:nth-child(2){display:flex;min-width:0;flex:1;flex-direction:column;gap:.1rem}
+.musculation-tree-session-card-heading strong{font-size:.75rem}
+.musculation-tree-session-card-heading small{color:var(--muted);font-size:.56rem}
+.musculation-session-open-hint{color:var(--gold);font-size:.95rem}
+.musculation-tree-session-letter{display:grid;place-items:center;width:1.8rem;height:1.8rem;flex:none;border-radius:.45rem;background:rgba(240,165,0,.12);color:var(--gold);font-family:'Barlow Condensed',sans-serif;font-weight:900}
+.musculation-session-exercise-list{display:flex;flex-direction:column;gap:.28rem}
+.musculation-session-exercise{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.08rem .4rem;padding:.34rem .4rem;border-radius:.45rem;background:rgba(255,255,255,.025)}
+.musculation-session-exercise strong{overflow:hidden;font-size:.6rem;text-overflow:ellipsis;white-space:nowrap}
+.musculation-session-exercise span{color:var(--muted);font-size:.53rem;text-align:right;white-space:nowrap}
+.musculation-session-exercise small{grid-column:1/-1;color:#60a5fa;font-size:.5rem}
+.musculation-session-more{color:var(--gold);font-size:.54rem;font-weight:800}
+.musculation-tree-session-actions{display:flex;justify-content:flex-end;gap:.25rem;padding:.45rem .65rem;border-top:1px solid var(--border)}
+.musculation-tree-session-actions .btn{min-width:1.8rem;padding:.25rem .4rem;font-size:.57rem}
+.musculation-tree-empty{margin:.25rem 0;color:var(--muted);font-size:.63rem}
+.musculation-tree-add{align-self:flex-start;padding:.25rem .2rem;border:0;background:transparent;color:var(--gold);font-size:.62rem;font-weight:800;cursor:pointer}
+.musculation-tree-add:hover{text-decoration:underline}
+.musculation-preview-slot:not(.hidden){position:sticky;top:1rem;max-height:calc(100vh - 2rem);overflow:auto}
+.musculation-preview-slot #sub-visu{padding:1rem!important}
+.musculation-preview-slot #sub-visu>h4{font-size:1rem!important}
+.musculation-performance{margin-top:1rem;padding:1rem;border:1px solid var(--border);border-radius:1rem;background:linear-gradient(145deg,rgba(255,255,255,.025),transparent)}
+.musculation-performance-heading{display:flex;align-items:end;justify-content:space-between;gap:1rem;flex-wrap:wrap;margin-bottom:.65rem}
+.musculation-performance-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem}
+.musculation-performance-card:last-child{grid-column:1/-1}
+.musculation-performance-card>div{padding:.45rem .7rem}
+.musculation-performance-card #sub-logs{padding:.8rem!important}
+.musculation-performance-card #sub-logs h4{font-size:1rem!important}
+.musculation-performance-card #sub-logs table{min-width:620px}
+.client-preview-device{max-width:370px;margin:0 auto;padding:.45rem;border:1px solid #303744;border-radius:2rem;background:#10141b;box-shadow:0 20px 55px rgba(0,0,0,.28)}
+.client-preview-notch{width:5rem;height:.3rem;margin:.1rem auto .45rem;border-radius:99px;background:#313946}
+.client-preview-app{overflow:hidden;border-radius:1.55rem;background:#f4f6f8;color:#18202b}
+.client-preview-top{display:flex;justify-content:space-between;align-items:center;padding:.8rem .9rem;background:#151b24;color:white;font-size:.68rem;letter-spacing:.06em}
+.client-preview-top b{color:#e0a323}
+.client-preview-top small{color:#aab2bd;font-size:.48rem}
+.client-preview-session{padding:.9rem;background:linear-gradient(180deg,#f4f6f8,#e9edf1)}
+.client-preview-kicker{color:#6b7280;font-size:.55rem;font-weight:800;letter-spacing:.09em;text-transform:uppercase}
+.client-preview-session h5{margin:.2rem 0 .55rem;color:#101820;font-family:'Barlow Condensed',sans-serif;font-size:1.5rem;font-weight:900;font-style:italic;text-transform:uppercase}
+.client-preview-session-note{margin:.1rem 0 .55rem;color:#65707c;font-size:.56rem}
+.client-preview-tags{display:flex;gap:.3rem;flex-wrap:wrap;margin-bottom:.65rem}
+.client-preview-tags span{padding:.22rem .42rem;border:1px solid #d7dde4;border-radius:99px;background:white;color:#5b6470;font-size:.52rem;font-weight:750}
+.client-preview-block{margin:.55rem 0;padding:.65rem;border:1px solid #dce1e7;border-radius:.85rem;background:white;box-shadow:0 3px 10px rgba(17,24,39,.04)}
+.client-preview-block>div:first-child{display:flex;align-items:center;gap:.4rem;margin-bottom:.35rem}
+.client-preview-block>div:first-child span{color:#c8102e;font-size:.52rem;font-weight:900}
+.client-preview-block>div:first-child strong{color:#1b2430;font-size:.65rem;font-weight:900;text-transform:uppercase}
+.client-preview-exercise{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.12rem .4rem;padding:.4rem 0;border-top:1px solid #edf0f3}
+.client-preview-exercise strong{color:#17202a;font-size:.62rem}
+.client-preview-exercise>span{color:#5d6672;font-size:.54rem;text-align:right}
+.client-preview-exercise small{grid-column:1/-1;color:#a35f00;font-size:.5rem}
+.client-preview-exercise p,.client-preview-note{grid-column:1/-1;margin:0;color:#707986;font-size:.52rem}
+.client-preview-empty{margin:.2rem 0;color:#98a0aa;font-size:.56rem;font-style:italic}
+.client-preview-submit{margin:.55rem .8rem .8rem;padding:.65rem;border-radius:.65rem;background:#c8102e;color:white;text-align:center;font-size:.58rem;font-weight:900;letter-spacing:.07em}
+#client-app-preview-overlay:not(.hidden){position:fixed;inset:0;z-index:20000;display:grid;place-items:center;padding:1rem;background:rgba(5,9,14,.76);backdrop-filter:blur(8px)}
+.client-app-preview-window{display:flex;flex-direction:column;width:min(100%,490px);height:min(92vh,900px);overflow:hidden;border:1px solid var(--border);border-radius:1.2rem;background:var(--surface);box-shadow:0 28px 100px rgba(0,0,0,.55)}
+.client-app-preview-toolbar{display:flex;align-items:center;justify-content:space-between;gap:.7rem;padding:.75rem 1rem;border-bottom:1px solid var(--border);background:var(--card)}
+.client-app-preview-toolbar>div{display:flex;flex-direction:column;gap:.15rem}
+.client-app-preview-toolbar strong{font-size:.8rem}
+#client-app-preview-mount{min-height:0;overflow:auto;background:var(--bg)}
+#client-app-preview-mount #view-client{display:block!important;width:100%;max-width:none;margin:0;padding:.8rem;background:var(--bg)}
+#client-app-preview-mount #client-grid-view header{padding:.8rem 0!important}
+#client-app-preview-mount #client-greeting{font-size:2rem!important}
+#client-app-preview-mount #client-grid-view>div[style*="display:flex"][style*="border-bottom"]{overflow-x:auto;flex-wrap:nowrap!important}
+#client-app-preview-mount #client-grid-view>div[style*="display:flex"][style*="border-bottom"] button{white-space:nowrap}
+#client-app-preview-mount #client-detail-view .card>div[style*="padding:2.5rem"]{padding:1rem!important}
+#client-app-preview-mount #detail-title{font-size:1.7rem!important}
+#client-app-preview-mount #rapport-form{display:none!important}
+#client-app-preview-mount #view-client input,#client-app-preview-mount #view-client textarea,#client-app-preview-mount #view-client select{pointer-events:none!important}
+.client-app-preview-mode #btn-validate{pointer-events:none}
+@media(max-width:540px){#client-app-preview-overlay:not(.hidden){padding:.35rem}.client-app-preview-window{height:96vh;border-radius:.8rem}.client-app-preview-toolbar{padding:.55rem .7rem}}
+@media(min-width:1101px){
+  .musculation-program-grid.with-preview .ed-grid-head,.musculation-program-grid.with-preview .ed-ex-row{grid-template-columns:30px minmax(110px,1fr) 56px 64px 68px 50px 42px;gap:.2rem}
+  .musculation-program-grid.with-preview .ed-ex-actions>.ed-ex-action-move,.musculation-program-grid.with-preview .ed-ex-actions>.ed-ex-action-superset,.musculation-program-grid.with-preview .ed-ex-actions>.ed-ex-action-copy,.musculation-program-grid.with-preview .ed-ex-actions>.ed-ex-action-delete{display:none}
+}
+@media(max-width:1100px){.musculation-program-grid.with-preview{grid-template-columns:minmax(0,1fr)}.musculation-preview-slot:not(.hidden){position:static;max-height:none}}
+@media(max-width:760px){
+  #sub-editor{padding:.75rem!important}
+  .musculation-folder-card{grid-template-columns:2rem minmax(0,1fr) auto .75rem;gap:.5rem;padding:.7rem}
+  .musculation-folder-icon{width:1.9rem;height:1.9rem}
+  .musculation-folder-meta{font-size:.52rem}
+  .musculation-tree-row{grid-template-columns:1.7rem minmax(0,1fr) auto;gap:.35rem;padding:.45rem}
+  .musculation-tree-actions{grid-column:2/-1;justify-content:flex-end}
+  .musculation-tree-sessions{grid-template-columns:1fr;margin-left:.6rem;padding-left:.55rem}
+  #ed-sess-params{gap:.45rem!important;padding:.55rem!important}
+  .ed-grid-head{display:none}
+  .ed-ex-row{grid-template-columns:25px minmax(0,1fr) 54px 62px 30px;gap:.18rem;padding:.35rem .25rem}
+  #ed-exos-list.is-energetic .ed-ex-row{grid-template-columns:25px minmax(0,1fr) 42px 52px 68px 58px}
+  .ed-ex-field--rest,.ed-ex-field--rpe{display:none}
+  .ed-ex-mobile-meta{display:block;padding-left:.45rem;color:var(--muted);font-size:.55rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ed-field-label{display:block;padding-left:.45rem;color:var(--muted);font-size:.48rem;line-height:1.1}
+  .ed-ex-name input{height:1.7rem;font-size:.69rem}
+  .ed-ex-cell input{height:1.7rem;padding:.2rem;font-size:.68rem}
+  .ed-row-icon{width:1.55rem;height:1.55rem}
+  .ed-ex-action-move,.ed-ex-action-superset,.ed-ex-actions>.ed-ex-action-copy,.ed-ex-actions>.ed-ex-action-delete{display:none}
+  .ed-ex-actions{width:auto}
+  .ed-row-advanced{position:fixed;left:5vw;right:5vw;top:12vh;width:90vw;max-height:76vh}
+  .ed-row-advanced-grid{grid-template-columns:1fr 1fr}
+  .ed-block-body{padding:.3rem .4rem .5rem}
+  .ed-block-intro{gap:.5rem}
+  .musculation-program-grid.with-preview{grid-template-columns:1fr}
+  .musculation-preview-slot:not(.hidden){position:static;max-height:none}
+  .musculation-performance-grid{grid-template-columns:1fr}
+  .musculation-performance-card:last-child{grid-column:auto}
+}
+.desktop-app-bridge{margin:1rem 0 1.25rem;padding:.9rem;border:1px solid rgba(200,16,46,.28);border-radius:1rem;background:linear-gradient(120deg,rgba(200,16,46,.09),rgba(240,165,0,.05))}
+.desktop-app-bridge-head{display:flex;align-items:flex-start;justify-content:space-between;gap:.75rem;margin-bottom:.65rem}
+.desktop-app-bridge-head strong{font-family:'Barlow Condensed',sans-serif;font-size:.8rem;text-transform:uppercase;letter-spacing:.08em}
+.desktop-app-bridge-head small{display:block;margin-top:.2rem;color:var(--muted);font-size:.62rem}
+.desktop-app-bridge button{width:100%;border:1px solid rgba(240,165,0,.35);border-radius:.7rem;background:rgba(240,165,0,.1);color:var(--text);padding:.7rem .8rem;font-family:'Barlow Condensed',sans-serif;font-weight:900;text-transform:uppercase;cursor:pointer}
+.desktop-app-bridge button:hover{border-color:var(--gold);background:rgba(240,165,0,.17)}
+.ed-ex-action-map{color:#34d399!important;border-color:rgba(52,211,153,.22)!important}
+.ed-ex-action-map:hover{background:rgba(52,211,153,.12)!important}
+#ed-exos-list.is-energetic .ed-ex-action-move,#ed-exos-list.is-energetic .ed-ex-action-superset{display:none}
+.energetic-field-overlay{position:fixed;inset:0;z-index:30000;display:grid;place-items:center;padding:1rem;background:rgba(3,8,10,.82);backdrop-filter:blur(8px)}
+.energetic-field-dialog{width:min(100%,1040px);max-height:94vh;overflow:auto;padding:1rem;border:1px solid rgba(52,211,153,.25);border-radius:1rem;background:var(--card);box-shadow:0 28px 100px rgba(0,0,0,.55)}
+.energetic-field-head,.energetic-field-toolbar,.energetic-field-actions{display:flex;align-items:center;justify-content:space-between;gap:.55rem;flex-wrap:wrap}
+.energetic-field-head{margin-bottom:.65rem}
+.energetic-field-head h3{margin:0;font-family:'Barlow Condensed',sans-serif;font-size:1.25rem;font-style:italic;text-transform:uppercase}
+.energetic-field-toolbar{justify-content:flex-start;margin:.5rem 0}
+.energetic-field-toolbar .btn{font-size:.65rem}
+.energetic-field-toolbar .is-active{border-color:#34d399;background:rgba(52,211,153,.14);color:#34d399}
+#energetic-field-type{width:auto;min-width:170px}
+#energetic-field-canvas,.energetic-field-preview{display:block;width:100%;aspect-ratio:1000/560;border:1px solid var(--border);border-radius:.75rem;background:#101719;touch-action:none}
+.energetic-field-distance{margin:.55rem 0;color:#34d399;font-size:.72rem;font-weight:800}
+.energetic-field-client-wrap{margin:.75rem 0;padding:.55rem;border:1px solid var(--border);border-radius:.75rem;background:rgba(255,255,255,.02)}
+@media(max-width:600px){.energetic-field-overlay{padding:.35rem}.energetic-field-dialog{max-height:97vh;padding:.65rem}.energetic-field-toolbar .btn{padding:.4rem .5rem}}
+@media(max-width:680px){.ed-block-intro{padding:.8rem}.ed-block-adds button{padding:.4rem .5rem}.ed-session-block-head{gap:.45rem;padding:.7rem}.ed-block-count{display:none}.ed-block-actions{margin-left:auto}.ed-block-footer{padding:0 .75rem .75rem}.ed-block-exercises{padding:.75rem}.ed-ex-block-select{max-width:95px}}
 /* DB TABLE */
 .db-row:hover{background:rgba(255,255,255,.02);}
 /* GRID */
@@ -560,6 +855,13 @@ select.inp option{background:var(--surface);}
     
     <!-- Mode COACH (caché par défaut) : connexion par email/password -->
     <div id="login-coach-mode" class="hidden">
+      <div id="desktop-rugby-bridge-login" class="desktop-app-bridge hidden">
+        <div class="desktop-app-bridge-head">
+          <div><strong>Passerelle DELTA</strong><small>Deux applications indépendantes, chacune garde ses propres données.</small></div>
+          <span aria-hidden="true">↗</span>
+        </div>
+        <button type="button" onclick="openRugbyCompanion()">🏉 Ouvrir DELTA Rugby · SCApp</button>
+      </div>
       <label style="display:block;font-family:'Barlow Condensed',sans-serif;font-size:.65rem;font-weight:900;font-style:italic;text-transform:uppercase;letter-spacing:.2em;color:var(--muted);margin-bottom:.75rem">Email</label>
       <input type="email" id="login-email" class="code-input" placeholder="coach@email.com" autocomplete="email" inputmode="email" style="text-transform:none;letter-spacing:.02em;font-size:1.1rem;margin-bottom:1rem">
       
@@ -594,13 +896,24 @@ select.inp option{background:var(--surface);}
       <div style="display:flex;align-items:center;gap:.75rem">
         <span id="nav-badge" class="badge badge-client">—</span>
         <span id="nav-name" style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-style:italic;font-size:.9rem">—</span>
+        <button id="btn-rugby-gateway" class="btn btn-ghost btn-sm hidden" onclick="openRugbyCompanion()" title="Ouvrir l’application Rugby dans une fenêtre séparée">🏉 SCApp Rugby</button>
         <button id="btn-theme" onclick="toggleTheme()" class="btn btn-ghost btn-sm" title="Mode jour/nuit" style="font-size:.9rem;padding:.4rem .6rem">🌙</button>
         <button id="btn-refresh" class="btn btn-ghost btn-sm hidden" onclick="refreshData()">Actualiser</button>
         <button id="btn-change-pwd" class="btn btn-ghost btn-sm hidden" onclick="openModal('modal-change-password')">Mot de passe</button>
+        <button id="btn-client-data" class="btn btn-ghost btn-sm hidden" onclick="openClientDataModal()">Mes données</button>
         <button class="btn btn-ghost btn-sm" onclick="doLogout()">Déconnexion</button>
       </div>
     </div>
   </nav>
+  <div id="client-app-preview-overlay" class="hidden" role="dialog" aria-modal="true" aria-label="Aperçu de l’application client" onclick="closeClientAppPreview()">
+    <div class="client-app-preview-window" onclick="event.stopPropagation()">
+      <div class="client-app-preview-toolbar">
+        <div><span class="musculation-eyebrow">APERÇU EN LECTURE SEULE</span><strong id="client-app-preview-title">Application client</strong></div>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="closeClientAppPreview()">Fermer ×</button>
+      </div>
+      <div id="client-app-preview-mount"></div>
+    </div>
+  </div>
   <div class="main">
 
     <!-- CLIENT VIEW -->
@@ -611,13 +924,15 @@ select.inp option{background:var(--surface);}
           <p style="color:var(--muted);margin-top:.5rem">Bienvenu dans ton programme.</p>
         </header>
         <!-- Onglets client -->
-        <div style="display:flex;gap:.5rem;margin-bottom:1.5rem;border-bottom:1px solid var(--border);padding-bottom:-.5px">
+        <div style="display:flex;gap:.5rem;margin-bottom:1.5rem;border-bottom:1px solid var(--border);padding-bottom:0">
           <button id="ctab-programme" onclick="switchClientTab('programme')" class="sub-tab-pill on" style="font-size:.75rem">Programme</button>
           <button id="ctab-tracking" onclick="switchClientTab('tracking')" class="sub-tab-pill off" style="font-size:.75rem">Suivi</button>
+          <button id="ctab-nutrition" onclick="switchClientTab('nutrition')" class="sub-tab-pill off" style="font-size:.75rem">Nutrition</button>
           <button id="ctab-documents" onclick="switchClientTab('documents')" class="sub-tab-pill off" style="font-size:.75rem">Mes Documents</button>
         </div>
         <!-- Tab: Programme -->
         <div id="client-tab-programme" style="width:100%;max-width:100%;">
+          <div id="client-equipment-panel" style="margin-bottom:1rem"></div>
           <div id="cycles-grid" style="width:100%;"></div>
           <div id="archive-section" class="hidden" style="margin-top:2rem">
             <button onclick="toggleArchive()" style="display:flex;align-items:center;gap:.75rem;color:var(--muted);background:none;border:none;cursor:pointer;font-family:'Barlow Condensed',sans-serif;font-weight:700;font-style:italic;font-size:.75rem;text-transform:uppercase;letter-spacing:.1em;margin-bottom:1.5rem">
@@ -634,6 +949,10 @@ select.inp option{background:var(--surface);}
         <!-- Tab: Tracking -->
         <div id="client-tab-tracking" class="hidden">
           <div id="client-tracking-section"></div>
+        </div>
+        <!-- Tab: Nutrition -->
+        <div id="client-tab-nutrition" class="hidden">
+          <div id="client-nutrition-section"></div>
         </div>
       </div>
       <!-- DETAIL -->
@@ -669,6 +988,7 @@ select.inp option{background:var(--surface);}
                   <span style="width:2.5rem;height:2.5rem;background:var(--gold);color:#1a0900;border-radius:.75rem;display:flex;align-items:center;justify-content:center;font-size:1.1rem">!</span>
                   RAPPORT
                 </h3>
+                <div id="wod-score-fields"></div>
                 <div class="grid-2">
                   <div>
                     <label style="display:block;font-family:'Barlow Condensed',sans-serif;font-size:.6rem;font-weight:900;font-style:italic;text-transform:uppercase;letter-spacing:.2em;color:rgba(255,255,255,.5);margin-bottom:1rem">RPE 1-10</label>
@@ -691,6 +1011,7 @@ select.inp option{background:var(--surface);}
                 </div>
                 <h4 style="font-size:2rem;font-weight:900;font-style:italic;text-transform:uppercase;color:white;margin-bottom:.5rem">DANS LES ARCHIVES !</h4>
                 <p style="color:rgba(255,255,255,.6)">Rapport transmis au coach.</p>
+                <div id="wod-score-summary" style="margin-top:1rem"></div>
               </div>
             </div>
           </div>
@@ -746,7 +1067,7 @@ select.inp option{background:var(--surface);}
         <button class="tab-pill off" id="ctab-transfer" onclick="switchCoachTab('transfer')">Transfert</button>
         <button class="tab-pill off" id="ctab-database" onclick="switchCoachTab('database')">Base d'exercices</button>
         <button class="tab-pill off" id="ctab-crm" onclick="switchCoachTab('crm')">CRM & RDV <span id="crm-new-badge" class="chat-badge" style="display:none;margin-left:.5rem;font-size:.65rem;min-width:1rem;height:1rem">0</span></button>
-        <button class="tab-pill off" id="ctab-messages" onclick="console.log('Messages clicked!'); console.log('switchCoachTab exists:', typeof switchCoachTab); switchCoachTab('messages')">💬 Messages <span id="global-chat-badge" class="chat-badge" style="display:none;margin-left:.5rem;font-size:.65rem;min-width:1rem;height:1rem">0</span></button>
+        <button class="tab-pill off" id="ctab-messages" onclick="switchCoachTab('messages')">💬 Messages <span id="global-chat-badge" class="chat-badge" style="display:none;margin-left:.5rem;font-size:.65rem;min-width:1rem;height:1rem">0</span></button>
       </div>
 
       <!-- TAB CRM -->
@@ -798,24 +1119,76 @@ select.inp option{background:var(--surface);}
           <h3 id="fiche-client-name" style="font-size:1.75rem;font-weight:900;font-style:italic;text-transform:uppercase;color:var(--gold)">CLIENT</h3>
           <span id="fiche-client-code" class="badge" style="background:var(--surface);color:var(--muted);border:1px solid var(--border)">CODE</span>
         </div>
-        <!-- Sous-tabs (style sous-ligné, différent des tabs principaux) -->
+        <!-- Espaces de travail de la fiche client -->
         <div style="display:flex;gap:0;flex-wrap:wrap;margin-bottom:1.5rem;border-bottom:1px solid var(--border)">
           <button class="sub-tab-pill off" id="stab-profile"     onclick="switchSubTab('profile')">Profil</button>
-          <button class="sub-tab-pill off" id="stab-visu"        onclick="switchSubTab('visu')">Visualisation</button>
-          <button class="sub-tab-pill on"  id="stab-cycles"      onclick="switchSubTab('cycles')">Gestion cycles</button>
-          <button class="sub-tab-pill off" id="stab-editor"      onclick="switchSubTab('editor')">Éditeur</button>
-          <button class="sub-tab-pill off" id="stab-progression" onclick="switchSubTab('progression')">Progression</button>
-          <button class="sub-tab-pill off" id="stab-records"     onclick="switchSubTab('records')">Records</button>
-          <button class="sub-tab-pill off" id="stab-logs"        onclick="switchSubTab('logs')">Logs</button>
+          <button class="sub-tab-pill on" id="stab-musculation" onclick="switchSubTab('musculation')">Musculation</button>
+          <button class="sub-tab-pill off" id="stab-energetique" onclick="switchSubTab('energetique')">⚡ Énergétique</button>
+          <button class="sub-tab-pill off" id="stab-muscu-suivi" onclick="switchSubTab('muscu-suivi')">Suivi muscu</button>
+          <button class="sub-tab-pill off" id="stab-nutrition"   onclick="switchSubTab('nutrition')">Nutrition</button>
           <button class="sub-tab-pill off" id="stab-documents"   onclick="switchSubTab('documents')">Documents</button>
+        </div>
+
+        <div id="sub-musculation" class="hidden">
+          <header class="musculation-hub">
+            <div>
+              <span class="musculation-eyebrow" id="program-discipline-eyebrow">PLANIFICATION · MUSCULATION</span>
+              <h3 id="program-discipline-title">Musculation</h3>
+              <p id="musculation-context">Choisis un cycle pour parcourir la planification.</p>
+            </div>
+          </header>
+          <div class="musculation-program-grid" id="musculation-program-grid">
+            <div class="musculation-main-column">
+              <section id="musculation-planif-view">
+                <div class="musculation-planif-heading">
+                  <div><span class="musculation-eyebrow" id="program-planif-eyebrow">PLANIF · MUSCULATION</span><h4 id="program-planif-title">Planification</h4></div>
+                  <p id="program-planif-description">Déplie les cycles; les cartes ouvrent l’application client en lecture seule.</p>
+                  <div class="musculation-planif-actions">
+                    <button class="btn btn-ghost btn-sm" onclick="openClientAppPreview()">Vue client complète</button>
+                    <button id="btn-gemini-program" class="btn btn-ghost btn-sm" onclick="openGeminiSessionModal()">✨ Générer avec Gemini</button>
+                    <button class="btn btn-gold btn-sm" onclick="addMusculationMacro()">+ Macrocycle</button>
+                  </div>
+                </div>
+                <div id="musculation-overview-content"></div>
+              </section>
+              <section id="musculation-editor-view" class="hidden">
+                <div class="musculation-editor-nav">
+                  <button class="btn btn-ghost btn-sm" onclick="closeMusculationEditor()">← Retour à la planif</button>
+                  <div><span class="musculation-eyebrow" id="program-editor-eyebrow">PLANIF · ÉDITEUR</span><strong id="musculation-session-breadcrumb">Séance</strong></div>
+                </div>
+                <div id="musculation-editor-slot"></div>
+              </section>
+            </div>
+            <aside id="musculation-preview-slot" class="musculation-preview-slot hidden"></aside>
+          </div>
+        </div>
+
+        <div id="sub-muscu-suivi" class="hidden">
+          <header class="musculation-hub" style="margin-bottom:1rem">
+            <div><span class="musculation-eyebrow">MESURES · RÉSULTATS · HISTORIQUE</span><h3>Suivi muscu</h3><p>Records, progression et séances réalisées pour ce client.</p></div>
+          </header>
+          <div class="musculation-performance-grid">
+            <details class="musculation-performance-card" open>
+              <summary><span>Records personnels</span><small id="musculation-records-meta">Chargement…</small></summary>
+              <div id="musculation-records-slot"></div>
+            </details>
+            <details class="musculation-performance-card" open>
+              <summary><span>Progression</span><small id="musculation-progression-meta">Chargement…</small></summary>
+              <div id="musculation-progression-slot"></div>
+            </details>
+            <details class="musculation-performance-card" open>
+              <summary><span>Historique des séances</span><small id="musculation-logs-meta">Chargement…</small></summary>
+              <div id="musculation-logs-slot"></div>
+            </details>
+          </div>
         </div>
 
         <!-- LOGS -->
         <div id="sub-logs" class="card" style="padding:2rem">
           <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:1rem;margin-bottom:1.5rem">
             <div>
-              <h4 style="font-size:1.5rem;font-weight:900;font-style:italic;text-transform:uppercase">LOGS</h4>
-              <p style="font-size:.65rem;color:var(--muted);font-family:'Barlow Condensed',sans-serif;font-style:italic;margin-top:.25rem">Reset = retire le ✓ client</p>
+              <h4 style="font-size:1.5rem;font-weight:900;font-style:italic;text-transform:uppercase">SÉANCES RÉALISÉES</h4>
+              <p style="font-size:.65rem;color:var(--muted);font-family:'Barlow Condensed',sans-serif;font-style:italic;margin-top:.25rem">Réinitialiser retire la validation du client.</p>
             </div>
             <div style="display:flex;align-items:center;gap:.75rem">
               <label style="display:flex;align-items:center;gap:.5rem;font-size:.65rem;font-family:'Barlow Condensed',sans-serif;font-weight:900;font-style:italic;text-transform:uppercase;color:var(--muted);cursor:pointer">
@@ -850,11 +1223,6 @@ select.inp option{background:var(--surface);}
         <div id="sub-editor" class="hidden card" style="padding:2rem">
           <h4 style="font-size:1.5rem;font-weight:900;font-style:italic;text-transform:uppercase;margin-bottom:1.5rem">ÉDITEUR DE SÉANCE</h4>
           
-          <!-- Sélecteurs hiérarchiques -->
-          <div id="hierarchy-selectors" style="margin-bottom:1.5rem;padding:1rem;background:var(--surface);border-radius:1rem;border:1px solid var(--border)">
-            <!-- Rempli dynamiquement par renderHierarchySelectors() -->
-          </div>
-          
           <div style="display:flex;gap:.75rem;flex-wrap:wrap;align-items:center;margin-bottom:1.5rem">
             <!-- Bandeau de sélection Séance -->
             <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap">
@@ -869,10 +1237,12 @@ select.inp option{background:var(--surface);}
               <option value="energetic">Énergétique</option>
               <option value="mental">Prépa mentale</option>
             </select>
-            <button id="mode-circuit-btn" onclick="setSessMode('circuit')" style="padding:.4rem .7rem;border-radius:.5rem;font-size:1rem;cursor:pointer;border:1px solid rgba(240,165,0,.5);background:rgba(240,165,0,.15);color:var(--gold)" title="Mode Circuit">⟳</button>
-            <button id="mode-classic-btn" onclick="setSessMode('classic')" style="padding:.4rem .7rem;border-radius:.5rem;font-size:1rem;cursor:pointer;border:1px solid var(--border);background:var(--surface);color:var(--muted)" title="Mode Classique">≡</button>
+            <button id="mode-circuit-btn" onclick="setSessMode('circuit')" style="padding:.4rem .7rem;border-radius:.5rem;font-size:.72rem;font-weight:800;cursor:pointer;border:1px solid rgba(240,165,0,.5);background:rgba(240,165,0,.15);color:var(--gold)" title="Circuit : travail enchaîné">⟳ Circuit</button>
+            <button id="mode-classic-btn" onclick="setSessMode('classic')" style="padding:.4rem .7rem;border-radius:.5rem;font-size:.72rem;font-weight:800;cursor:pointer;border:1px solid var(--border);background:var(--surface);color:var(--muted)" title="Classique : séries par exercice">≡ Classique</button>
             <button class="btn btn-ghost btn-sm" onclick="dupCycle()">⧉ Dupliquer cycle</button>
             <button class="btn btn-ghost btn-sm" onclick="dupSession()" style="border-color:rgba(59,130,246,.3);color:#60a5fa">⧉ Dupliquer séance</button>
+            <button class="btn btn-ghost btn-sm" onclick="openRugbyImportModal()" style="border-color:rgba(29,158,117,.4);color:#34d399">📥 IMPORTER SCAPP</button>
+            <button id="btn-gemini-session" class="btn btn-ghost btn-sm" onclick="openGeminiSessionModal()" style="border-color:rgba(66,133,244,.4);color:#8ab4f8">✨ GÉNÉRER AVEC GEMINI</button>
             <button class="btn btn-ghost btn-sm" onclick="saveFullSession()" style="background:var(--gold);color:#1a0900;border-color:var(--gold)">💾 SAUVEGARDER</button>
             <button class="btn btn-ghost btn-sm" onclick="openPDFModal()" style="border-color:rgba(139,92,246,.3);color:#a78bfa">🖨 PDF</button>
           </div>
@@ -882,21 +1252,40 @@ select.inp option{background:var(--surface);}
               <div><label style="display:block;font-size:.6rem;color:var(--muted);font-family:'Barlow Condensed',sans-serif;font-weight:900;text-transform:uppercase;margin-bottom:.35rem">Repos entre tours</label><input type="text" id="ed-rest" class="inp" style="width:110px" placeholder="45s"></div>
               <div><label style="display:block;font-size:.6rem;color:var(--muted);font-family:'Barlow Condensed',sans-serif;font-weight:900;text-transform:uppercase;margin-bottom:.35rem">Nb de tours</label><input type="number" id="ed-tours" class="inp" style="width:80px" placeholder="3"></div>
             </div>
+            <div style="min-width:190px">
+              <label style="display:block;font-size:.6rem;color:var(--muted);font-family:'Barlow Condensed',sans-serif;font-weight:900;text-transform:uppercase;margin-bottom:.35rem">Format individuel</label>
+              <select id="ed-workout-format" class="inp" onchange="toggleWorkoutFormatFields()">
+                <option value="standard">Renforcement classique</option>
+                <option value="for-time">CrossFit · For time</option>
+                <option value="amrap">CrossFit · AMRAP</option>
+                <option value="emom">CrossFit · EMOM</option>
+                <option value="tabata">CrossFit · Tabata</option>
+                <option value="rft">CrossFit · Rounds for time</option>
+                <option value="for-load">CrossFit · For load</option>
+              </select>
+            </div>
+            <div id="ed-workout-format-fields" style="display:flex;gap:.75rem;flex-wrap:wrap;align-items:flex-end">
+              <div data-wod-field="timeCap"><label style="display:block;font-size:.6rem;color:var(--muted);font-family:'Barlow Condensed',sans-serif;font-weight:900;text-transform:uppercase;margin-bottom:.35rem">Time cap</label><input type="text" id="ed-wod-time-cap" class="inp" style="width:110px" placeholder="12:00"></div>
+              <div data-wod-field="duration"><label style="display:block;font-size:.6rem;color:var(--muted);font-family:'Barlow Condensed',sans-serif;font-weight:900;text-transform:uppercase;margin-bottom:.35rem">Durée (min)</label><input type="number" id="ed-wod-duration" class="inp" style="width:95px" min="1" placeholder="12"></div>
+              <div data-wod-field="rounds"><label style="display:block;font-size:.6rem;color:var(--muted);font-family:'Barlow Condensed',sans-serif;font-weight:900;text-transform:uppercase;margin-bottom:.35rem">Tours cibles</label><input type="number" id="ed-wod-rounds" class="inp" style="width:95px" min="1" placeholder="5"></div>
+              <div data-wod-field="intervals"><label style="display:block;font-size:.6rem;color:var(--muted);font-family:'Barlow Condensed',sans-serif;font-weight:900;text-transform:uppercase;margin-bottom:.35rem">Intervalles</label><input type="number" id="ed-wod-intervals" class="inp" style="width:95px" min="1" placeholder="8"></div>
+              <div data-wod-field="cycle"><label style="display:block;font-size:.6rem;color:var(--muted);font-family:'Barlow Condensed',sans-serif;font-weight:900;text-transform:uppercase;margin-bottom:.35rem">Cycle (min)</label><input type="number" id="ed-wod-cycle" class="inp" style="width:95px" min="1" placeholder="1"></div>
+              <div data-wod-field="work"><label style="display:block;font-size:.6rem;color:var(--muted);font-family:'Barlow Condensed',sans-serif;font-weight:900;text-transform:uppercase;margin-bottom:.35rem">Effort (s)</label><input type="number" id="ed-wod-work" class="inp" style="width:95px" min="1" placeholder="20"></div>
+              <div data-wod-field="rest"><label style="display:block;font-size:.6rem;color:var(--muted);font-family:'Barlow Condensed',sans-serif;font-weight:900;text-transform:uppercase;margin-bottom:.35rem">Repos (s)</label><input type="number" id="ed-wod-rest" class="inp" style="width:95px" min="0" placeholder="10"></div>
+              <div data-wod-field="attempts"><label style="display:block;font-size:.6rem;color:var(--muted);font-family:'Barlow Condensed',sans-serif;font-weight:900;text-transform:uppercase;margin-bottom:.35rem">Tentatives</label><input type="number" id="ed-wod-attempts" class="inp" style="width:95px" min="1" placeholder="3"></div>
+            </div>
             <div style="flex:1;min-width:200px">
               <label style="display:block;font-size:.6rem;color:var(--muted);font-family:'Barlow Condensed',sans-serif;font-weight:900;text-transform:uppercase;margin-bottom:.35rem">Commentaire séance</label>
               <input type="text" id="ed-sess-comment" class="inp" placeholder="Notes générales sur la séance...">
             </div>
             <div id="ed-energetic-fields" style="display:none;flex:1;min-width:100%">
               <label style="display:block;font-size:.6rem;color:var(--muted);font-weight:900;text-transform:uppercase;margin-bottom:.35rem">Protocole énergétique · une ligne par bloc : Nom | durée | consigne</label>
-              <textarea id="ed-energetic-blocks" class="inp" rows="4" placeholder="Respiration | 5 min | Inspiration lente, expiration longue\nVisualisation | 8 min | Se concentrer sur le geste..." ></textarea>
-              <div class="grid-2" style="margin-top:.75rem;gap:.75rem"><select id="ed-energetic-terrain" class="inp"><option value="">Terrain / environnement...</option><option value="rugby">Rugby</option><option value="football">Football</option><option value="basketball">Basketball</option><option value="handball">Handball</option><option value="volleyball">Volleyball</option><option value="tennis">Tennis</option><option value="natation">Natation / piscine</option><option value="athletisme">Athlétisme</option><option value="individuel">Sport individuel</option><option value="autre">Autre</option></select><input id="ed-energetic-sport" class="inp" placeholder="Sport ou contexte précis"></div>
+              <textarea id="ed-energetic-blocks" class="inp" rows="4" placeholder="Respiration | 5 min | Inspiration lente, expiration longue&#10;Visualisation | 8 min | Se concentrer sur le geste..." ></textarea>
+              <div class="grid-2" style="margin-top:.75rem;gap:.75rem"><input id="ed-energetic-title" class="inp" placeholder="Thème de la séance · ex. Vitesse répétée"><select id="ed-energetic-terrain" class="inp" aria-label="Type de terrain / sport"><option value="">Type de terrain / sport...</option><option value="rugby">Rugby</option><option value="football">Football</option><option value="basketball">Basketball</option><option value="handball">Handball</option><option value="volleyball">Volleyball</option><option value="tennis">Tennis</option><option value="natation">Natation / piscine</option><option value="athletisme">Athlétisme</option><option value="individuel">Sport individuel</option><option value="autre">Autre</option></select><input id="ed-energetic-sport" class="inp" placeholder="Sport ou contexte précis"><input id="ed-energetic-duration" class="inp" type="number" min="1" placeholder="Durée totale · min"></div>
             </div>
           </div>
           <!-- Exercises list -->
           <div id="ed-exos-list" style="display:flex;flex-direction:column;gap:1rem;margin-bottom:1.5rem"></div>
-          <div style="display:flex;gap:.75rem;flex-wrap:wrap;margin-bottom:1.5rem">
-            <button class="btn btn-ghost btn-sm" onclick="addExEditor()">+ Ajouter un exercice</button>
-          </div>
           <!-- Copy section -->
           <div style="background:rgba(255,255,255,.02);padding:1.25rem;border-radius:1.25rem;border:1px solid var(--border)">
             <p style="font-size:.6rem;font-family:'Barlow Condensed',sans-serif;font-weight:900;font-style:italic;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);margin-bottom:.75rem">Copier vers d'autres cycles</p>
@@ -912,37 +1301,11 @@ select.inp option{background:var(--surface);}
 
         <!-- VISUALISATION -->
         <div id="sub-visu" class="hidden card" style="padding:2rem">
-          <h4 style="font-size:1.5rem;font-weight:900;font-style:italic;text-transform:uppercase;margin-bottom:.5rem">VISUALISATION</h4>
-          <p style="font-size:.8rem;color:var(--muted);margin-bottom:1.5rem">Vue synthétique du programme. Cliquer sur une séance pour la modifier.</p>
-          <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:1.5rem">
-            <button id="vm-same-cycle" class="tab-pill on" onclick="setVisuMode('same-cycle')">Même cycle</button>
-            <button id="vm-cross-sess" class="tab-pill off" onclick="setVisuMode('cross-sess')">Même séance / différents cycles</button>
-            <button id="vm-all"        class="tab-pill off" onclick="setVisuMode('all')">Tout sélectionné</button>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;margin-bottom:.35rem">
+            <h4 style="font-size:1rem;font-weight:900;font-style:italic;text-transform:uppercase;margin:0">APERÇU CÔTÉ CLIENT</h4>
+            <button class="btn btn-ghost btn-sm" onclick="toggleMusculationPreview(false)">Fermer</button>
           </div>
-          <div id="visu-controls" style="margin-bottom:1.5rem;display:flex;gap:1rem;flex-wrap:wrap;align-items:center">
-            <div id="visu-ctrl-macro" style="display:flex;align-items:center;gap:.75rem;flex-wrap:wrap">
-              <label style="font-size:.7rem;color:var(--muted);font-family:'Barlow Condensed',sans-serif;font-weight:700;font-style:italic;text-transform:uppercase">Macrocycle :</label>
-              <div id="visu-macro-btns" style="display:flex;gap:.5rem;flex-wrap:wrap"></div>
-            </div>
-            <div id="visu-ctrl-meso" style="display:none;align-items:center;gap:.75rem;flex-wrap:wrap">
-              <label style="font-size:.7rem;color:var(--muted);font-family:'Barlow Condensed',sans-serif;font-weight:700;font-style:italic;text-transform:uppercase">Mésocycle :</label>
-              <div id="visu-meso-btns" style="display:flex;gap:.5rem;flex-wrap:wrap"></div>
-            </div>
-            <div id="visu-ctrl-cycle" style="display:none;align-items:center;gap:.75rem;flex-wrap:wrap">
-              <label style="font-size:.7rem;color:var(--muted);font-family:'Barlow Condensed',sans-serif;font-weight:700;font-style:italic;text-transform:uppercase">Microcycle :</label>
-              <div id="visu-cycle-btns" style="display:flex;gap:.5rem;flex-wrap:wrap"></div>
-            </div>
-            <div id="visu-ctrl-sess" style="display:none;align-items:center;gap:.75rem">
-              <label style="font-size:.7rem;color:var(--muted);font-family:'Barlow Condensed',sans-serif;font-weight:700;font-style:italic;text-transform:uppercase">Séance :</label>
-              <div style="display:flex;gap:.5rem">
-                <button onclick="setVisuSess('A')" id="vs-A" class="tab-pill on" style="padding:.3rem .875rem;font-size:.65rem">A</button>
-                <button onclick="setVisuSess('B')" id="vs-B" class="tab-pill off" style="padding:.3rem .875rem;font-size:.65rem">B</button>
-                <button onclick="setVisuSess('C')" id="vs-C" class="tab-pill off" style="padding:.3rem .875rem;font-size:.65rem">C</button>
-                <button onclick="setVisuSess('D')" id="vs-D" class="tab-pill off" style="padding:.3rem .875rem;font-size:.65rem">D</button>
-              </div>
-            </div>
-            <div id="visu-ctrl-cycles-check" style="display:none;flex-wrap:wrap;gap:.5rem"></div>
-          </div>
+          <p style="font-size:.68rem;color:var(--muted);margin-bottom:.75rem">Aperçu de la séance sélectionnée, comme la verra le client.</p>
           <div id="visu-content"></div>
         </div><!-- /sub-visu -->
 
@@ -957,6 +1320,9 @@ select.inp option{background:var(--surface);}
 
         <!-- DOCUMENTS (coach upload → client view) -->
         <div id="sub-documents" class="hidden" style="padding:.5rem 0"></div>
+
+        <!-- NUTRITION (lecture seule coach) -->
+        <div id="sub-nutrition" class="hidden" style="padding:.5rem 0"></div>
 
         <!-- CHAT (coach view) - SEULEMENT le contenu du panel flottant -->
         <div id="sub-chat" class="hidden" style="padding:.5rem 0">
@@ -1156,7 +1522,7 @@ select.inp option{background:var(--surface);}
               <button onclick="bpOpenAddSessModal()" class="btn btn-ghost btn-sm" style="color:var(--green);border-color:rgba(16,185,129,.3);font-size:1.2rem;padding:.4rem .7rem;margin-left:auto" title="Ajouter une séance">+</button>
             </div>
             <div style="display:flex;gap:.75rem;flex-wrap:wrap;align-items:center;margin-bottom:1.5rem">
-              <select id="bp-ed-session-type" class="inp" style="width:auto;min-width:150px" title="Type de séance" onchange="sessionTypeChanged('bp-ed')">
+              <select id="bp-ed-session-type" class="inp" style="width:auto;min-width:150px" title="Type de séance" onchange="sessionTypeChanged('bp-ed');bpToggleWorkoutFormatFields()">
                 <option value="physical">Physique</option>
                 <option value="energetic">Énergétique</option>
                 <option value="mental">Prépa mentale</option>
@@ -1165,6 +1531,7 @@ select.inp option{background:var(--surface);}
               <button id="bp-mode-classic-btn" onclick="bpSetSessMode('classic')" style="padding:.4rem .7rem;border-radius:.5rem;font-size:1rem;cursor:pointer;border:1px solid var(--border);background:var(--surface);color:var(--muted)" title="Mode Classique">≡</button>
               <button class="btn btn-ghost btn-sm" onclick="bpDupCycle()">⧉ Dupliquer cycle</button>
               <button class="btn btn-ghost btn-sm" onclick="bpDupSession()" style="border-color:rgba(59,130,246,.3);color:#60a5fa">⧉ Dupliquer séance</button>
+              <button class="btn btn-ghost btn-sm" onclick="bpPreviewMobileSession()" style="border-color:rgba(16,185,129,.3);color:var(--green)">Aperçu mobile</button>
               <button class="btn btn-ghost btn-sm" onclick="bpSaveFullSession()" style="background:var(--gold);color:#1a0900;border-color:var(--gold)">💾 SAUVEGARDER</button>
               <button class="btn btn-ghost btn-sm" onclick="openPDFModal()" style="border-color:rgba(139,92,246,.3);color:#a78bfa">🖨 PDF</button>
             </div>
@@ -1174,13 +1541,36 @@ select.inp option{background:var(--surface);}
                 <div><label style="display:block;font-size:.6rem;color:var(--muted);font-family:'Barlow Condensed',sans-serif;font-weight:900;text-transform:uppercase;margin-bottom:.35rem">Repos entre tours</label><input type="text" id="bp-ed-rest" class="inp" style="width:110px" placeholder="45s"></div>
                 <div><label style="display:block;font-size:.6rem;color:var(--muted);font-family:'Barlow Condensed',sans-serif;font-weight:900;text-transform:uppercase;margin-bottom:.35rem">Nb de tours</label><input type="number" id="bp-ed-tours" class="inp" style="width:80px" placeholder="3"></div>
               </div>
+              <div id="bp-ed-workout-format-wrap" style="display:flex;gap:.75rem;flex-wrap:wrap;align-items:flex-end;width:100%;padding-top:.75rem;border-top:1px solid var(--border)">
+                <label style="font-size:.6rem;color:var(--muted);font-family:'Barlow Condensed',sans-serif;font-weight:900;text-transform:uppercase">Format individuel
+                  <select id="bp-ed-workout-format" class="inp" onchange="bpToggleWorkoutFormatFields()" style="display:block;margin-top:.35rem;min-width:180px">
+                    <option value="standard">Renforcement classique</option>
+                    <option value="for-time">For time</option>
+                    <option value="amrap">AMRAP</option>
+                    <option value="emom">EMOM</option>
+                    <option value="tabata">Tabata</option>
+                    <option value="rft">Rounds for time</option>
+                    <option value="for-load">For load</option>
+                  </select>
+                </label>
+                <div id="bp-ed-workout-format-fields" style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:flex-end">
+                  <div data-wod-field="timeCap"><label style="display:block;font-size:.58rem;color:var(--muted);font-weight:900;text-transform:uppercase;margin-bottom:.35rem">Time cap</label><input type="text" id="bp-ed-wod-time-cap" class="inp" style="width:100px" placeholder="12:00"></div>
+                  <div data-wod-field="duration"><label style="display:block;font-size:.58rem;color:var(--muted);font-weight:900;text-transform:uppercase;margin-bottom:.35rem">Durée (min)</label><input type="number" id="bp-ed-wod-duration" class="inp" style="width:88px" min="1" placeholder="12"></div>
+                  <div data-wod-field="rounds"><label style="display:block;font-size:.58rem;color:var(--muted);font-weight:900;text-transform:uppercase;margin-bottom:.35rem">Tours cibles</label><input type="number" id="bp-ed-wod-rounds" class="inp" style="width:88px" min="1" placeholder="5"></div>
+                  <div data-wod-field="intervals"><label style="display:block;font-size:.58rem;color:var(--muted);font-weight:900;text-transform:uppercase;margin-bottom:.35rem">Intervalles</label><input type="number" id="bp-ed-wod-intervals" class="inp" style="width:88px" min="1" placeholder="8"></div>
+                  <div data-wod-field="cycle"><label style="display:block;font-size:.58rem;color:var(--muted);font-weight:900;text-transform:uppercase;margin-bottom:.35rem">Cycle (min)</label><input type="number" id="bp-ed-wod-cycle" class="inp" style="width:88px" min="1" placeholder="1"></div>
+                  <div data-wod-field="work"><label style="display:block;font-size:.58rem;color:var(--muted);font-weight:900;text-transform:uppercase;margin-bottom:.35rem">Effort (s)</label><input type="number" id="bp-ed-wod-work" class="inp" style="width:88px" min="1" placeholder="20"></div>
+                  <div data-wod-field="rest"><label style="display:block;font-size:.58rem;color:var(--muted);font-weight:900;text-transform:uppercase;margin-bottom:.35rem">Repos (s)</label><input type="number" id="bp-ed-wod-rest" class="inp" style="width:88px" min="0" placeholder="10"></div>
+                  <div data-wod-field="attempts"><label style="display:block;font-size:.58rem;color:var(--muted);font-weight:900;text-transform:uppercase;margin-bottom:.35rem">Tentatives</label><input type="number" id="bp-ed-wod-attempts" class="inp" style="width:88px" min="1" placeholder="3"></div>
+                </div>
+              </div>
               <div style="flex:1;min-width:200px">
                 <label style="display:block;font-size:.6rem;color:var(--muted);font-family:'Barlow Condensed',sans-serif;font-weight:900;text-transform:uppercase;margin-bottom:.35rem">Commentaire séance</label>
                 <input type="text" id="bp-ed-sess-comment" class="inp" placeholder="Notes générales sur la séance...">
               </div>
               <div id="bp-ed-energetic-fields" style="display:none;flex:1;min-width:100%">
                 <label style="display:block;font-size:.6rem;color:var(--muted);font-weight:900;text-transform:uppercase;margin-bottom:.35rem">Protocole énergétique · une ligne par bloc : Nom | durée | consigne</label>
-                <textarea id="bp-ed-energetic-blocks" class="inp" rows="4" placeholder="Respiration | 5 min | Inspiration lente, expiration longue\nVisualisation | 8 min | Se concentrer sur le geste..."></textarea>
+                <textarea id="bp-ed-energetic-blocks" class="inp" rows="4" placeholder="Respiration | 5 min | Inspiration lente, expiration longue&#10;Visualisation | 8 min | Se concentrer sur le geste..."></textarea>
                 <div class="grid-2" style="margin-top:.75rem;gap:.75rem"><select id="bp-ed-energetic-terrain" class="inp"><option value="">Terrain / environnement...</option><option value="rugby">Rugby</option><option value="football">Football</option><option value="basketball">Basketball</option><option value="handball">Handball</option><option value="volleyball">Volleyball</option><option value="tennis">Tennis</option><option value="natation">Natation / piscine</option><option value="athletisme">Athlétisme</option><option value="individuel">Sport individuel</option><option value="autre">Autre</option></select><input id="bp-ed-energetic-sport" class="inp" placeholder="Sport ou contexte précis"></div>
               </div>
             </div>
@@ -1338,8 +1728,8 @@ select.inp option{background:var(--surface);}
     <h3 style="font-size:2rem;font-weight:900;font-style:italic;text-transform:uppercase;margin-bottom:.5rem">Confirmer ?</h3>
     <p style="color:var(--muted);margin-bottom:.5rem">RPE : <span id="confirm-rpe" style="color:var(--gold);font-family:'Barlow Condensed',sans-serif;font-size:1.5rem;font-weight:900;font-style:italic">5</span>/10</p>
     <p style="color:var(--muted);font-size:.75rem;margin-bottom:2rem">Rapport transmis au coach.</p>
-    <button type="button" class="btn btn-primary" style="width:100%;font-size:.9rem;padding:1rem;margin-bottom:.75rem" onclick="console.log('Valider clicked'); submitValidation();">OUI, VALIDER</button>
-    <button type="button" onclick="console.log('Annuler clicked'); closeModal('modal-confirm');" style="width:100%;background:none;border:none;color:var(--muted);font-family:'Barlow Condensed',sans-serif;font-weight:700;font-style:italic;font-size:.75rem;text-transform:uppercase;cursor:pointer;padding:.75rem">Annuler</button>
+    <button type="button" class="btn btn-primary" style="width:100%;font-size:.9rem;padding:1rem;margin-bottom:.75rem" onclick="submitValidation();">OUI, VALIDER</button>
+    <button type="button" onclick="closeModal('modal-confirm');" style="width:100%;background:none;border:none;color:var(--muted);font-family:'Barlow Condensed',sans-serif;font-weight:700;font-style:italic;font-size:.75rem;text-transform:uppercase;cursor:pointer;padding:.75rem">Annuler</button>
   </div>
 </div>
 <!-- Already done -->
@@ -1347,8 +1737,8 @@ select.inp option{background:var(--surface);}
   <div class="card" style="padding:2.5rem;max-width:360px;width:100%;text-align:center">
     <h3 style="font-size:2.5rem;font-weight:900;font-style:italic;text-transform:uppercase;margin-bottom:.5rem;color:var(--gold)">VALIDE !</h3>
     <p style="color:var(--muted);margin-bottom:2rem">Séance déjà complétée.</p>
-    <button type="button" class="btn btn-gold" style="width:100%;font-size:.9rem;padding:1rem;margin-bottom:.75rem" onclick="console.log('Consulter clicked'); closeModal('modal-done'); openDetail();">CONSULTER</button>
-    <button type="button" onclick="console.log('Retour clicked'); closeModal('modal-done');" style="width:100%;background:none;border:none;color:var(--muted);font-family:'Barlow Condensed',sans-serif;font-weight:700;font-style:italic;font-size:.75rem;text-transform:uppercase;cursor:pointer;padding:.75rem">Retour</button>
+    <button type="button" class="btn btn-gold" style="width:100%;font-size:.9rem;padding:1rem;margin-bottom:.75rem" onclick="closeModal('modal-done'); openDetail();">CONSULTER</button>
+    <button type="button" onclick="closeModal('modal-done');" style="width:100%;background:none;border:none;color:var(--muted);font-family:'Barlow Condensed',sans-serif;font-weight:700;font-style:italic;font-size:.75rem;text-transform:uppercase;cursor:pointer;padding:.75rem">Retour</button>
   </div>
 </div>
 <!-- Add client -->
@@ -1499,6 +1889,31 @@ select.inp option{background:var(--surface);}
   </div>
 </div>
 
+<!-- One-way SCApp Rugby session importer -->
+<div id="modal-rugby-import" class="modal-bg hidden">
+  <div class="card" style="padding:1.25rem;max-width:900px;width:100%;max-height:92vh;overflow:auto">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:1rem">
+      <div><div style="font-size:.6rem;color:#34d399;font-weight:900;letter-spacing:.15em">PASSERELLE À SENS UNIQUE</div><h3 style="font-family:'Barlow Condensed',sans-serif;font-size:1.35rem;font-weight:900;text-transform:uppercase">Dupliquer une séance SCApp Rugby</h3></div>
+      <button class="btn btn-ghost btn-sm" onclick="closeModal('modal-rugby-import')">Fermer</button>
+    </div>
+    <p style="margin:.6rem 0 1rem;color:var(--muted);font-size:.75rem;line-height:1.5">Dans SCApp, ouvre « Exporter toutes les données Supabase », lance l'export et télécharge le JSON. Choisis ensuite ce fichier ici. Seules les séances et prescriptions sont lues : joueurs, affectations, résultats, blocs blessés et commentaires libres ne sont pas copiés. SCApp n'est pas modifiée.</p>
+    <label style="display:block;padding:1rem;border:1px dashed var(--border);border-radius:.8rem;background:var(--surface);font-size:.75rem">
+      Fichier JSON exporté depuis SCApp
+      <input id="rugby-import-file" type="file" accept=".json,application/json" style="display:block;margin-top:.65rem;width:100%" onchange="onRugbyExportFileSelected(this.files?.[0])">
+    </label>
+    <div id="rugby-import-status" style="margin:.75rem 0;color:var(--muted);font-size:.75rem"></div>
+    <div id="rugby-import-workspace" class="hidden">
+      <label style="display:block;margin:.9rem 0 .4rem;font-size:.65rem;color:var(--muted);font-weight:900;text-transform:uppercase">Séance source</label>
+      <select id="rugby-import-session" class="inp" onchange="selectRugbyImportSession(this.value)"></select>
+      <div id="rugby-import-preview" style="display:flex;flex-direction:column;gap:.65rem;margin-top:.9rem"></div>
+      <div style="display:flex;justify-content:flex-end;gap:.6rem;margin-top:1rem">
+        <button class="btn btn-ghost" onclick="closeModal('modal-rugby-import')">Annuler</button>
+        <button id="rugby-import-confirm" class="btn btn-primary" onclick="confirmRugbySessionImport()">Dupliquer dans le cycle sélectionné</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- Modal PDF -->
 <div id="modal-pdf" class="modal-bg hidden">
   <div class="card" style="padding:2.5rem;max-width:480px;width:100%">
@@ -1524,6 +1939,14 @@ select.inp option{background:var(--surface);}
       <div>
         <label style="display:block;font-size:.6rem;font-family:'Barlow Condensed',sans-serif;font-weight:900;text-transform:uppercase;color:var(--muted);margin-bottom:.5rem">Type</label>
         <select id="doc-type" class="inp"><option value="pdf">PDF</option><option value="image">Image</option><option value="link">Lien externe</option></select>
+      </div>
+      <div class="grid-2" style="gap:.75rem">
+        <label style="display:block;font-size:.6rem;font-family:'Barlow Condensed',sans-serif;font-weight:900;text-transform:uppercase;color:var(--muted)">Catégorie
+          <select id="doc-category" class="inp" style="margin-top:.35rem"><option>Programme</option><option>Nutrition</option><option>Bilan</option><option>Administratif</option><option>Autre</option></select>
+        </label>
+        <label style="display:block;font-size:.6rem;font-family:'Barlow Condensed',sans-serif;font-weight:900;text-transform:uppercase;color:var(--muted)">Date de validité
+          <input id="doc-valid-until" type="date" class="inp" style="margin-top:.35rem">
+        </label>
       </div>
       <div>
         <label style="display:block;font-size:.6rem;font-family:'Barlow Condensed',sans-serif;font-weight:900;text-transform:uppercase;color:var(--muted);margin-bottom:.5rem">URL / lien</label>
@@ -1594,7 +2017,6 @@ select.inp option{background:var(--surface);}
       <div>
         <label style="display:block;font-size:.6rem;font-family:'Barlow Condensed',sans-serif;font-weight:900;text-transform:uppercase;color:var(--muted);margin-bottom:.5rem">Nouvel exercice (optionnel)</label>
         <input type="text" id="edit-pr-new-exname" class="inp" placeholder="Laisser vide pour ne pas changer" list="manual-pr-exnames-list">
-        <datalist id="manual-pr-exnames-list"></datalist>
       </div>
       <div class="grid-2">
         <div>
@@ -1659,22 +2081,51 @@ select.inp option{background:var(--surface);}
   </div>
 </div>
 
+<div id="modal-energetic-field" class="energetic-field-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="energetic-field-heading">
+  <section class="energetic-field-dialog">
+    <header class="energetic-field-head">
+      <div><span class="musculation-eyebrow">SCAPP · PARCOURS ÉNERGÉTIQUE</span><h3 id="energetic-field-heading">Tracer sur le terrain</h3></div>
+      <button class="btn btn-ghost btn-sm" type="button" onclick="closeEnergeticFieldTrace(false)" aria-label="Fermer">✕</button>
+    </header>
+    <div class="energetic-field-toolbar">
+      <label for="energetic-field-type" style="font-size:.65rem;color:var(--muted);font-weight:800">TYPE DE TERRAIN</label>
+      <select id="energetic-field-type" class="inp"></select>
+      <button class="btn btn-ghost btn-sm is-active" type="button" data-energetic-field-tool="route" aria-pressed="true" onclick="setEnergeticFieldTool('route')">✏️ Tracé libre</button>
+      <button class="btn btn-ghost btn-sm" type="button" data-energetic-field-tool="segment" aria-pressed="false" onclick="setEnergeticFieldTool('segment')">➡️ Segments</button>
+      <button class="btn btn-ghost btn-sm" type="button" data-energetic-field-tool="plot" aria-pressed="false" onclick="setEnergeticFieldTool('plot')">📍 Plot</button>
+      <button class="btn btn-ghost btn-sm" type="button" onclick="undoEnergeticFieldTrace()">↩ Annuler</button>
+      <button class="btn btn-ghost btn-sm" type="button" onclick="clearEnergeticFieldTrace()">Effacer</button>
+    </div>
+    <canvas id="energetic-field-canvas" aria-label="Terrain sportif pour tracer le parcours"></canvas>
+    <div id="energetic-field-distance" class="energetic-field-distance" aria-live="polite">0 m tracés / répétition</div>
+    <div class="energetic-field-actions">
+      <button class="btn btn-ghost btn-sm" type="button" onclick="closeEnergeticFieldTrace(false)">Annuler</button>
+      <button class="btn btn-primary btn-sm" type="button" onclick="closeEnergeticFieldTrace(true)" style="background:#16c784;color:#08140f">Enregistrer le tracé</button>
+    </div>
+  </section>
+</div>
+
 <!-- Scripts (ordre important) -->
-<script src="state.js"></script>
-<script src="utils.js"></script>
-<script src="auth.js"></script>
-<script src="client.js?v=cc97d15"></script>
-<script src="client-workout.js"></script>
-<script src="client-tracking.js"></script>
-<script src="coach-main.js"></script>
-<script src="coach-cycles.js"></script>
-<script src="coach-cycles-hierarchy.js"></script>
-<script src="coach-planning.js"></script>
-<script src="coach-editor.js"></script>
-<script src="coach-visu.js"></script>
-<script src="coach-profiles.js"></script>
-<script src="coach-extras.js"></script>
-<script src="coach-database.js"></script>
+<script src="state.js?v=ec6d960a4e0b"></script>
+<script src="utils.js?v=22a6d5f31b32"></script>
+<script src="auth.js?v=f706558dbe59"></script>
+<script src="client.js?v=789d6b0d2f80"></script>
+<script src="client-equipment.js?v=940acb0dfb7d"></script>
+<script src="client-workout.js?v=2545abb0879c"></script>
+<script src="client-tracking.js?v=9cfe62dbe094"></script>
+<script src="coach-main.js?v=d6cd9ce46a89"></script>
+<script src="coach-cycles.js?v=b764fc46c186"></script>
+<script src="coach-cycles-hierarchy.js?v=99d5ee9acad8"></script>
+<script src="coach-planning.js?v=213f3cbd2ee6"></script>
+<script src="coach-editor.js?v=a69ad03fde49"></script>
+<script src="energetic-field.js?v=19f6f4c8429e"></script>
+<script src="gemini-coach.js?v=4fa9c69ec71f"></script>
+<script src="rugby-import.js?v=34f70e55b2ca"></script>
+<script src="coach-visu.js?v=e404773e4b43"></script>
+<script src="coach-profiles.js?v=8397ab4d6fc7"></script>
+<script src="coach-extras.js?v=00cea9a0be1f"></script>
+<script src="nutrition.js?v=2c11ab61c629"></script>
+<script src="coach-database.js?v=4004e82875dd"></script>
 <!-- Modal add base program -->
 <div id="modal-add-baseprogram" class="modal-bg hidden">
   <div class="card" style="padding:2.5rem;max-width:440px;width:100%">
@@ -1694,17 +2145,18 @@ select.inp option{background:var(--surface);}
   </div>
 </div>
 
-<script src="coach-baseprograms-cycles.js"></script>
-<script src="coach-baseprograms-hierarchy.js"></script>
-<script src="coach-baseprograms-editor.js"></script>
-<script src="coach-baseprograms-visu.js"></script>
-<script src="coach-baseprograms.js"></script>
-<script src="chat.js"></script>
-<script src="tunnel-config.js"></script>
-<script src="quiz-default.js"></script>
-<script src="quiz-editor.js"></script>
-<script src="crm.js"></script>
-<script src="transfer.js"></script>
+<script src="coach-baseprograms-cycles.js?v=3e4416cc0aae"></script>
+<script src="coach-baseprograms-hierarchy.js?v=8b3cc5900bb3"></script>
+<script src="coach-baseprograms-editor.js?v=ccd019ddc2cc"></script>
+<script src="coach-baseprograms-visu.js?v=d3f420550949"></script>
+<script src="coach-baseprograms.js?v=515a321287af"></script>
+<script src="chat.js?v=6f3862378d2a"></script>
+<script src="tunnel-config.js?v=6fe7d5e55678"></script>
+<script src="quiz-default.js?v=11321a809427"></script>
+<script src="quiz-editor.js?v=342d46c6c86c"></script>
+<script src="crm.js?v=0ba4a320ac1c"></script>
+<script src="transfer.js?v=cc62bccc0c89"></script>
+<script src="client-data.js?v=80415ea9159b"></script>
 
 <!-- Modal assigner client à programme de base -->
 <div id="modal-assign-client-bp" class="modal-bg hidden">
@@ -1721,6 +2173,6 @@ select.inp option{background:var(--surface);}
   </div>
 </div>
 
-<script src="pwa.js"></script>
+<script src="pwa.js?v=ecd794cc9afa"></script>
 </body>
 </html>

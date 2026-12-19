@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101820">
+  <title>Connexion Google · DELTA</title>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+  <script src="firebase-init.js?v=260466cfc5b5"></script>
+  <style>
+    :root{color-scheme:dark;--bg:#101820;--panel:#18242e;--line:#30414c;--text:#f4f1e9;--muted:#a8b3b5;--accent:#e9b949}
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at 15% 10%,#263743 0,transparent 38%),radial-gradient(ellipse at 90% 90%,#3b2b22 0,transparent 34%),var(--bg);color:var(--text);font-family:Georgia,'Times New Roman',serif}
+    main{width:min(100%,460px);padding:clamp(26px,7vw,48px);background:rgba(24,36,46,.94);border:1px solid var(--line);border-radius:22px;box-shadow:0 24px 80px #0007}
+    .brand{font:800 12px/1.2 -apple-system,BlinkMacSystemFont,sans-serif;letter-spacing:.2em;text-transform:uppercase;color:var(--accent)}
+    h1{font-size:clamp(32px,8vw,48px);line-height:.98;margin:30px 0 14px;letter-spacing:-.04em}
+    p{color:var(--muted);font:15px/1.55 -apple-system,BlinkMacSystemFont,sans-serif}
+    button{width:100%;margin-top:22px;padding:16px;border:0;border-radius:12px;background:var(--accent);color:#1d1a14;font:750 15px -apple-system,BlinkMacSystemFont,sans-serif;cursor:pointer}
+    button:disabled{opacity:.6;cursor:wait}
+    #status{min-height:24px;margin-top:16px;font-size:13px}
+    .secure{margin-top:30px;padding-top:18px;border-top:1px solid var(--line);font-size:12px}
+  </style>
+</head>
+<body>
+  <main>
+    <div class="brand">DELTA · Connexion sécurisée</div>
+    <h1>Connecte-toi<br>avec Google.</h1>
+    <p>Une fenêtre Google va s’ouvrir dans ton navigateur. Après validation, cette page renverra la connexion à l’application DELTA sur ton ordinateur.</p>
+    <button id="google-login" type="button">CONTINUER AVEC GOOGLE</button>
+    <p id="status" role="status" aria-live="polite">La connexion sera transmise uniquement à l’application qui l’a demandée.</p>
+    <p class="secure">Ne ferme pas l’application DELTA pendant la connexion. Tu peux fermer cet onglet une fois de retour dans l’application.</p>
+  </main>
+  <script>
+    const state = new URLSearchParams(location.search).get('state') || '';
+    const button = document.getElementById('google-login');
+    const status = document.getElementById('status');
+    if (!/^[a-f0-9]{64}$/i.test(state)) {
+      button.disabled = true;
+      status.textContent = 'Cette demande de connexion est invalide. Relance Google depuis DELTA.';
+    }
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      status.textContent = 'Connexion Google en cours…';
+      try {
+        const provider = new firebase.auth.GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: 'select_account' });
+        const result = await firebase.auth().signInWithPopup(provider);
+        const credential = firebase.auth.GoogleAuthProvider.credentialFromResult(result) || result.credential;
+        const idToken = credential?.idToken || null;
+        const accessToken = credential?.accessToken || null;
+        const callback = new URL('delta-performance://auth');
+        if (!idToken && !accessToken) {
+          callback.hash = new URLSearchParams({ state, error: 'missing-token' }).toString();
+          status.textContent = 'Google a validé le compte, mais Firebase n’a renvoyé aucun jeton. Retour vers DELTA…';
+          location.replace(callback.toString());
+          return;
+        }
+        const tokenPayload = { state };
+        if (idToken) tokenPayload.idToken = idToken;
+        if (accessToken) tokenPayload.accessToken = accessToken;
+        callback.hash = new URLSearchParams(tokenPayload).toString();
+        status.textContent = 'Connexion validée. Retour vers DELTA…';
+        location.replace(callback.toString());
+      } catch (error) {
+        const callback = new URL('delta-performance://auth');
+        if (error.code === 'auth/popup-closed-by-user') {
+          callback.hash = new URLSearchParams({ state, cancel: '1' }).toString();
+          location.replace(callback.toString());
+          return;
+        }
+        console.error('Échec OAuth Google sur le bridge DELTA.', error.code || error.message);
+        callback.hash = new URLSearchParams({ state, error: error.code || 'oauth-failed' }).toString();
+        status.textContent = 'Connexion impossible. Retour vers DELTA…';
+        location.replace(callback.toString());
+      }
+    });
+  </script>
+</body>
+</html>

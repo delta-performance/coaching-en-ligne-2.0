@@ -1,18 +1,33 @@
 const _CODE_SESSION_KEY = 'delta-code-session';
 const _CREDENTIALS_KEY = 'delta-credentials';
+const _IS_ELECTRON_DESKTOP = /\bElectron\//.test(navigator.userAgent || '');
 let _pendingGoogleCredential = null;
 let _pendingGoogleEmail = '';
 
 async function findClientByAccessCode(rawCode) {
   const code = String(rawCode || '').trim().toUpperCase();
   if (!code) return null;
-  const snap = await window.fdb.getDocs(window.fdb.collection(window.db, 'apps', APP_ID, 'clients'));
-  let found = null;
-  snap.forEach(d => {
-    const c = d.data();
-    if (c.code && String(c.code).trim().toUpperCase() === code) found = { id: d.id, ...c };
-  });
-  return found;
+  const ref = window.fdb.doc(window.db, 'apps', APP_ID, 'accessCodes', code);
+  let snap;
+  try {
+    snap = await window.fdb.getDoc(ref);
+  } catch (error) {
+    if (error.code !== 'permission-denied') throw error;
+  }
+  if (snap?.exists) {
+    const clientId = snap.data()?.clientId;
+    if (!clientId) return null;
+    const clientSnap = await window.fdb.getDoc(window.fdb.doc(window.db, 'apps', APP_ID, 'clients', clientId));
+    return clientSnap.exists ? { id: clientSnap.id, ...clientSnap.data() } : null;
+  }
+
+  // Temporary lookup path for existing clients while their access-code map is backfilled.
+  const clients = window.fdb.collection(window.db, 'apps', APP_ID, 'clients');
+  const legacyQuery = window.fdb.limit(window.fdb.where(clients, 'code', '==', code), 1);
+  const legacySnap = await window.fdb.getDocs(legacyQuery);
+  if (legacySnap.empty) return null;
+  const legacyClient = legacySnap.docs[0];
+  return { id: legacyClient.id, ...legacyClient.data() };
 }
 
 async function restoreClientSessionByCode(code) {
@@ -37,16 +52,23 @@ function _normalizeRole(raw) {
 
 async function findClientByAuthUid(uid, email = '') {
   if (!uid && !email) return null;
-  const snap = await window.fdb.getDocs(window.fdb.collection(window.db, 'apps', APP_ID, 'clients'));
-  let found = null;
-  snap.forEach(d => {
-    const c = d.data() || {};
-    const clientEmail = String(c.email || '').trim().toLowerCase();
-    if ((uid && c.authUid === uid) || (email && clientEmail === email.trim().toLowerCase())) {
-      found = { id: d.id, ...c };
+  const clients = window.fdb.collection(window.db, 'apps', APP_ID, 'clients');
+  if (uid) {
+    const byUid = window.fdb.limit(window.fdb.where(clients, 'authUid', '==', uid), 1);
+    const uidSnap = await window.fdb.getDocs(byUid);
+    if (!uidSnap.empty) {
+      const client = uidSnap.docs[0];
+      return { id: client.id, ...client.data() };
     }
-  });
-  return found;
+  }
+  if (!email) return null;
+
+  const normalizedEmail = email.trim().toLowerCase();
+  const byEmail = window.fdb.limit(window.fdb.where(clients, 'email', '==', normalizedEmail), 2);
+  const emailSnap = await window.fdb.getDocs(byEmail);
+  if (emailSnap.size !== 1) return null;
+  const client = emailSnap.docs[0];
+  return { id: client.id, ...client.data() };
 }
 
 async function restoreEmailClientSession(fbUser) {
@@ -65,6 +87,26 @@ async function createClientAuthAccount(email, password) {
   const cred = await sec.createUserWithEmailAndPassword(email, password);
   await sec.signOut();
   return cred.user.uid;
+}
+
+async function deleteSecondaryAuthAccount(email, password) {
+  const sec = window.getSecondaryAuth();
+  try {
+    const cred = await sec.signInWithEmailAndPassword(email, password);
+    await cred.user.delete();
+  } finally {
+    try { await sec.signOut(); } catch (_) {}
+  }
+}
+
+async function verifySecondaryAuthAccount(email, password) {
+  const sec = window.getSecondaryAuth();
+  try {
+    await sec.signInWithEmailAndPassword(email, password);
+    return true;
+  } finally {
+    try { await sec.signOut(); } catch (_) {}
+  }
 }
 
 /** Admin uniquement : crée un compte Firebase Auth + doc users (coach). */
@@ -122,7 +164,7 @@ async function doLogin() {
 
   try {
     await _auth.setPersistence(remember ? firebase.auth.Auth.Persistence.LOCAL : firebase.auth.Auth.Persistence.SESSION);
-    await _auth.signInAnonymously();
+  await _auth.signInAnonymously();
     const found = await findClientByAccessCode(code);
     if (!found) {
       await _auth.signOut();
@@ -142,7 +184,7 @@ async function doLogin() {
     console.error(e);
     try { await _auth.signOut(); } catch (_) {}
     shake();
-    errEl.innerText = 'Erreur connexion. Réessaie.';
+    errEl.innerText = e.message || 'Erreur connexion. Réessaie.';
   }
 }
 
@@ -226,6 +268,9 @@ function enterApp() {
   document.getElementById('screen-login').classList.add('hidden');
   document.getElementById('screen-app').classList.remove('hidden');
   document.getElementById('btn-refresh').classList.remove('hidden');
+  document.getElementById('btn-client-data')?.classList.toggle('hidden', !!currentUser?.isCoach);
+  const rugbyGatewayButton = document.getElementById('btn-rugby-gateway');
+  if (rugbyGatewayButton) rugbyGatewayButton.classList.toggle('hidden', !(window.deltaDesktopApps?.openRugby && currentUser?.isCoach));
   try { if (!currentUser.isCoach) localStorage.setItem('delta-is-client', '1'); } catch (e) {}
   if (currentUser.isCoach) {
     document.getElementById('nav-badge').className = 'badge badge-coach';
@@ -305,6 +350,20 @@ async function doClientLogin() {
 }
 
 async function doGoogleLogin() {
+  if (_IS_ELECTRON_DESKTOP) {
+    try {
+      if (!window.deltaDesktopAuth?.signInWithGoogle) throw new Error('Le module de connexion Google est indisponible.');
+      const { idToken, accessToken } = await window.deltaDesktopAuth.signInWithGoogle();
+      if (!idToken && !accessToken) throw new Error('Google n’a pas renvoyé de jeton de connexion.');
+      await _auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+      const credential = firebase.auth.GoogleAuthProvider.credential(idToken || null, accessToken || null);
+      await _auth.signInWithCredential(credential);
+    } catch (e) {
+      if (/expirée|annulée/i.test(e.message || '')) toast(e.message, 'i', 6000);
+      else _googleLoginError(e);
+    }
+    return;
+  }
   const provider = new firebase.auth.GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });
   try {
@@ -362,7 +421,7 @@ function _googleLoginError(e) {
   toast(msgs[e.code] || 'Connexion Google impossible. Réessaie.', 'e', 6000);
 }
 
-if (_auth) _auth.getRedirectResult().catch(_googleLoginError);
+if (_auth && !_IS_ELECTRON_DESKTOP) _auth.getRedirectResult().catch(_googleLoginError);
 
 async function doCoachLogin() {
   const email = document.getElementById('login-email')?.value.trim() || '';
@@ -457,7 +516,27 @@ async function checkSignInLink() {
 // Initialisation au chargement
 document.addEventListener('DOMContentLoaded', () => {
   // Authentification simplifiée : code pour clients, email/password pour coachs
+  document.getElementById('desktop-rugby-bridge-login')?.classList.toggle('hidden', !window.deltaDesktopApps?.openRugby);
 });
+
+async function openRugbyCompanion() {
+  if (currentUser && !currentUser.isCoach) {
+    toast('La passerelle Rugby est réservée à l’espace coach.', 'w');
+    return;
+  }
+  if (!window.deltaDesktopApps?.openRugby) {
+    toast('Ferme complètement DELTA puis relance npm start pour charger la passerelle dans cette instance.', 'e', 6500);
+    return;
+  }
+  try {
+    const result = await window.deltaDesktopApps.openRugby();
+    if (result?.ok) toast(result.message || 'SCApp Rugby s’ouvre séparément.', 's', 3500);
+    else if (!result?.cancelled) toast(result?.message || 'Impossible d’ouvrir SCApp Rugby.', 'e', 5000);
+  } catch (error) {
+    console.error('Ouverture de SCApp Rugby impossible', error);
+    toast('Impossible d’ouvrir SCApp Rugby.', 'e', 5000);
+  }
+}
 
 function doLogout() {
   localStorage.removeItem(_CODE_SESSION_KEY);
@@ -468,6 +547,8 @@ function doLogout() {
   currentAuthUser = null;
   currentUserRole = 'guest';
   currentUserAccess = { role: 'guest', managedClientIds: [] };
+  document.getElementById('btn-rugby-gateway')?.classList.add('hidden');
+  document.getElementById('btn-client-data')?.classList.add('hidden');
   clientProgram = []; clientUnlocked = new Set(); clientArchived = new Set(); clientLogs = {};
   if (unsubLogs) { unsubLogs(); unsubLogs = null; }
   document.getElementById('screen-app').classList.add('hidden');

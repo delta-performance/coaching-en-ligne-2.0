@@ -4,7 +4,7 @@ function renderCycleStatus() {
   el.innerHTML = clientProgram.map(c => {
     const unlockKey = getClientUnlockKey(c);
     const isArch = clientArchived.has(c.id); const isUnlock = clientUnlocked.has(unlockKey);
-    const active = getActiveSessions(c);
+    const active = getAllClientSessions(c);
     return `<div style="display:flex;align-items:center;gap:.75rem;padding:.875rem 1rem;border-radius:1rem;background:${isArch?'rgba(8,12,18,.5)':'var(--surface)'};border:1px solid ${isArch?'var(--border)':'rgba(30,45,64,.8)'};flex-wrap:wrap">
       <span style="font-family:'Barlow Condensed',sans-serif;font-weight:900;font-style:italic;font-size:.875rem;color:${isArch?'var(--muted)':'var(--text)'};flex-shrink:0">C${c.id}</span>
       <input type="text" value="${h(c.focus)}" id="rename-${c.id}" style="flex:1;min-width:120px;background:transparent;border:none;color:${isArch?'var(--muted)':'var(--text)'};font-size:.8rem;font-style:italic;outline:none">

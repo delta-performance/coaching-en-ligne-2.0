@@ -5,9 +5,14 @@
   "description": "DELTA Performance - espace coach Electron et application client web",
   "main": "electron-main.js",
   "scripts": {
-    "start": "electron .",
-    "pack": "electron-builder --dir",
-    "dist": "electron-builder"
+    "start": "node run-electron.cjs",
+    "version-assets": "node scripts/version-assets.cjs",
+    "check-asset-versions": "node scripts/version-assets.cjs --check",
+    "verify:local": "node scripts/verify-local.cjs",
+    "build:desktop": "electron-builder",
+    "build": "node scripts/release.cjs",
+    "pack": "npm run version-assets && electron-builder --dir",
+    "dist": "npm run version-assets && electron-builder"
   },
   "devDependencies": {
     "electron": "^38.1.0",
@@ -16,9 +21,35 @@
   "build": {
     "appId": "com.deltaperformance.coach",
     "productName": "DELTA Performance Coach",
-    "icon": "Source de données/LOGO DELTA 2023.jpg",
-    "files": ["index.html", "*.js", "*.css", "firebase-init.js", "Source de donne\u0301es/**/*", "manifest.json"],
-    "mac": { "category": "public.app-category.business" },
-    "win": { "target": "nsis" }
+    "icon": "icon-512.png",
+    "files": [
+      "index.html",
+      "privacy.html",
+      "*.cjs",
+      "electron-auth-bridge.html",
+      "*.js",
+      "*.css",
+      "icon-192.png",
+      "icon-512.png",
+      "apple-touch-icon.png",
+      "Source de données/**/*",
+      "models/**/*",
+      "nutrition-foods.json",
+      "manifest.json"
+    ],
+    "mac": {
+      "category": "public.app-category.business"
+    },
+    "win": {
+      "target": "nsis"
+    },
+    "protocols": [
+      {
+        "name": "DELTA Performance Login",
+        "schemes": [
+          "delta-performance"
+        ]
+      }
+    ]
   }
 }

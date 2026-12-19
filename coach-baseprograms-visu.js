@@ -903,7 +903,11 @@ function bpGetSessColor(s, ti) {
 function bpGetSessParams(c, sess) {
   const s = c.sessions?.[sess];
   if (!s || Array.isArray(s)) return { type: 'physical', rest: '45s', tours: '3', mode: 'circuit', comment: '' };
-  return { type: s.type || 'physical', rest: s.rest || '45s', tours: s.tours || '3', mode: s.mode || 'circuit', comment: s.comment || '' };
+  return {
+    type: s.type || 'physical', rest: s.rest || '45s', tours: s.tours || '3',
+    mode: s.mode || 'circuit', comment: s.comment || '',
+    workoutFormat: s.workoutFormat || 'standard', workoutConfig: s.workoutConfig || {}
+  };
 }
 
 function bpGetSessEx(c, sess) {
@@ -946,4 +950,3 @@ window.bpGetSessColor = bpGetSessColor;
 window.bpGetSessParams = bpGetSessParams;
 window.bpGetSessEx = bpGetSessEx;
 window.bpGetMicroFromHierarchy = bpGetMicroFromHierarchy;
-

@@ -1,9 +1,14 @@
 (function () {
+  const ua = navigator.userAgent || '';
+  if (/\bElectron\//.test(ua)) {
+    window.showInstallTutorial = () => {};
+    return;
+  }
+
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(e => console.warn('SW', e)));
   }
 
-  const ua = navigator.userAgent || '';
   const isIOS = /iPhone|iPod/.test(ua);
   const isAndroidPhone = /Android/.test(ua) && /Mobile/.test(ua);
   const isStandalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
@@ -61,7 +66,7 @@
 ${isIOS && !iosNotSafari ? '#pwa-tuto .arrow{text-align:center;font-size:26px;color:#f0a500;margin-top:6px;animation:pwab 1s infinite alternate}@keyframes pwab{to{transform:translateY(6px)}}' : '#pwa-tuto .arrow{display:none}'}
 </style>
 <div class="sheet" role="dialog" aria-label="Installer l'application">
-  <div class="hd"><img src="apple-touch-icon.png" alt=""><div><h3>Installe l'appli DELTA</h3><div class="sub">Accès en un clic depuis ton écran d'accueil, et tu restes connecté.</div></div></div>
+  <div class="hd"><img src="apple-touch-icon.png?v=e71ccd590474" alt=""><div><h3>Installe l'appli DELTA</h3><div class="sub">Accès en un clic depuis ton écran d'accueil, et tu restes connecté.</div></div></div>
   <button class="install" id="pwa-install-btn">INSTALLER L'APPLI</button>
   <ol>${steps.map((s, i) => `<li><span class="n">${i + 1}</span><span>${s}</span></li>`).join('')}</ol>
   <p class="tip">Ensuite, ouvre <b>DELTA</b> depuis ton écran d'accueil et connecte-toi une fois : la connexion sera ensuite automatique.</p>

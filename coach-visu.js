@@ -336,8 +336,20 @@ function visuExRowHTML(e, col, isClassic) {
   }
 }
 
-function renderVisu() {
-  const el = document.getElementById('visu-content'); if (!el) return;
+function renderVisu(targetId = 'visu-content') {
+  const el = document.getElementById(targetId); if (!el) return;
+  const clientPreview = !!window._visuClientPreview && targetId === 'visu-content';
+  if (clientPreview) {
+    renderCoachClientPreview();
+    return;
+  }
+  const planifView = document.getElementById('musculation-planif-view');
+  const musculationView = document.getElementById('sub-musculation');
+  if (targetId === 'visu-content' && planifView && musculationView &&
+      !planifView.classList.contains('hidden') && !musculationView.classList.contains('hidden')) {
+    renderMusculationOverview();
+    return;
+  }
   
   // Utiliser la hiérarchie si disponible - filtrer par macro/meso sélectionnés
   let allMicros = typeof getVisibleMicros === 'function' ? getVisibleMicros() : clientProgram;
@@ -355,26 +367,29 @@ function renderVisu() {
     const c = allMicros.find(x => x.id === cId);
     if (!c) { el.innerHTML = '<p style="color:var(--muted);font-style:italic">Sélectionnez un cycle.</p>'; return; }
     const active = getAllSessions(c);
+    const visibleSessions = clientPreview ? active.filter(session => session === getEdSess()) : active;
     const macroId = c.macroId || '';
     const mesoId = c.mesoId || '';
-    el.innerHTML = `<div style="display:flex;align-items:center;gap:1rem;margin-bottom:1.5rem;flex-wrap:wrap">
+    el.innerHTML = `<div class="visu-cycle-overview-heading" style="display:flex;align-items:center;gap:1rem;margin-bottom:1.5rem;flex-wrap:wrap">
       <h5 style="font-size:1.5rem;font-weight:900;font-style:italic;text-transform:uppercase;margin:0">CYCLE ${c.id} — ${h(c.focus)}</h5>
       <button onclick="openDupCycleModal(${c.id})" class="btn btn-gold btn-sm" style="font-size:.7rem">⧉ Dupliquer cycle</button>
     </div>
     <div id="visu-sessions-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:1.25rem;position:relative">
-      ${active.map((t,ti) => {
+      ${visibleSessions.map((t,ti) => {
         const sp = getSessParams(c,t); const exs = getSessEx(c,t); const col = getSessColor(t,ti);
+        const openCall = `openMusculationSession(${c.id},${musculationInlineArg(t)},${musculationInlineArg(macroId)},${musculationInlineArg(mesoId)})`;
+        const deleteCall = `deleteSession(${c.id},${musculationInlineArg(t)},${musculationInlineArg(macroId)},${musculationInlineArg(mesoId)})`;
         return `
-        <div class="card visu-sess-card" data-sess="${t}" data-index="${ti}" draggable="true" ondragstart="_visuDragStart(event, '${t}')" ondragover="_visuDragOverCard(event, '${t}')" ondrop="_visuDrop(event, ${c.id}, '${t}', ${macroId}, ${mesoId})" ondragenter="_visuDragEnter(event)" ondragleave="_visuDragLeave(event)" style="overflow:hidden;transition:transform .2s,box-shadow .2s,border .2s;cursor:grab;position:relative;border:2px solid transparent">
+        <div class="card visu-sess-card" data-sess="${t}" data-index="${ti}" onclick="${clientPreview?'':openCall}" ${clientPreview ? '' : `draggable="true" ondragstart="_visuDragStart(event, ${musculationInlineArg(t)})" ondragover="_visuDragOverCard(event, ${musculationInlineArg(t)})" ondrop="_visuDrop(event, ${c.id}, ${musculationInlineArg(t)}, ${musculationInlineArg(macroId)}, ${musculationInlineArg(mesoId)})" ondragenter="_visuDragEnter(event)" ondragleave="_visuDragLeave(event)"`} style="overflow:hidden;transition:transform .2s,box-shadow .2s,border .2s;cursor:${clientPreview?'default':'pointer'};position:relative;border:2px solid transparent">
           <div style="background:${col};padding:1rem;display:flex;align-items:center;gap:.5rem">
-            <span style="cursor:grab;padding:.25rem;color:rgba(255,255,255,.5);font-size:1.2rem">⋮⋮</span>
-            <span style="font-family:'Barlow Condensed',sans-serif;font-size:1.5rem;font-weight:900;font-style:italic;color:white">SÉANCE ${t}</span>
+            ${clientPreview ? '' : `<span style="cursor:grab;padding:.25rem;color:rgba(255,255,255,.5);font-size:1.2rem">⋮⋮</span>`}
+            <span style="font-family:'Barlow Condensed',sans-serif;font-size:1.5rem;font-weight:900;font-style:italic;color:white">${clientPreview?'TA SÉANCE':'SÉANCE '+t}</span>
             <span style="font-size:1.5rem;color:white;padding:0 .3rem">${sp.mode==='classic'?'≡':'⟳'}</span>
-            <div style="margin-left:auto;display:flex;gap:.5rem">
-              <button onclick="visuOpenEditor(${c.id},'${t}')" style="background:rgba(0,0,0,0.5);border:1px solid rgba(255,255,255,0.4);color:white;border-radius:.5rem;padding:.4rem .5rem;font-size:1rem;cursor:pointer;backdrop-filter:blur(4px)" title="Modifier">✏️</button>
-              <button onclick="visuDupSession(${c.id},'${t}')" style="background:#3b82f6;border:1px solid rgba(255,255,255,0.3);color:white;border-radius:.5rem;padding:.4rem .5rem;font-size:1rem;cursor:pointer" title="Dupliquer">⧉</button>
-              <button onclick="deleteSession(${c.id},'${t}',${macroId},${mesoId})" style="background:#ef4444;border:1px solid rgba(255,255,255,0.3);color:white;border-radius:.5rem;padding:.4rem .5rem;font-size:1rem;cursor:pointer" title="Supprimer">🗑️</button>
-            </div>
+            ${clientPreview ? '' : `<div style="margin-left:auto;display:flex;gap:.5rem">
+              <button onclick="event.stopPropagation();${openCall}" style="background:rgba(0,0,0,0.5);border:1px solid rgba(255,255,255,0.4);color:white;border-radius:.5rem;padding:.4rem .5rem;font-size:1rem;cursor:pointer;backdrop-filter:blur(4px)" title="Ouvrir">✏️</button>
+              <button onclick="event.stopPropagation();visuDupSession(${c.id},${musculationInlineArg(t)})" style="background:#3b82f6;border:1px solid rgba(255,255,255,0.3);color:white;border-radius:.5rem;padding:.4rem .5rem;font-size:1rem;cursor:pointer" title="Dupliquer">⧉</button>
+              <button onclick="event.stopPropagation();${deleteCall}" style="background:#ef4444;border:1px solid rgba(255,255,255,0.3);color:white;border-radius:.5rem;padding:.4rem .5rem;font-size:1rem;cursor:pointer" title="Supprimer">🗑️</button>
+            </div>`}
           </div>
           <div style="padding:1rem">
             ${sp.mode==='circuit'?`<div style="display:flex;gap:.5rem;margin-bottom:.75rem"><span class="badge" style="background:var(--surface);color:var(--muted);border:1px solid var(--border)">${sp.rest}</span><span class="badge" style="background:var(--surface);color:var(--gold);border:1px solid rgba(240,165,0,.2)">${sp.tours} tours</span></div>`:''}
@@ -382,11 +397,11 @@ function renderVisu() {
           </div>
         </div>`;
       }).join('')}
-      <div class="visu-drop-indicator" data-pos="end" ondragover="_visuDragOverIndicator(event, 'end')" ondragleave="_visuDragLeaveIndicator(event)" ondrop="_visuDropAtEnd(event, ${c.id}, ${macroId}, ${mesoId})" style="grid-column:1 / -1;height:6px;margin:-4px 0;background:transparent;border-radius:3px;transition:all .2s;pointer-events:auto"></div>
+      ${clientPreview ? '' : `<div class="visu-drop-indicator" data-pos="end" ondragover="_visuDragOverIndicator(event, 'end')" ondragleave="_visuDragLeaveIndicator(event)" ondrop="_visuDropAtEnd(event, ${c.id}, ${musculationInlineArg(macroId)}, ${musculationInlineArg(mesoId)})" style="grid-column:1 / -1;height:6px;margin:-4px 0;background:transparent;border-radius:3px;transition:all .2s;pointer-events:auto"></div>
       <div onclick="visuAddSession(${c.id})" style="cursor:pointer;border:2px dashed var(--border);border-radius:1rem;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.75rem;padding:2rem;min-height:160px;transition:all .2s;background:transparent" onmouseover="this.style.borderColor='rgba(240,165,0,.5)';this.style.background='rgba(240,165,0,.03)'" onmouseout="this.style.borderColor='var(--border)';this.style.background='transparent'">
         <span style="font-size:2rem;color:var(--muted)">+</span>
         <span style="font-family:'Barlow Condensed',sans-serif;font-size:.65rem;font-weight:900;text-transform:uppercase;letter-spacing:.1em;color:var(--muted)">Ajouter une séance</span>
-      </div>
+      </div>`}
     </div>`;
 
   } else if (visuMode === 'cross-sess') {
@@ -459,7 +474,310 @@ function renderVisu() {
   }
 }
 
+function renderCoachClientPreview() {
+  const el = document.getElementById('visu-content');
+  if (!el) return;
+  const exercises = typeof editorExos !== 'undefined' && Array.isArray(editorExos) ? editorExos : [];
+  const blocks = typeof editorBlocks !== 'undefined' && Array.isArray(editorBlocks) ? editorBlocks : [];
+  const session = typeof getEdSess === 'function' ? getEdSess() : 'A';
+  const mode = typeof currentSessMode !== 'undefined' ? currentSessMode : 'classic';
+  const sessionType = document.getElementById('ed-session-type')?.value || 'physical';
+  const sessionTypeLabel = { physical: 'Physique', energetic: 'Énergétique', mental: 'Préparation mentale' }[sessionType] || 'Physique';
+  const formatSelect = document.getElementById('ed-workout-format');
+  const format = formatSelect?.selectedOptions?.[0]?.textContent || 'Renforcement classique';
+  const formatId = formatSelect?.value || 'standard';
+  const inputValue = id => document.getElementById(id)?.value?.trim() || '';
+  const sessionComment = inputValue('ed-sess-comment');
+  const protocolLines = inputValue('ed-energetic-blocks').split(/\r?\n/).filter(Boolean).map(line => line.split('|').map(part => part.trim()));
+  const formatFields = {
+    'for-time': [['ed-wod-time-cap', value => `Time cap ${value}`]],
+    amrap: [['ed-wod-duration', value => `${value} min`]],
+    emom: [['ed-wod-duration', value => `${value} min`], ['ed-wod-cycle', value => `Cycle ${value} min`]],
+    tabata: [['ed-wod-intervals', value => `${value} intervalles`], ['ed-wod-work', value => `Effort ${value} s`], ['ed-wod-rest', value => `Repos ${value} s`]],
+    rft: [['ed-wod-rounds', value => `${value} tours`], ['ed-wod-time-cap', value => `Time cap ${value}`]],
+    'for-load': [['ed-wod-time-cap', value => `Time cap ${value}`], ['ed-wod-attempts', value => `${value} tentatives`]]
+  };
+  const sessionParams = [
+    ...(formatFields[formatId] || []).map(([id, label]) => inputValue(id) ? label(inputValue(id)) : ''),
+    mode === 'circuit' && inputValue('ed-tours') ? `${inputValue('ed-tours')} tours` : '',
+    mode === 'circuit' && inputValue('ed-rest') ? `Repos ${inputValue('ed-rest')}` : ''
+  ].filter(Boolean);
+  const cycleId = typeof getEdCycleId === 'function' ? getEdCycleId() : null;
+  const micro = window._hierarchy?.currentMacro && window._hierarchy?.currentMeso && cycleId
+    ? getMicroById(window._hierarchy.currentMacro, window._hierarchy.currentMeso, cycleId)
+    : null;
+  const rowsForBlock = block => exercises.filter(ex => ex.blockId === block.id).map(ex => {
+    const prescription = [
+      ex.sets ? `${h(ex.sets)} séries` : '',
+      ex.reps ? `${h(ex.reps)} reps` : '',
+      ex.loadValue ? `${h(ex.loadValue)} ${{percent:'% 1RM',kg:'kg',rpe:'RPE',rir:'RIR'}[ex.loadMode] || ''}` : '',
+      ex.restSet ? `Repos ${h(ex.restSet)}` : '',
+      ex.tst ? `Tempo ${h(ex.tst)}` : '',
+      ex.exType === 'energetique' && ex.workTime ? `Effort ${h(ex.workTime)}` : '',
+      ex.exType === 'energetique' && ex.restTime ? `Récup. ${h(ex.restTime)}` : ''
+    ].filter(Boolean).join(' · ');
+    const special = [
+      ex.maxReps ? 'Max reps' : '',
+      ex.dropSet ? `Drop set ${h(ex.dropSet.sets || 1)}×${ex.dropSet.maxReps ? 'max' : h(ex.dropSet.reps || 10)} @ ${h(ex.dropSet.pct || 70)}%${ex.dropSet.clusterRest ? ` · cluster ${h(ex.dropSet.clusterRest)}` : ''}` : '',
+      ex.backoffSet ? `Back-off${ex.backoffSet.variant === 'plateau' ? ' plateau' : ''} ${h(ex.backoffSet.sets || 3)}×${ex.backoffSet.maxReps ? 'max' : h(ex.backoffSet.reps || 8)} @ ${h(ex.backoffSet.pct || 80)}%${ex.backoffSet.clusterRest ? ` · cluster ${h(ex.backoffSet.clusterRest)}` : ''}` : ''
+    ].filter(Boolean);
+    return `<div class="client-preview-exercise">
+      <strong>${h(ex.name || 'Mouvement à compléter')}</strong>
+      ${prescription ? `<span>${prescription}</span>` : ''}
+      ${special.length ? `<small>${special.map(h).join(' · ')}</small>` : ''}
+      ${ex.comment ? `<p>${h(ex.comment)}</p>` : ''}
+    </div>`;
+  }).join('');
+  el.innerHTML = `<div class="client-preview-device">
+    <div class="client-preview-notch"></div>
+    <div class="client-preview-app">
+      <div class="client-preview-top"><span>DELTA <b>PERFORMANCE</b></span><small>ESPACE CLIENT</small></div>
+      <div class="client-preview-session">
+        <span class="client-preview-kicker">${h(micro?.focus || (cycleId ? `Microcycle ${cycleId}` : 'Programme personnalisé'))}</span>
+        <h5>Séance ${h(session)}</h5>
+      <div class="client-preview-tags"><span>${h(sessionTypeLabel)}</span><span>${h(format)}</span><span>${mode === 'circuit' ? 'Circuit' : 'Séries'}</span>${sessionParams.map(value => `<span>${h(value)}</span>`).join('')}</div>
+      ${sessionComment ? `<p class="client-preview-session-note">${h(sessionComment)}</p>` : ''}
+      ${sessionType === 'energetic' && protocolLines.length ? `<section class="client-preview-block"><div><strong>Protocole énergétique</strong></div>${protocolLines.map(parts => `<div class="client-preview-exercise"><strong>${h(parts[0] || 'Bloc')}</strong><span>${h(parts[1] || '')}</span>${parts[2] ? `<p>${h(parts[2])}</p>` : ''}</div>`).join('')}</section>` : ''}
+        ${blocks.map((block, index) => {
+          const rows = rowsForBlock(block);
+          return `<section class="client-preview-block">
+            <div><span>${String(index + 1).padStart(2, '0')}</span><strong>${h(block.name || 'Bloc')}</strong></div>
+            ${block.optional ? '<small class="client-preview-note">Bloc facultatif</small>' : ''}
+            ${rows || '<p class="client-preview-empty">Les mouvements apparaîtront ici.</p>'}
+            ${block.comment ? `<small class="client-preview-note">${h(block.comment)}</small>` : ''}
+          </section>`;
+        }).join('')}
+        ${!blocks.length && !exercises.length ? '<p class="client-preview-empty">Ajoute un bloc et des mouvements pour voir la séance.</p>' : ''}
+      </div>
+      <div class="client-preview-submit">APERÇU · CÔTÉ CLIENT</div>
+    </div>
+  </div>`;
+}
+
+function musculationInlineArg(value) {
+  if (typeof value !== 'string') return String(value);
+  const escaped = value
+    .replace(/\\/g, '\\\\')
+    .replace(/'/g, "\\'")
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+  return `'${escaped}'`;
+}
+
+function toggleMusculationMacro(macroId) {
+  window._musculationExpandedMacros ||= new Set();
+  const key = String(macroId);
+  window._musculationExpandedMacros.has(key) ? window._musculationExpandedMacros.delete(key) : window._musculationExpandedMacros.add(key);
+  if (typeof saveMusculationWorkspaceState === 'function') saveMusculationWorkspaceState();
+  renderMusculationOverview();
+}
+
+function toggleMusculationMeso(macroId, mesoId) {
+  window._musculationExpandedMesos ||= new Set();
+  const key = `${macroId}-${mesoId}`;
+  window._musculationExpandedMesos.has(key) ? window._musculationExpandedMesos.delete(key) : window._musculationExpandedMesos.add(key);
+  if (typeof saveMusculationWorkspaceState === 'function') saveMusculationWorkspaceState();
+  renderMusculationOverview();
+}
+
+function toggleMusculationMicro(macroId, mesoId, microId) {
+  window._musculationExpandedMicros ||= new Set();
+  const key = `${macroId}-${mesoId}-${microId}`;
+  const isOpen = window._musculationExpandedMicros.has(key);
+  isOpen ? window._musculationExpandedMicros.delete(key) : window._musculationExpandedMicros.add(key);
+  window._hierarchy ||= {};
+  window._hierarchy.currentMacro = isOpen ? window._hierarchy.currentMacro : macroId;
+  window._hierarchy.currentMeso = isOpen ? window._hierarchy.currentMeso : mesoId;
+  window._hierarchy.currentMicro = isOpen ? null : microId;
+  window._musculationFolderLevel = isOpen ? 'micros' : 'sessions';
+  if (typeof updateMusculationContext === 'function') updateMusculationContext();
+  if (typeof saveMusculationWorkspaceState === 'function') saveMusculationWorkspaceState();
+  renderMusculationOverview();
+}
+
+function renderMusculationOverview() {
+  const content = document.getElementById('musculation-overview-content');
+  if (!content) return;
+  const macros = typeof getVisibleMacros === 'function' ? getVisibleMacros() : getAllMacros();
+  const isEnergetic = window._programDiscipline === 'energetique';
+  const sessionsForMicro = micro => isEnergetic
+    ? getAllEnergeticSessions(micro)
+    : (typeof getAllSessions === 'function' ? getAllSessions(micro) : []);
+  const expandedMacros = window._musculationExpandedMacros ||= new Set();
+  const expandedMesos = window._musculationExpandedMesos ||= new Set();
+  const expandedMicros = window._musculationExpandedMicros ||= new Set();
+  const macroCall = id => `toggleMusculationMacro(${musculationInlineArg(id)})`;
+  const mesoCall = (macroId, mesoId) => `toggleMusculationMeso(${musculationInlineArg(macroId)},${musculationInlineArg(mesoId)})`;
+  const microCall = (macroId, mesoId, microId) => `toggleMusculationMicro(${musculationInlineArg(macroId)},${musculationInlineArg(mesoId)},${musculationInlineArg(microId)})`;
+  const sessionCall = (macro, meso, micro, session) =>
+    `openMusculationSession(${musculationInlineArg(micro.id)},${musculationInlineArg(session)},${musculationInlineArg(macro.id)},${musculationInlineArg(meso.id)})`;
+  const call = (fn, args) => `${fn}(${args.map(musculationInlineArg).join(',')})`;
+  const menu = (actions, label) => `<details class="musculation-tree-menu"><summary title="${h(label)}">•••</summary><div>${actions.join('')}</div></details>`;
+  const renderSession = (macro, meso, micro, session, index) => {
+    const params = getSessParams(micro, session) || {};
+    const exercises = getSessEx(micro, session) || [];
+    const open = sessionCall(macro, meso, micro, session);
+    const preview = `openClientAppPreview(${musculationInlineArg(macro.id)},${musculationInlineArg(meso.id)},${musculationInlineArg(micro.id)},${musculationInlineArg(session)})`;
+    const duplicate = `duplicateMusculationSession(${musculationInlineArg(macro.id)},${musculationInlineArg(meso.id)},${musculationInlineArg(micro.id)},${musculationInlineArg(session)})`;
+    const remove = `deleteSession(${musculationInlineArg(micro.id)},${musculationInlineArg(session)},${musculationInlineArg(macro.id)},${musculationInlineArg(meso.id)})`;
+    const formatName = isEnergetic
+      ? (params.energetic?.title || params.energetic?.sport || params.energetic?.terrain || 'Protocole énergétique')
+      : params.workoutFormat && params.workoutFormat !== 'standard'
+      ? (typeof workoutFormatLabel === 'function' ? workoutFormatLabel(params.workoutFormat) : params.workoutFormat)
+      : (params.mode === 'circuit' ? 'Circuit' : 'Séries');
+    const typeName = { physical: 'Physique', energetic: 'Énergétique', mental: 'Mental' }[params.type] || '';
+    const exerciseRows = exercises.slice(0, 5).map((exercise, i) => {
+      const name = typeof exercise === 'string' ? exercise : (exercise?.name || exercise?.exercise || exercise?.exo || exercise?.movement || `Mouvement ${i + 1}`);
+      const seriesLoadUnit = { percent: '% 1RM', kg: 'kg', rpe: 'RPE', rir: 'RIR' }[exercise?.loadMode] || '% 1RM';
+      const prescription = [
+        exercise?.sets ? `${h(exercise.sets)}×` : '',
+        exercise?.maxReps ? 'max reps' : h(exercise?.reps || ''),
+        exercise?.loadValue ? `${h(exercise.loadValue)} ${{percent:'% 1RM',kg:'kg',rpe:'RPE',rir:'RIR'}[exercise.loadMode] || ''}` : '',
+        exercise?.chargeSuivi ? 'Charge à suivre' : '',
+        exercise?.variableSeries && exercise.seriesData?.length ? `Séries ${exercise.seriesData.map((row, index) => `S${index + 1}:${h(row.reps ?? exercise.reps ?? 'max')}@${h(row.intensity ?? exercise.loadValue ?? '—')} ${seriesLoadUnit}`).join(' · ')}` : '',
+        exercise?.restSet ? `repos ${h(exercise.restSet)}` : '',
+        exercise?.tst ? `tempo ${h(exercise.tst)}` : '',
+        exercise?.rpeTarget ? `RPE ${h(exercise.rpeTarget)}` : '',
+        exercise?.superset ? 'Superset' : '',
+        exercise?.exType === 'energetique' && exercise?.workTime ? `effort ${h(exercise.workTime)}` : '',
+        exercise?.exType === 'energetique' && exercise?.restTime ? `récup. ${h(exercise.restTime)}` : '',
+        exercise?.energyTarget ? `${h(exercise.energyTarget)} ${h(exercise.energyUnit || '')}` : '',
+        exercise?.energyIntensity ? h(exercise.energyIntensity) : '',
+        exercise?.energyModality ? h(exercise.energyModality) : ''
+      ].filter(Boolean).join(' · ');
+      const schemeSummary = (scheme, prefix, defaultSets, defaultReps) => {
+        if (!scheme) return '';
+        const unit = scheme.repsMode === 'time' ? 's' : scheme.repsMode === 'meters' ? 'm' : '';
+        const split = (scheme.clusterSplit || []).map(part => `${part.value}${part.type === 'time' ? 's' : part.type === 'meters' ? 'm' : ''}`).join('+');
+        const variable = scheme.variableSeries && scheme.seriesData?.length ? ' · variable' : '';
+        const bonus = scheme.bonusSeriesData?.length ? ` · +${scheme.bonusSeriesData.length} bonus` : '';
+        return `${prefix} ${scheme.sets || defaultSets}×${scheme.maxReps ? 'max' : `${scheme.reps || defaultReps}${unit}`} @ ${scheme.pct || 80}%${prefix === 'B' && scheme.variant === 'plateau' ? ' · plateau' : ''}${split ? ` · ${split}` : ''}${scheme.clusterRest ? ` · cluster ${scheme.clusterRest}` : ''}${variable}${bonus}`;
+      };
+      const special = [
+        Array.isArray(exercise?.haltereoComplex) && exercise.haltereoComplex.length
+          ? `CH · ${exercise.haltereoComplex.map(step => `${step.reps || 1} ${step.movement || step.name || ''}`).join(' + ')}` : '',
+        schemeSummary(exercise?.dropSet, 'D', 1, 10),
+        schemeSummary(exercise?.backoffSet, 'B', 3, 8)
+      ].filter(Boolean).join(' · ');
+      return `<div class="musculation-session-exercise"><strong>${h(name)}</strong><span>${prescription || h(exercise?.workTime || '')}</span>${special ? `<small>${h(special)}</small>` : ''}</div>`;
+    }).join('');
+    const protocolRows = (params.energetic?.blocks || []).slice(0, 5).map((block, i) =>
+      `<div class="musculation-session-exercise"><strong>${h(block.title || `Bloc énergétique ${i + 1}`)}</strong><span>${h(block.duration || '')}</span>${block.instruction ? `<small>${h(block.instruction)}</small>` : ''}</div>`
+    ).join('');
+    const cardRows = [exerciseRows, protocolRows].filter(Boolean).join('');
+    const sessionMeta = [
+      typeName,
+      isEnergetic && params.energetic?.terrain ? h(params.energetic.terrain) : '',
+      isEnergetic && params.energetic?.durationMin ? `${h(params.energetic.durationMin)} min` : '',
+      !isEnergetic && params.tours ? `${h(params.tours)} tours` : '',
+      !isEnergetic && params.rest ? `Repos ${h(params.rest)}` : '',
+      !isEnergetic && params.workoutConfig?.timeCap ? `Cap ${h(params.workoutConfig.timeCap)}` : '',
+      !isEnergetic && params.workoutConfig?.durationMinutes ? `${h(params.workoutConfig.durationMinutes)} min` : '',
+      !isEnergetic && params.workoutConfig?.rounds ? `${h(params.workoutConfig.rounds)} rounds` : '',
+      !isEnergetic && params.workoutConfig?.intervals ? `${h(params.workoutConfig.intervals)} intervalles` : ''
+    ].filter(Boolean).join(' · ');
+    return `<article class="musculation-tree-session-card">
+      <button type="button" class="musculation-tree-session-main" aria-label="Aperçu de l’application client pour la séance ${h(session)}" onclick="${preview}">
+        <span class="musculation-tree-session-card-heading"><span class="musculation-tree-session-letter">${h(session)}</span><span><strong>Séance ${h(session)}</strong><small>${h(formatName)}${sessionMeta ? ` · ${sessionMeta}` : ''}</small><small>Voir dans l’application client</small></span><span class="musculation-session-open-hint">↗</span></span>
+        <span class="musculation-session-exercise-list">${cardRows || '<span class="musculation-tree-empty">Aucun bloc ou exercice énergétique</span>'}</span>
+        ${exercises.length > 5 ? `<span class="musculation-session-more">+ ${exercises.length - 5} autres mouvements</span>` : ''}
+      </button>
+      <div class="musculation-tree-session-actions">
+        <button type="button" class="btn btn-ghost btn-sm" onclick="${preview}">Aperçu client</button>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="${open}">Éditer</button>
+        <button type="button" class="btn btn-ghost btn-sm" title="Dupliquer" onclick="${duplicate}">⧉</button>
+        <button type="button" class="btn btn-ghost btn-sm" title="Supprimer" onclick="${remove}">×</button>
+      </div>
+    </article>`;
+  };
+
+  content.innerHTML = macros.length ? macros.map(macro => {
+    const macroKey = String(macro.id);
+    const macroOpen = expandedMacros.has(macroKey);
+    const mesos = (macro.mesos || []).filter(meso => !meso.hidden);
+    const macroName = macro.name || `Macrocycle ${macro.id}`;
+    return `<section class="musculation-tree-group">
+      <div class="musculation-tree-row musculation-tree-macro${macro.archived ? ' is-archived' : ''}">
+        <button type="button" class="musculation-tree-toggle" aria-expanded="${macroOpen}" onclick="${macroCall(macro.id)}">${macroOpen ? '▾' : '▸'}</button>
+        <button type="button" class="musculation-tree-label" onclick="${macroCall(macro.id)}"><span>MACROCYCLE</span><strong>${h(macroName)}</strong><small>${h(macro.focus || '')}</small></button>
+        <span class="musculation-tree-count">${mesos.length} méso${mesos.length === 1 ? '' : 's'}</span>
+        <div class="musculation-tree-actions">
+          <button type="button" class="musculation-tree-add-inline" onclick="${call('addMusculationMeso', [macro.id])}" title="Ajouter un mésocycle">+ Méso</button>
+          ${menu([
+            `<button type="button" onclick="${call('renameMusculationMacro', [macro.id])}">Renommer</button>`,
+            `<button type="button" onclick="${call('duplicateMacroCycle', [macro.id])}">Dupliquer</button>`,
+            `<button type="button" onclick="${call('moveMacroUp', [macro.id])}">Monter</button>`,
+            `<button type="button" onclick="${call('moveMacroDown', [macro.id])}">Descendre</button>`,
+            `<button type="button" onclick="${call('toggleArchiveMacro', [macro.id])}">${macro.archived ? 'Désarchiver' : 'Archiver'}</button>`,
+            `<button type="button" id="del-macro-${macro.id}" data-c="0" onclick="${call('deleteMacroCycle', [macro.id])}">Supprimer</button>`
+          ], 'Gérer le macrocycle')}
+        </div>
+      </div>
+      ${macroOpen ? `<div class="musculation-tree-children">${mesos.map(meso => {
+        const mesoKey = `${macro.id}-${meso.id}`;
+        const mesoOpen = expandedMesos.has(mesoKey);
+        const micros = (meso.micros || []).filter(micro => !micro.hidden);
+        const mesoName = meso.name || `Mésocycle ${meso.id}`;
+        return `<section class="musculation-tree-group">
+          <div class="musculation-tree-row musculation-tree-meso${meso.archived ? ' is-archived' : ''}">
+            <button type="button" class="musculation-tree-toggle" aria-expanded="${mesoOpen}" onclick="${mesoCall(macro.id, meso.id)}">${mesoOpen ? '▾' : '▸'}</button>
+            <button type="button" class="musculation-tree-label" onclick="${mesoCall(macro.id, meso.id)}"><span>MÉSOCYCLE</span><strong>${h(mesoName)}</strong><small>${h(meso.focus || '')}</small></button>
+            <span class="musculation-tree-count">${micros.length} micro${micros.length === 1 ? '' : 's'}</span>
+            <div class="musculation-tree-actions">
+              <button type="button" class="musculation-tree-add-inline" onclick="${call('addMusculationMicro', [macro.id, meso.id])}" title="Ajouter un microcycle">+ Micro</button>
+              ${menu([
+                `<button type="button" onclick="${call('renameMusculationMeso', [macro.id, meso.id])}">Renommer</button>`,
+                `<button type="button" onclick="${call('duplicateMesoCycle', [macro.id, meso.id])}">Dupliquer</button>`,
+                `<button type="button" onclick="${call('moveMesoUp', [macro.id, meso.id])}">Monter</button>`,
+                `<button type="button" onclick="${call('moveMesoDown', [macro.id, meso.id])}">Descendre</button>`,
+                `<button type="button" onclick="${call('toggleArchiveMeso', [macro.id, meso.id])}">${meso.archived ? 'Désarchiver' : 'Archiver'}</button>`,
+                `<button type="button" id="del-meso-${macro.id}-${meso.id}" data-c="0" onclick="${call('deleteMesoCycle', [macro.id, meso.id])}">Supprimer</button>`
+              ], 'Gérer le mésocycle')}
+            </div>
+          </div>
+          ${mesoOpen ? `<div class="musculation-tree-children">${micros.map(micro => {
+            const microKey = `${macro.id}-${meso.id}-${micro.id}`;
+            const microOpen = expandedMicros.has(microKey);
+            const sessions = sessionsForMicro(micro);
+            const microName = micro.focus || `Microcycle ${micro.id}`;
+            return `<section class="musculation-tree-group">
+              <div class="musculation-tree-row musculation-tree-micro${micro.archived ? ' is-archived' : ''}">
+                <button type="button" class="musculation-tree-toggle" aria-expanded="${microOpen}" onclick="${microCall(macro.id, meso.id, micro.id)}">${microOpen ? '▾' : '▸'}</button>
+                <button type="button" class="musculation-tree-label" onclick="${microCall(macro.id, meso.id, micro.id)}"><span>MICROCYCLE</span><strong>${h(microName)}</strong><small>${h(micro.archived ? 'Archivé' : '')}</small></button>
+                <span class="musculation-tree-count">${sessions.length} séance${sessions.length === 1 ? '' : 's'}</span>
+                <div class="musculation-tree-actions">
+                  <button type="button" class="musculation-tree-add-inline" onclick="${call(isEnergetic ? 'openEnergeticAddSession' : 'openMusculationAddSession', [macro.id, meso.id, micro.id])}" title="Ajouter une séance">+ Séance</button>
+                  ${menu([
+                    `<button type="button" onclick="${call('renameMusculationMicro', [macro.id, meso.id, micro.id])}">Renommer</button>`,
+                    `<button type="button" onclick="${call('duplicateMicroCycle', [macro.id, meso.id, micro.id])}">Dupliquer</button>`,
+                    `<button type="button" onclick="${call('moveMicroUp', [macro.id, meso.id, micro.id])}">Monter</button>`,
+                    `<button type="button" onclick="${call('moveMicroDown', [macro.id, meso.id, micro.id])}">Descendre</button>`,
+                    `<button type="button" onclick="${call('toggleArchiveMicro', [macro.id, meso.id, micro.id])}">${micro.archived ? 'Désarchiver' : 'Archiver'}</button>`,
+                    `<button type="button" id="del-micro-${macro.id}-${meso.id}-${micro.id}" data-c="0" onclick="${call('deleteMicroCycle', [macro.id, meso.id, micro.id])}">Supprimer</button>`
+                  ], 'Gérer le microcycle')}
+                </div>
+              </div>
+              ${microOpen ? `<div class="musculation-tree-sessions">${sessions.length ? sessions.map((session, index) => renderSession(macro, meso, micro, session, index)).join('') : '<p class="musculation-tree-empty">Aucune séance dans ce microcycle.</p>'}</div>` : ''}
+            </section>`;
+          }).join('')}</div>` : ''}
+        </section>`;
+      }).join('')}</div>` : ''}
+    </section>`;
+  }).join('') : `<div class="musculation-planif-empty">Aucun macrocycle pour ce client.<button type="button" class="btn btn-gold btn-sm" onclick="addMusculationMacro()">+ Créer un macrocycle</button></div>`;
+}
+
 async function visuDupSession(cycleId, sessType) {
+  if (window._hierarchy?.currentMacro && window._hierarchy?.currentMeso && String(window._hierarchy.currentMicro) === String(cycleId)) {
+    const duplicateCurrent = () => {
+      setEdSess(sessType);
+      dupSession();
+    };
+    if (typeof _editorDirty !== 'undefined' && _editorDirty && typeof _confirmLeaveEditor === 'function') _confirmLeaveEditor(duplicateCurrent);
+    else duplicateCurrent();
+    return;
+  }
   // Configurer les variables globales pour la duplication
   const c = clientProgram.find(x => x.id === cycleId);
   if (!c) return;
@@ -478,7 +796,7 @@ async function visuDupSession(cycleId, sessType) {
 
 function _openDupSessModal(cycleId, currentCycle, sessType) {
   const otherCycles = clientProgram.filter(cp => cp.id !== cycleId);
-  const active = getActiveSessions(currentCycle);
+  const active = getAllSessions(currentCycle);
   
   // Générer les lettres disponibles
   const alpha = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
@@ -559,7 +877,7 @@ function _openDupSessModal(cycleId, currentCycle, sessType) {
           
           <div style="display:flex;flex-direction:column;gap:.5rem;max-height:300px;overflow-y:auto;padding:.5rem;background:var(--surface);border-radius:1rem;margin-bottom:1.5rem">
             ${otherCycles.map(cycle => {
-              const cycleActive = getActiveSessions(cycle);
+              const cycleActive = getAllSessions(cycle);
               const cycleAvailable = ['A','B','C','D','E','F','G','H'].filter(l => !cycleActive.includes(l));
               const hasSpace = cycleAvailable.length > 0;
               return `
@@ -659,7 +977,7 @@ function _dupSessShowConfirm() {
     destText = 'Nouveau cycle';
   } else {
     targetCycle = clientProgram.find(c => c.id === _addSessTargetCycleId);
-    const active = targetCycle ? getActiveSessions(targetCycle) : [];
+    const active = targetCycle ? getAllSessions(targetCycle) : [];
     availableLetters = [];
     const alpha = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
     for (let i = 0; i < alpha.length && availableLetters.length < 8; i++) {
@@ -772,62 +1090,17 @@ async function _dupSessAddToExistingCycle(cycleId, letter) {
 }
 
 function visuOpenEditor(cycleId, sessType) {
-  // Utiliser les sélections actuelles de la visualisation
-  let macroId = _visuSelectedMacro;
-  let mesoId = _visuSelectedMeso;
-  
-  // Si pas de sélection, essayer de trouver dans la structure
-  if (!macroId || !mesoId) {
-    const allMacros = typeof getAllMacros === 'function' ? getAllMacros() : [];
-    for (const macro of allMacros) {
-      for (const meso of (macro.mesos || [])) {
-        const foundMicro = meso.micros?.find(m => m.id === cycleId);
-        if (foundMicro) {
-          macroId = macro.id;
-          mesoId = meso.id;
-          break;
-        }
-      }
-      if (macroId && mesoId) break;
-    }
-  }
-  
-  // Construire le message de confirmation selon le niveau de hiérarchie
-  const hierarchyLevel = typeof getClientHierarchyLevel === 'function' ? getClientHierarchyLevel() : 'macro';
-  let confirmMsg = `Modifier la séance ${sessType}`;
-  if (hierarchyLevel === 'micro') {
-    confirmMsg += ` du microcycle ${cycleId} ?`;
-  } else if (hierarchyLevel === 'meso') {
-    confirmMsg += ` du microcycle ${cycleId} (méso ${mesoId}) ?`;
-  } else { // macro
-    confirmMsg += ` du microcycle ${cycleId} (méso ${mesoId}, macro ${macroId}) ?`;
-  }
-  
-  if (confirm(confirmMsg)) {
-    // Mettre à jour la hiérarchie de l'éditeur
-    if (macroId) _hierarchy.currentMacro = macroId;
-    if (mesoId) _hierarchy.currentMeso = mesoId;
-    _hierarchy.currentMicro = cycleId;
-    
-    // Mettre à jour les variables de l'éditeur
-    _edSelectedCycle = cycleId;
-    _edSelectedSess = sessType;
-    
-    switchSubTab('editor');
-    
-    // Rafraîchir les sélecteurs hiérarchiques APRÈS le changement de tab
-    setTimeout(() => {
-      if (typeof renderHierarchySelectors === 'function') {
-        renderHierarchySelectors();
-      }
-      syncEditor();
-      document.getElementById('sub-editor')?.scrollIntoView({ behavior:'smooth', block:'start' });
-    }, 200);
-  }
+  openMusculationSession(cycleId, sessType, _visuSelectedMacro, _visuSelectedMeso);
 }
 
 // Ajouter une séance depuis la visualisation (modal vierge ou copie)
 function visuAddSession(cycleId) {
+  if (window._hierarchy?.currentMacro && window._hierarchy?.currentMeso && String(window._hierarchy.currentMicro) === String(cycleId)) {
+    const addCurrent = () => openAddSessModal();
+    if (typeof _editorDirty !== 'undefined' && _editorDirty && typeof _confirmLeaveEditor === 'function') _confirmLeaveEditor(addCurrent);
+    else addCurrent();
+    return;
+  }
   const c = clientProgram.find(x => x.id === cycleId);
   if (!c) return;
   
@@ -945,7 +1218,7 @@ function _visuAddFromCopy(cycleId) {
   if (!c) return;
   
   // Trouver la prochaine lettre disponible
-  const active = getActiveSessions(c);
+  const active = getAllSessions(c);
   const alpha = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
   let availableLetters = [];
   for (let i = 0; i < alpha.length && availableLetters.length < 8; i++) {
@@ -1096,7 +1369,8 @@ async function _visuDrop(e, cycleId, targetSess, macroId, mesoId) {
   }
   
   // Get current order
-  let allSessions = Object.keys(c.sessions).sort();
+  getAllEnergeticSessions(c);
+  let allSessions = getAllSessions(c);
   const fromIndex = allSessions.indexOf(_visuDraggedSess);
   let toIndex = allSessions.indexOf(targetSess);
   
@@ -1125,6 +1399,7 @@ async function _visuDrop(e, cycleId, targetSess, macroId, mesoId) {
   const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
   const newSessions = {};
   const newSessionsActive = [];
+  const energyEntries = Object.entries(c.sessions).filter(([key, session]) => /^E\d+$/i.test(String(key)) || session?.type === 'energetic');
   
   allSessions.forEach((oldKey, i) => {
     const newKey = letters[i];
@@ -1133,6 +1408,7 @@ async function _visuDrop(e, cycleId, targetSess, macroId, mesoId) {
       newSessionsActive.push(newKey);
     }
   });
+  energyEntries.forEach(([key, session]) => { newSessions[key] = session; });
   
   c.sessions = newSessions;
   c.sessions_active = newSessionsActive;
@@ -1184,7 +1460,8 @@ async function _visuDropAtEnd(e, cycleId, macroId, mesoId) {
   if (!c || !c.sessions) return;
   
   // Get current order
-  let allSessions = Object.keys(c.sessions).sort();
+  getAllEnergeticSessions(c);
+  let allSessions = getAllSessions(c);
   const fromIndex = allSessions.indexOf(_visuDraggedSess);
   
   if (fromIndex === -1) {
@@ -1200,6 +1477,7 @@ async function _visuDropAtEnd(e, cycleId, macroId, mesoId) {
   const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
   const newSessions = {};
   const newSessionsActive = [];
+  const energyEntries = Object.entries(c.sessions).filter(([key, session]) => /^E\d+$/i.test(String(key)) || session?.type === 'energetic');
   
   allSessions.forEach((oldKey, i) => {
     const newKey = letters[i];
@@ -1208,6 +1486,7 @@ async function _visuDropAtEnd(e, cycleId, macroId, mesoId) {
       newSessionsActive.push(newKey);
     }
   });
+  energyEntries.forEach(([key, session]) => { newSessions[key] = session; });
   
   c.sessions = newSessions;
   c.sessions_active = newSessionsActive;

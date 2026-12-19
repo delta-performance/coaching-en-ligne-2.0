@@ -188,6 +188,21 @@ function renderClientProfile() {
           <label style="display:block;font-size:.6rem;font-family:'Barlow Condensed',sans-serif;font-weight:900;text-transform:uppercase;color:var(--muted);letter-spacing:.1em;margin-bottom:.5rem">Objectif (texte)</label>
           <input type="text" id="prof-objectif" class="inp" value="${h(c.objectif||'')}">
         </div>
+        <div id="coach-equipment-panel"></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:.75rem">
+          <div>
+            <label style="display:block;font-size:.6rem;font-family:'Barlow Condensed',sans-serif;font-weight:900;text-transform:uppercase;color:var(--muted);letter-spacing:.1em;margin-bottom:.5rem">Séances habituelles / semaine</label>
+            <input type="number" id="prof-ai-days" class="inp" min="1" max="14" value="${h(c.aiTrainingDays||'')}" placeholder="3">
+          </div>
+          <div>
+            <label style="display:block;font-size:.6rem;font-family:'Barlow Condensed',sans-serif;font-weight:900;text-transform:uppercase;color:var(--muted);letter-spacing:.1em;margin-bottom:.5rem">Durée habituelle (min)</label>
+            <input type="number" id="prof-ai-duration" class="inp" min="10" max="300" value="${h(c.aiSessionMinutes||'')}" placeholder="60">
+          </div>
+        </div>
+        <div>
+          <label style="display:block;font-size:.6rem;font-family:'Barlow Condensed',sans-serif;font-weight:900;text-transform:uppercase;color:var(--muted);letter-spacing:.1em;margin-bottom:.5rem">Habitudes / préférences d’entraînement</label>
+          <textarea id="prof-ai-habits" class="inp" rows="3" placeholder="Ex. préfère les séries classiques, aime les mouvements polyarticulaires...">${h(c.aiTrainingHabits||'')}</textarea>
+        </div>
         <div>
           <label style="display:block;font-size:.6rem;font-family:'Barlow Condensed',sans-serif;font-weight:900;text-transform:uppercase;color:var(--muted);letter-spacing:.1em;margin-bottom:.5rem">Groupe</label>
           <select id="prof-group" class="inp">
@@ -252,6 +267,9 @@ function renderClientProfile() {
       </div>` : ''}
     </div>
   </div>`;
+  if (typeof renderClientEquipmentPanel === 'function') {
+    renderClientEquipmentPanel('coach-equipment-panel', c.id, true);
+  }
 }
 
 function _profCoachOptionsHtml(selectedUid) {
@@ -338,6 +356,9 @@ async function saveClientProfile() {
   const group = document.getElementById('prof-group')?.value || '';
   const weight = parseFloat(document.getElementById('prof-weight')?.value) || null;
   const height = parseFloat(document.getElementById('prof-height')?.value) || null;
+  const aiTrainingDays = Math.min(14, Math.max(0, parseInt(document.getElementById('prof-ai-days')?.value, 10) || 0)) || null;
+  const aiSessionMinutes = Math.min(300, Math.max(0, parseInt(document.getElementById('prof-ai-duration')?.value, 10) || 0)) || null;
+  const aiTrainingHabits = document.getElementById('prof-ai-habits')?.value.trim().slice(0, 1600) || '';
   const goalType = currentClient.goalType || 'performance';
   const hierarchyLevel = currentClient.hierarchyLevel || 'macro';
   const programMode = currentClient.programMode || 'personalized';
@@ -353,7 +374,7 @@ async function saveClientProfile() {
     if (sel) coachUid = sel.value || '';
   }
   
-  const updated = { ...currentClient, name, code, objectif, birthday, gender, notes, group, weight, height, goalType, hierarchyLevel, programMode, baseProgramId, coachUid };
+  const updated = { ...currentClient, name, code, objectif, birthday, gender, notes, group, weight, height, aiTrainingDays, aiSessionMinutes, aiTrainingHabits, goalType, hierarchyLevel, programMode, baseProgramId, coachUid };
   
   await window.fdb.setDoc(window.fdb.doc(window.db,'apps',APP_ID,'clients',currentClient.id), updated);
   const idx = allClients.findIndex(c => c.id === currentClient.id);
@@ -422,7 +443,6 @@ async function applyBaseProgramToClient(baseProgram, mode) {
       );
     }
     
-    console.log(`Programme ${mode === 'append' ? 'ajouté à la suite' : 'remplacé'} pour le client:`, currentClient.id);
     toast(`Programme ${mode === 'append' ? 'ajouté' : 'appliqué'} !`, 's');
   } catch (e) {
     console.error('Erreur application programme:', e);
@@ -698,25 +718,18 @@ function calculateBodyFat() {
   const age = currentClient?.birthday ? _calcAge(currentClient.birthday) : 0;
   const gender = currentClient?.gender || '';
   
-  console.log('Calcul %MG - Poids:', weight, 'Taille:', height, 'Age:', age, 'Genre:', gender);
-  
   if (!weight || !height || !age || !gender) {
-    console.log('Données manquantes pour le calcul');
     document.getElementById('bodyfat-result').style.display = 'none';
     return;
   }
   
   let bodyFat = null;
   const bodyFieldsVisible = document.getElementById('meas-body-fields').style.display !== 'none';
-  console.log('Champs mensurations visibles:', bodyFieldsVisible);
-  
   if (bodyFieldsVisible) {
     // Formule US Navy
     const neck = parseFloat(document.getElementById('meas-neck')?.value) || 0;
     const waist = parseFloat(document.getElementById('meas-waist')?.value) || 0;
     const hip = parseFloat(document.getElementById('meas-hip')?.value) || 0;
-    
-    console.log('Mensurations - Cou:', neck, 'Taille:', waist, 'Hanche:', hip);
     
     if (neck && waist && (gender === 'homme' || hip)) {
       if (gender === 'homme') {
@@ -733,8 +746,6 @@ function calculateBodyFat() {
     const triceps = parseFloat(document.getElementById('meas-triceps')?.value) || 0;
     const subscapular = parseFloat(document.getElementById('meas-subscapular')?.value) || 0;
     const suprailiac = parseFloat(document.getElementById('meas-suprailiac')?.value) || 0;
-    
-    console.log('Plis cutanés - Biceps:', biceps, 'Triceps:', triceps, 'Sous-scap:', subscapular, 'Supra-iliaque:', suprailiac);
     
     if (biceps && triceps && subscapular && suprailiac) {
       const sum = biceps + triceps + subscapular + suprailiac;
@@ -762,8 +773,6 @@ function calculateBodyFat() {
     }
   }
   
-  console.log('Résultat calcul %MG:', bodyFat);
-  
   if (bodyFat !== null && !isNaN(bodyFat) && bodyFat > 0 && bodyFat < 100) {
     document.getElementById('bodyfat-result').style.display = 'block';
     document.getElementById('bodyfat-value').innerText = bodyFat.toFixed(1) + '%';
@@ -785,10 +794,8 @@ function calculateBodyFat() {
     }
     
     document.getElementById('bodyfat-category').innerText = category;
-    console.log('Affichage %MG:', bodyFat.toFixed(1) + '% -', category);
   } else {
     document.getElementById('bodyfat-result').style.display = 'none';
-    console.log('%MG non affiché (données invalides)');
   }
 }
 
@@ -896,6 +903,20 @@ async function saveWeightEntry() {
     }
   }
   
+  const photoFiles = [];
+  for (let i = 1; i <= 3; i++) {
+    const input = document.getElementById(`add-weight-photo-${i}`);
+    if (input?.files?.[0]) photoFiles.push(input.files[0]);
+  }
+  let photos = [];
+  try {
+    photos = await Promise.all(photoFiles.map(file => compressImageToDataUrl(file)));
+  } catch (error) {
+    console.error('Impossible de lire les photos de la pesée.', error);
+    toast('Une photo n’a pas pu être compressée en WebP (80 Ko max). Vérifie le format et réessaie.', 'e');
+    return;
+  }
+
   if (!_weightHistory) _weightHistory = [];
   
   // Créer une entrée propre sans valeurs undefined
@@ -908,24 +929,24 @@ async function saveWeightEntry() {
   if (bodyFat !== null && !isNaN(bodyFat)) {
     entry.bodyFat = Math.round(bodyFat * 10) / 10;
   }
+
+  if (photos.length) entry.photos = photos;
   
   // Ajouter measurements seulement si présentes
   if (measurements) {
     entry.measurements = measurements;
   }
   
-  console.log('📝 Entrée à sauvegarder:', entry);
-  
-  _weightHistory.push(entry);
+  const nextWeightHistory = [..._weightHistory, entry];
   
   try {
-    await window.fdb.setDoc(window.fdb.doc(window.db,'apps',APP_ID,'clients',currentClient.id,'data','weightHistory'), { entries: _weightHistory });
-    console.log('✅ Données sauvegardées avec succès!');
+    await window.fdb.setDoc(window.fdb.doc(window.db,'apps',APP_ID,'clients',currentClient.id,'data','weightHistory'), { entries: nextWeightHistory });
   } catch(e) {
-    console.error('❌ Erreur Firebase:', e);
-    alert('Erreur de sauvegarde: ' + e.message);
+    console.error('Erreur de sauvegarde de la pesée.', e);
+    toast('Impossible d’enregistrer cette mesure. Vérifie ta connexion et réessaie.', 'e');
     return;
   }
+  _weightHistory = nextWeightHistory;
   
   // Fermer le modal
   const modal = document.getElementById('modal-add-weight');
@@ -1091,6 +1112,7 @@ function renderClientProgression() {
   const hasWeight = (_weightHistory || []).length > 0;
   const hasBodyFat = (_weightHistory || []).some(e => e.bodyFat);
   const exNames = Object.keys(_clientPRData.records || {}).sort();
+  if (typeof updateMusculationPerformanceMeta === 'function') updateMusculationPerformanceMeta();
 
   el.innerHTML = `<div style="display:flex;flex-direction:column;gap:1.5rem">
     ${isWeightGoal ? `
@@ -1415,6 +1437,7 @@ function renderClientPR() {
   const el = document.getElementById('sub-records'); if (!el) return;
   const records = _clientPRData.records || {};
   const exNames = Object.keys(records).sort();
+  if (typeof updateMusculationPerformanceMeta === 'function') updateMusculationPerformanceMeta();
   el.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1.5rem;flex-wrap:wrap;gap:1rem">
     <div>
       <h4 style="font-size:1.5rem;font-weight:900;font-style:italic;text-transform:uppercase">RECORDS PERSONNELS</h4>

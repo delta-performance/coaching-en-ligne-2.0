@@ -62,7 +62,7 @@ async function doTransfer() {
     }
     function sanitize(c, t) {
       const s = c.sessions[t]||{}; const ex = Array.isArray(s)?s:(s.exercises||[]); const sp = Array.isArray(s)?{}:s;
-      return { rest:sp.rest||'45s', tours:sp.tours||'3', mode:sp.mode||'circuit', comment:sp.comment||'', exercises:ex.map(e=>({ name:e.name||'',desc:e.desc||'',video:e.video||'',photo:e.photo||'',tst:e.tst||'',reps:e.reps||'',sets:e.sets||'',restSet:e.restSet||'',restEx:e.restEx||'',rpeTarget:e.rpeTarget||'',comment:e.comment||'',superset:e.superset||false })) };
+      return { rest:sp.rest||'45s', tours:sp.tours||'3', mode:sp.mode||'circuit', comment:sp.comment||'', blocks:JSON.parse(JSON.stringify(sp.blocks||[])), workoutFormat:sp.workoutFormat||'standard', workoutConfig:JSON.parse(JSON.stringify(sp.workoutConfig||{})), exercises:ex.map(e=>({ name:e.name||'',desc:e.desc||'',video:e.video||'',photo:e.photo||'',tst:e.tst||'',reps:e.reps||'',sets:e.sets||'',restSet:e.restSet||'',restEx:e.restEx||'',rpeTarget:e.rpeTarget||'',comment:e.comment||'',exType:e.exType||'musculaire',blockId:e.blockId||'',superset:e.superset||false,maxReps:!!e.maxReps,dropSet:e.dropSet?JSON.parse(JSON.stringify(e.dropSet)):null,backoffSet:e.backoffSet?JSON.parse(JSON.stringify(e.backoffSet)):null })) };
     }
     const safe = dstCycles.map(c => ({ id:c.id, focus:c.focus||'', sessions_active:c.sessions_active||['A','B','C','D'], sessions:{ A:sanitize(c,'A'), B:sanitize(c,'B'), C:sanitize(c,'C'), D:sanitize(c,'D') } }));
     await window.fdb.setDoc(window.fdb.doc(window.db,'apps',APP_ID,'clients',dstId,'data','program'), { cycles:safe });

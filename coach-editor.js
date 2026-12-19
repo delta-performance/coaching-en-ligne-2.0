@@ -1,11 +1,85 @@
 // ── EDITOR ───────────────────────────────────────────
 
+let editorBlocks = [];
+let collapsedEditorBlocks = new Set();
+const EDITOR_BLOCK_TYPES = [
+  { id: 'warmup', label: 'Préparation', name: 'Échauffement' },
+  { id: 'strength', label: 'Force', name: 'Force / technique' },
+  { id: 'accessory', label: 'Assistance', name: 'Assistance' },
+  { id: 'metcon', label: 'Conditioning', name: 'Conditioning' },
+  { id: 'mobility', label: 'Retour au calme', name: 'Retour au calme' },
+  { id: 'custom', label: 'Autre', name: 'Nouveau bloc' }
+];
+
+function makeEditorBlock(kind = 'strength') {
+  const preset = EDITOR_BLOCK_TYPES.find(item => item.id === kind) || EDITOR_BLOCK_TYPES[1];
+  return { id: `blk_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, kind: preset.id, name: preset.name, comment: '', optional: false };
+}
+
+function normalizeEditorBlocks(blocks, exercises) {
+  const result = (Array.isArray(blocks) ? blocks : []).map((block, index) => ({
+    id: String(block.id || `blk_legacy_${index}`),
+    kind: EDITOR_BLOCK_TYPES.some(item => item.id === block.kind) ? block.kind : 'strength',
+    name: String(block.name || block.nom || `Bloc ${index + 1}`),
+    comment: String(block.comment || ''),
+    optional: !!block.optional
+  }));
+  if (!result.length) result.push({ id: 'blk_main', kind: 'strength', name: 'Bloc principal', comment: '', optional: false });
+  const validIds = new Set(result.map(block => block.id));
+  (Array.isArray(exercises) ? exercises : []).forEach(exercise => {
+    if (!exercise || typeof exercise !== 'object') return;
+    if (!validIds.has(exercise.blockId)) exercise.blockId = result[0].id;
+  });
+  // A superset links to the following exercise, so keep both in the same block.
+  (Array.isArray(exercises) ? exercises : []).forEach((exercise, index) => {
+    if (exercise?.superset && exercises[index + 1]) exercises[index + 1].blockId = exercise.blockId;
+  });
+  return result;
+}
+
+function editorExerciseGroups(blockId, color, isCircuit) {
+  const indexed = editorExos.map((ex, index) => ({ ex, index })).filter(item => item.ex.blockId === blockId);
+  return groupExercises(indexed.map(item => item.ex)).map(group => {
+    if (group.type === 'superset') {
+      const items = group.items.map(item => ({ ex: item.ex, idx: indexed[item.idx].index }));
+      const startIdx = items[0]?.idx ?? 0;
+      const sets = items[0]?.ex?.sets || '';
+      const rest = items[0]?.ex?.restEx || '';
+      return `<div class="ed-compact-superset">
+        <div class="ed-compact-superset-head">
+          <span>⇄ Superset · ${items.length} mouvements</span>
+          <label>Séries <input type="number" value="${h(sets)}" aria-label="Séries du superset" oninput="edUpdateSupersetSets(${startIdx},${items.length},this.value)"></label>
+          <label>Récup. <input type="text" value="${h(rest)}" aria-label="Récupération du superset" oninput="edUpdateSupersetRest(${startIdx},${items.length},this.value)"></label>
+          <button type="button" class="ed-row-icon" title="Ajouter un mouvement au superset" aria-label="Ajouter un mouvement au superset" onclick="edAddToSuperset(${startIdx},${items.length})">＋</button>
+          <button type="button" class="ed-row-icon" title="Dissocier ce superset" onclick="edBreakSupersetGroup(${startIdx},${items.length})">⛓</button>
+        </div>
+        ${items.map(item => singleExEditorCard(item.ex, item.idx, color, isCircuit, true)).join('')}
+      </div>`;
+    }
+    const actualIndex = indexed[group.idx]?.index ?? group.idx;
+    return singleExEditorCard(group.ex, actualIndex, color, isCircuit, false);
+  }).join('');
+}
+
+function toggleEditorBlockCollapse(index) {
+  const block = editorBlocks[index];
+  if (!block) return;
+  if (collapsedEditorBlocks.has(block.id)) collapsedEditorBlocks.delete(block.id);
+  else collapsedEditorBlocks.add(block.id);
+  renderEditorExos();
+}
+
+function editorMoveSelectHTML(index) {
+  if (editorBlocks.length < 2) return '';
+  const selected = editorExos[index]?.blockId;
+  return `<select class="ed-ex-block-select" aria-label="Déplacer vers un bloc" title="Déplacer vers un bloc" onchange="moveExerciseToBlock(${index},this.value)">
+    ${editorBlocks.map(block => `<option value="${h(block.id)}" ${block.id === selected ? 'selected' : ''}>${h(block.name)}</option>`).join('')}
+  </select>`;
+}
+
 // Retourne TOUTES les sessions (actives ET inactives)
 function getAllSessions(cycle) {
-  if (!cycle) return [];
-  const active = cycle.sessions_active || [];
-  const sessionsKeys = cycle.sessions ? Object.keys(cycle.sessions) : [];
-  return [...new Set([...active, ...sessionsKeys])].sort();
+  return typeof getMusculationActiveSessions === 'function' ? getMusculationActiveSessions(cycle) : [];
 }
 
 function rebuildEditorSelects() {
@@ -24,6 +98,7 @@ function setEdCycle(cycleId) {
   _edSelectedCycle = cycleId;
   rebuildEditorSelects();
   syncEditor();
+  if (typeof updateMusculationContext === 'function') updateMusculationContext();
 }
 
 function rebuildEditorSessSelect(cycleId) {
@@ -49,8 +124,9 @@ function rebuildEditorSessSelect(cycleId) {
   
   const btns = document.getElementById('ed-sess-btns'); if (!btns) return;
   // Utiliser TOUTES les sessions (actives ET inactives)
-  const allSessions = c ? getAllSessions(c) : [];
-  const currentSess = _edSelectedSess || (allSessions[0] || 'A');
+  const isEnergetic = window._programDiscipline === 'energetique';
+  const allSessions = c ? (isEnergetic ? getAllEnergeticSessions(c) : getAllSessions(c)) : [];
+  const currentSess = _edSelectedSess || (allSessions[0] || (isEnergetic ? 'E1' : 'A'));
   _edSelectedSess = currentSess;
   btns.innerHTML = allSessions.map(s => {
     const isSel = s === currentSess;
@@ -60,9 +136,14 @@ function rebuildEditorSessSelect(cycleId) {
 }
 
 function setEdSess(sess) {
-  _edSelectedSess = sess;
-  rebuildEditorSessSelect(_edSelectedCycle);
-  syncEditor();
+  const selectSession = () => {
+    _edSelectedSess = sess;
+    rebuildEditorSessSelect(_edSelectedCycle);
+    syncEditor();
+    if (typeof updateMusculationContext === 'function') updateMusculationContext();
+  };
+  if (_editorDirty && _edSelectedSess !== sess && typeof _confirmLeaveEditor === 'function') _confirmLeaveEditor(selectSession);
+  else selectSession();
 }
 
 function getEdCycleId() {
@@ -76,7 +157,7 @@ function getEdCycleId() {
 }
 
 function getEdSess() {
-  return _edSelectedSess || 'A';
+  return _edSelectedSess || (window._programDiscipline === 'energetique' ? 'E1' : 'A');
 }
 
 function rebuildCopyGrid() {
@@ -106,7 +187,6 @@ function syncEditor() {
   
   if (currentMacroId && currentMesoId && cId && typeof getMicroById === 'function') {
     c = getMicroById(currentMacroId, currentMesoId, cId);
-    console.log('[syncEditor] Using getMicroById:', currentMacroId, currentMesoId, cId, 'found:', !!c);
   }
   
   // Fallback: filtrer allMicros par contexte hiérarchique si disponible
@@ -115,10 +195,8 @@ function syncEditor() {
     if (currentMacroId && currentMesoId) {
       // Filtrer par macro/meso pour trouver le bon cycle
       c = allMicros.find(x => x.id === cId && x.macroId === currentMacroId && x.mesoId === currentMesoId);
-      console.log('[syncEditor] Fallback with hierarchy filter:', cId, 'in MA', currentMacroId, 'ME', currentMesoId, 'found:', !!c);
     } else {
       c = allMicros.find(x => x.id === cId);
-      console.log('[syncEditor] Fallback without filter:', cId, 'found:', !!c);
     }
   }
   
@@ -126,7 +204,8 @@ function syncEditor() {
     console.warn('[syncEditor] Cannot find cycle:', cId, 'hierarchy:', window._hierarchy);
     return;
   }
-  
+
+  bindWorkoutEditorDirtyListeners();
   rebuildEditorSessSelect(cId);
   rebuildCopyGrid();
   
@@ -136,6 +215,24 @@ function syncEditor() {
   document.getElementById('ed-rest').value = sp.rest||'45s';
   document.getElementById('ed-tours').value = sp.tours||'3';
   document.getElementById('ed-sess-comment').value = sp.comment||'';
+  const workoutFormat = document.getElementById('ed-workout-format');
+  if (workoutFormat) workoutFormat.value = sp.workoutFormat || 'standard';
+  const workoutConfig = sp.workoutConfig || {};
+  const configInputs = {
+    'ed-wod-time-cap': 'timeCap',
+    'ed-wod-duration': 'durationMinutes',
+    'ed-wod-rounds': 'rounds',
+    'ed-wod-intervals': 'intervals',
+    'ed-wod-cycle': 'cycleMinutes',
+    'ed-wod-work': 'workSeconds',
+    'ed-wod-rest': 'restSeconds',
+    'ed-wod-attempts': 'attempts'
+  };
+  Object.entries(configInputs).forEach(([id, key]) => {
+    const input = document.getElementById(id);
+    if (input) input.value = workoutConfig[key] ?? '';
+  });
+  toggleWorkoutFormatFields();
   const typeEl = document.getElementById('ed-session-type');
   currentSessType = sp.type || 'physical';
   if (typeEl) typeEl.value = currentSessType;
@@ -143,14 +240,65 @@ function syncEditor() {
   if (energeticEl) energeticEl.value = formatEnergeticBlocks(sp.energetic?.blocks);
   const terrainEl = document.getElementById('ed-energetic-terrain');
   const sportEl = document.getElementById('ed-energetic-sport');
+  const titleEl = document.getElementById('ed-energetic-title');
+  const durationEl = document.getElementById('ed-energetic-duration');
   if (terrainEl) terrainEl.value = sp.energetic?.terrain || '';
   if (sportEl) sportEl.value = sp.energetic?.sport || '';
+  if (titleEl) titleEl.value = sp.energetic?.title || '';
+  if (durationEl) durationEl.value = sp.energetic?.durationMin || '';
   sessionTypeChanged('ed');
   setSessMode(sp.mode||'circuit', false);
   editorExos = JSON.parse(JSON.stringify(getSessEx(c, sess)));
+  collapsedEditorBlocks.clear();
+  editorBlocks = normalizeEditorBlocks(sp.blocks, editorExos);
   edDropdownState = {};
   if (typeof clearEditorDirty === 'function') clearEditorDirty();
   renderEditorExos();
+  if (typeof updateMusculationContext === 'function') updateMusculationContext();
+  if (window._visuClientPreview && typeof renderCoachClientPreview === 'function') requestAnimationFrame(renderCoachClientPreview);
+  if (!document.getElementById('musculation-planif-view')?.classList.contains('hidden') && typeof renderMusculationOverview === 'function') renderMusculationOverview();
+}
+
+function bindWorkoutEditorDirtyListeners() {
+  if (window._workoutEditorDirtyListenersBound) return;
+  ['ed-workout-format', 'ed-workout-format-fields', 'ed-exos-list', 'ed-energetic-fields', 'ed-sess-params', 'ed-session-type'].forEach(id => {
+    const element = document.getElementById(id);
+    if (!element) return;
+    ['input', 'change'].forEach(eventName => element.addEventListener(eventName, () => {
+      if (typeof markEditorDirty === 'function') markEditorDirty();
+    }));
+  });
+  window._workoutEditorDirtyListenersBound = true;
+}
+
+function toggleWorkoutFormatFields() {
+  const format = document.getElementById('ed-workout-format')?.value || 'standard';
+  const visibleFields = {
+    standard: [],
+    'for-time': ['timeCap'],
+    amrap: ['duration'],
+    emom: ['duration', 'cycle'],
+    tabata: ['intervals', 'work', 'rest'],
+    rft: ['rounds', 'timeCap'],
+    'for-load': ['timeCap', 'attempts']
+  }[format] || [];
+  document.querySelectorAll('#ed-workout-format-fields [data-wod-field]').forEach(field => {
+    field.style.display = visibleFields.includes(field.dataset.wodField) ? '' : 'none';
+  });
+}
+
+function readWorkoutConfig() {
+  const values = {
+    timeCap: document.getElementById('ed-wod-time-cap')?.value.trim(),
+    durationMinutes: document.getElementById('ed-wod-duration')?.value,
+    rounds: document.getElementById('ed-wod-rounds')?.value,
+    intervals: document.getElementById('ed-wod-intervals')?.value,
+    cycleMinutes: document.getElementById('ed-wod-cycle')?.value,
+    workSeconds: document.getElementById('ed-wod-work')?.value,
+    restSeconds: document.getElementById('ed-wod-rest')?.value,
+    attempts: document.getElementById('ed-wod-attempts')?.value
+  };
+  return Object.fromEntries(Object.entries(values).filter(([, value]) => value !== '' && value != null));
 }
 
 function setSessMode(mode, save=false) {
@@ -187,32 +335,129 @@ function setSessMode(mode, save=false) {
 function renderEditorExos() {
   const el = document.getElementById('ed-exos-list'); if (!el) return;
   const isCircuit = currentSessMode === 'circuit';
+  const isEnergetic = currentSessType === 'energetic' || currentSessType === 'energetique';
+  el.classList.toggle('is-energetic', isEnergetic);
   const sess = getEdSess();
   const col = getSessColor(sess);
-
-  if (!editorExos.length) {
-    el.innerHTML = `<div style="padding:2rem;text-align:center;color:var(--muted);font-style:italic;border:1px dashed var(--border);border-radius:1rem">Aucun exercice. Cliquez "+ Ajouter un exercice".</div>`;
-    return;
-  }
-
-  let html = '';
-  if (isCircuit) {
-    editorExos.forEach((e, i) => { html += singleExEditorCard(e, i, col, true); });
-  } else {
-    const groups = groupExercises(editorExos);
-    groups.forEach(g => {
-      if (g.type === 'superset') {
-        html += supersetEditorCard(g.items, g.startIdx, col);
-      } else {
-        html += singleExEditorCard(g.ex, g.idx, col, false);
-      }
-    });
-  }
-  el.innerHTML = html;
+  const openRows = new Set([...el.querySelectorAll('.ed-row-more[open]')].map(details => details.dataset.exerciseIndex));
+  editorBlocks = normalizeEditorBlocks(editorBlocks, editorExos);
+  el.innerHTML = `
+    <div class="ed-block-intro">
+      <div><span class="ed-step">${isEnergetic ? 'PROGRAMMATION ÉNERGÉTIQUE' : 'CONSTRUIS TA SÉANCE'}</span><strong>${isEnergetic ? 'Compose le protocole par blocs' : 'Une étape après l’autre'}</strong><small>${isEnergetic ? 'Choisis une modalité, prescris distance ou durée, puis règle intensité et récupération dans « ••• ».' : 'Choisis un bloc, ajoute les mouvements, puis renseigne séries et répétitions. Tempo et séries spéciales sont dans « ••• ».'}</small><div class="ed-editor-summary"><span>${editorBlocks.length} bloc${editorBlocks.length === 1 ? '' : 's'}</span><span>${editorExos.length} ${isEnergetic ? 'exercice' : 'mouvement'}${editorExos.length === 1 ? '' : 's'}</span></div></div>
+      <div class="ed-block-adds">
+        ${EDITOR_BLOCK_TYPES.filter(item => item.id !== 'custom').map(item => `<button type="button" onclick="addEditorBlock('${item.id}')">+ ${h(item.label)}</button>`).join('')}
+        <button type="button" class="ed-add-custom" onclick="addEditorBlock('custom')">+ Autre</button>
+      </div>
+    </div>
+    ${editorBlocks.map((block, blockIndex) => {
+      const count = editorExos.filter(ex => ex.blockId === block.id).length;
+      const collapsed = collapsedEditorBlocks.has(block.id);
+      return `<section class="ed-session-block${block.optional ? ' is-optional' : ''}" data-block-id="${h(block.id)}" data-block-kind="${h(block.kind)}">
+        <header class="ed-session-block-head">
+          <button type="button" class="ed-block-toggle" aria-label="${collapsed ? 'Déplier' : 'Replier'} le bloc ${h(block.name)}" aria-expanded="${!collapsed}" onclick="toggleEditorBlockCollapse(${blockIndex})">${collapsed ? '▸' : '▾'}</button>
+          <span class="ed-block-number">${String(blockIndex + 1).padStart(2, '0')}</span>
+          <div class="ed-block-title-wrap">
+            <select class="ed-block-type" aria-label="Type de bloc" onchange="updateEditorBlock(${blockIndex},'kind',this.value)">
+              ${EDITOR_BLOCK_TYPES.map(item => `<option value="${item.id}" ${item.id === block.kind ? 'selected' : ''}>${h(item.label)}</option>`).join('')}
+            </select>
+            <input class="ed-block-title" aria-label="Nom du bloc" value="${h(block.name)}" oninput="updateEditorBlock(${blockIndex},'name',this.value)">
+          </div>
+          <span class="ed-block-count">${count} mouvement${count === 1 ? '' : 's'}</span>
+          <label class="ed-block-optional" title="Indiquer au client qu'il peut adapter ou sauter ce bloc"><input type="checkbox" ${block.optional ? 'checked' : ''} onchange="updateEditorBlock(${blockIndex},'optional',this.checked)"> Facultatif</label>
+          <div class="ed-block-actions">
+            <button type="button" title="Monter le bloc" onclick="moveEditorBlock(${blockIndex},-1)">↑</button>
+            <button type="button" title="Descendre le bloc" onclick="moveEditorBlock(${blockIndex},1)">↓</button>
+            <button type="button" title="Dupliquer le bloc" onclick="duplicateEditorBlock(${blockIndex})">⧉</button>
+            <button type="button" title="Supprimer le bloc" onclick="removeEditorBlock(${blockIndex})">×</button>
+          </div>
+        </header>
+        ${collapsed ? '' : `<div class="ed-block-body">
+          ${count ? `<div class="ed-grid-head"><span>#</span><span>${isEnergetic ? 'Exercice / modalité' : 'Mouvement'}</span><span>Séries</span><span>${isEnergetic ? 'Volume' : 'Reps'}</span>${isEnergetic ? '<span>Unité / valeur</span>' : ''}<span>${isEnergetic ? 'Récup.' : 'Repos'}</span><span>${isEnergetic ? 'Intensité' : 'RPE'}</span><span></span></div>` : ''}
+          <div class="ed-block-exercises">
+            ${count ? editorExerciseGroups(block.id, col, isCircuit) : `<div class="ed-block-empty">${isEnergetic ? 'Ajoute un exercice pour prescrire sa modalité, son volume et ses temps de récupération.' : 'Commence simplement : ajoute un mouvement, puis renseigne séries et répétitions.'}</div>`}
+          </div>
+          <div class="ed-block-footer">
+            <button type="button" class="ed-add-exercise" onclick="addExEditor('${h(block.id)}')">＋ Ajouter ${isEnergetic ? 'un exercice énergétique' : 'un mouvement'}</button>
+            <details class="ed-block-note-edit" ${block.comment ? 'open' : ''}>
+              <summary>＋ Consigne</summary>
+              <input class="ed-block-note-input" type="text" aria-label="Consigne du bloc" placeholder="Consigne pour le client (facultative)" value="${h(block.comment)}" oninput="updateEditorBlock(${blockIndex},'comment',this.value)">
+            </details>
+          </div>
+        </div>`}
+      </section>`;
+    }).join('')}`;
+  openRows.forEach(index => {
+    const details = el.querySelector(`.ed-row-more[data-exercise-index="${index}"]`);
+    if (details) details.open = true;
+  });
   // Update autocomplete datalist with current exerciseDb
   let dl = document.getElementById('db-exnames-list');
   if (!dl) { dl = document.createElement('datalist'); dl.id = 'db-exnames-list'; document.body.appendChild(dl); }
   dl.innerHTML = exerciseDb.map(e => `<option value="${h(e.name||'')}"></option>`).join('');
+}
+
+function addEditorBlock(kind) {
+  editorBlocks.push(makeEditorBlock(kind));
+  if (typeof markEditorDirty === 'function') markEditorDirty();
+  renderEditorExos();
+  document.querySelector('#ed-exos-list .ed-session-block:last-child')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function updateEditorBlock(index, key, value) {
+  const block = editorBlocks[index];
+  if (!block) return;
+  block[key] = value;
+  if (typeof markEditorDirty === 'function') markEditorDirty();
+  if (key === 'name') {
+    const card = document.querySelectorAll('#ed-exos-list .ed-session-block')[index];
+    const addButton = card?.querySelector('.ed-add-exercise');
+    if (addButton) addButton.textContent = `＋ Ajouter un mouvement à « ${value || 'ce bloc'} »`;
+  } else if (key === 'optional') {
+    document.querySelectorAll('#ed-exos-list .ed-session-block')[index]?.classList.toggle('is-optional', !!value);
+  }
+}
+
+function moveEditorBlock(index, direction) {
+  const target = index + direction;
+  if (target < 0 || target >= editorBlocks.length) return;
+  [editorBlocks[index], editorBlocks[target]] = [editorBlocks[target], editorBlocks[index]];
+  if (typeof markEditorDirty === 'function') markEditorDirty();
+  renderEditorExos();
+}
+
+function duplicateEditorBlock(index) {
+  const source = editorBlocks[index];
+  if (!source) return;
+  const copy = { ...source, id: makeEditorBlock(source.kind).id, name: `${source.name} (copie)` };
+  const exercises = editorExos.filter(ex => ex.blockId === source.id).map(ex => ({ ...JSON.parse(JSON.stringify(ex)), blockId: copy.id, superset: false }));
+  const sourceLastIndex = editorExos.reduce((last, ex, exIndex) => ex.blockId === source.id ? exIndex : last, -1);
+  editorBlocks.splice(index + 1, 0, copy);
+  editorExos.splice(sourceLastIndex >= 0 ? sourceLastIndex + 1 : editorExos.length, 0, ...exercises);
+  if (typeof markEditorDirty === 'function') markEditorDirty();
+  renderEditorExos();
+}
+
+function removeEditorBlock(index) {
+  if (editorBlocks.length < 2) return toast('Garde au moins un bloc dans la séance.', 'w');
+  const block = editorBlocks[index];
+  const next = editorBlocks[index - 1] || editorBlocks[index + 1];
+  const count = editorExos.filter(ex => ex.blockId === block.id).length;
+  if (count && !confirm(`Déplacer les ${count} mouvement(s) de « ${block.name} » vers « ${next.name} » ?`)) return;
+  editorExos.forEach(ex => { if (ex.blockId === block.id) ex.blockId = next.id; });
+  collapsedEditorBlocks.delete(block.id);
+  editorBlocks.splice(index, 1);
+  if (typeof markEditorDirty === 'function') markEditorDirty();
+  renderEditorExos();
+}
+
+function moveExerciseToBlock(index, blockId) {
+  const exercise = editorExos[index];
+  if (!exercise || !editorBlocks.some(block => block.id === blockId)) return;
+  if (index > 0 && editorExos[index - 1].superset) editorExos[index - 1].superset = false;
+  exercise.blockId = blockId;
+  exercise.superset = false;
+  if (typeof markEditorDirty === 'function') markEditorDirty();
+  renderEditorExos();
 }
 
 function _fillExFromDb(idx, name) {
@@ -242,32 +487,292 @@ function dbSelectorsHTML(idx, prefix) {
   </div>`;
 }
 
-function singleExEditorCard(e, i, col, isCircuit) {
-  const num = i+1;
-  return `<div style="background:var(--card);border:1px solid var(--border);border-radius:1.25rem;overflow:hidden" id="ex-card-${i}">
-    <div style="background:${col}22;border-bottom:1px solid ${col}33;padding:.75rem 1rem;display:flex;align-items:center;gap:.75rem">
-      <span style="width:2rem;height:2rem;background:${col};color:#fff;border-radius:.5rem;display:flex;align-items:center;justify-content:center;font-family:'Barlow Condensed',sans-serif;font-size:1rem;font-weight:900;flex-shrink:0">${num}</span>
-      <span class="ex-title-span" style="font-family:'Barlow Condensed',sans-serif;font-size:.9rem;font-weight:900;font-style:italic;flex:1;color:${e.name?'var(--text)':'var(--muted)'}">${h(e.name||'Nouvel exercice')}</span>
-      <div style="display:flex;gap:.4rem;flex-shrink:0">
-        <button onclick="edMoveUp(${i})" class="btn btn-ghost btn-sm" style="padding:.25rem .5rem">↑</button>
-        <button onclick="edMoveDown(${i})" class="btn btn-ghost btn-sm" style="padding:.25rem .5rem">↓</button>
-        ${!isCircuit?`<button onclick="edAddSuperset(${i})" class="btn btn-ghost btn-sm" style="padding:.25rem .5rem;color:var(--gold);border-color:rgba(240,165,0,.3)">⇄ SS</button>`:''}
-        <button onclick="edShowCopyParams(${i})" class="btn btn-ghost btn-sm" style="padding:.25rem .5rem;font-size:.6rem">📋</button>
-        <button onclick="edRemoveEx(${i})" class="btn btn-danger btn-sm" style="padding:.25rem .5rem">🗑</button>
-      </div>
+function singleExEditorCard(e, i, col, isCircuit, inSuperset = false) {
+  const isEnergetic = currentSessType === 'energetic' || currentSessType === 'energetique';
+  const sessionFieldType = document.getElementById('ed-energetic-terrain')?.value || 'rugby';
+  const defaultFieldType = ['individuel', 'autre'].includes(sessionFieldType) ? 'generic' : sessionFieldType;
+  const storedFieldType = e.fieldType || e.fieldTrace?.fieldType;
+  const fieldType = ['individuel', 'autre'].includes(storedFieldType) ? 'generic' : (storedFieldType || defaultFieldType);
+  const fieldOptions = (window.ENERGETIC_FIELD_OPTIONS || [
+    { id:'rugby', label:'Rugby' }, { id:'football', label:'Football' }, { id:'basketball', label:'Basketball' },
+    { id:'handball', label:'Handball' }, { id:'volleyball', label:'Volleyball' }, { id:'tennis', label:'Tennis' },
+    { id:'natation', label:'Natation' }, { id:'athletisme', label:'Athlétisme' }, { id:'generic', label:'Terrain générique' }
+  ]).map(field => `<option value="${field.id}" ${field.id === fieldType ? 'selected' : ''}>${h(field.label)}</option>`).join('');
+  const loadUnit = { percent: '% 1RM', kg: 'kg', rpe: 'RPE', rir: 'RIR' }[e.loadMode] || '';
+  const meta = [
+    e.loadValue && loadUnit ? `${e.loadValue}${loadUnit === 'kg' ? ' kg' : ` ${loadUnit}`}` : '',
+    e.restSet ? `${e.restSet} repos` : '',
+    e.rpeTarget ? `RPE ${e.rpeTarget}` : ''
+  ].filter(Boolean).join(' · ');
+  return `<div class="ed-ex-row${inSuperset ? ' is-superset' : ''}" id="ex-card-${i}">
+    <span class="ed-ex-number" style="color:${col}">${i + 1}</span>
+    <div class="ed-ex-name">
+      <input type="text" list="db-exnames-list" value="${h(e.name || '')}" placeholder="${isEnergetic ? 'Ex. course, rameur, navette…' : 'Ex. squat, développé couché…'}" aria-label="Nom du mouvement"
+        oninput="editorExos[${i}].name=this.value;_fillExFromDb(${i},this.value);if(typeof markEditorDirty==='function')markEditorDirty()">
+      <small class="ed-ex-mobile-meta">${h(meta || 'Options dans •••')}</small>
     </div>
-    <div style="padding:1rem;display:flex;flex-direction:column;gap:.75rem">
-      ${dbSelectorsHTML(i,'s')}
-      <input type="text" list="db-exnames-list" class="inp" value="${h(e.name||'')}" placeholder="Nom exercice" oninput="editorExos[${i}].name=this.value;this.closest('[id^=ex-card-]').querySelector('.ex-title-span').textContent=this.value||'Nouvel exercice';_fillExFromDb(${i},this.value)" style="font-size:.85rem">
-      <div style="display:flex;gap:.5rem;align-items:center">
-        <span style="font-size:.55rem;font-family:'Barlow Condensed',sans-serif;font-weight:900;text-transform:uppercase;color:var(--muted)">Type :</span>
-        <button onclick="editorExos[${i}].exType='musculaire';renderEditorExos()" style="padding:.25rem .6rem;border-radius:.5rem;font-family:'Barlow Condensed',sans-serif;font-size:.6rem;font-weight:900;font-style:italic;text-transform:uppercase;cursor:pointer;border:1px solid ${(e.exType||'musculaire')==='musculaire'?'rgba(240,165,0,.5)':'var(--border)'};background:${(e.exType||'musculaire')==='musculaire'?'rgba(240,165,0,.15)':'var(--surface)'};color:${(e.exType||'musculaire')==='musculaire'?'var(--gold)':'var(--muted)'}">💪 Musculaire</button>
-        <button onclick="editorExos[${i}].exType='energetique';renderEditorExos()" style="padding:.25rem .6rem;border-radius:.5rem;font-family:'Barlow Condensed',sans-serif;font-size:.6rem;font-weight:900;font-style:italic;text-transform:uppercase;cursor:pointer;border:1px solid ${e.exType==='energetique'?'rgba(59,130,246,.5)':'var(--border)'};background:${e.exType==='energetique'?'rgba(59,130,246,.15)':'var(--surface)'};color:${e.exType==='energetique'?'#60a5fa':'var(--muted)'}">⚡ Énergétique</button>
-      </div>
-      ${isCircuit ? circuitExFields(e,i) : (e.exType === 'energetique' ? energeticExFields(e,i) : classicExFields(e,i))}
-      <input type="text" class="inp" value="${h(e.comment||'')}" placeholder="Commentaire sur cet exercice..." oninput="editorExos[${i}].comment=this.value" style="font-size:.8rem">
+    <label class="ed-ex-cell"><span class="ed-field-label">Séries</span><input type="number" min="1" value="${h(e.sets || '')}" placeholder="—" aria-label="Séries" title="Nombre de séries"
+      oninput="editorExos[${i}].sets=this.value;if(typeof markEditorDirty==='function')markEditorDirty()"></label>
+    <label class="ed-ex-cell"><span class="ed-field-label">${isEnergetic ? 'Volume' : 'Reps'}</span><input type="text" value="${h(e.reps || '')}" placeholder="${isEnergetic ? '400 m / 30 s' : isCircuit ? '10' : '8-10'}" aria-label="${isEnergetic ? 'Volume énergétique' : 'Répétitions'}" title="${isEnergetic ? 'Volume énergétique' : 'Répétitions'}"
+      oninput="editorExos[${i}].reps=this.value;if(typeof markEditorDirty==='function')markEditorDirty()"></label>
+    ${isEnergetic ? `<label class="ed-ex-cell ed-ex-cell--energy-target"><span class="ed-field-label">Unité / cible</span><span class="ed-energy-target-display">${h(e.energyTarget || '—')} ${h(e.energyUnit || '')}</span></label>` : ''}
+    <label class="ed-ex-cell ed-ex-field--rest"><span class="ed-field-label">${isEnergetic ? 'Récup.' : 'Repos'}</span><input type="text" value="${h(e.restSet || '')}" placeholder="${isEnergetic ? '15 s' : '90s'}" aria-label="${isEnergetic ? 'Récupération' : 'Repos entre séries'}" title="${isEnergetic ? 'Récupération' : 'Repos entre séries'}"
+      oninput="editorExos[${i}].restSet=this.value;if(typeof markEditorDirty==='function')markEditorDirty()"></label>
+    <label class="ed-ex-cell ed-ex-field--rpe"><span class="ed-field-label">${isEnergetic ? 'Intensité' : 'RPE'}</span><input type="text" value="${h(e.rpeTarget || '')}" placeholder="${isEnergetic ? '80% FCmax' : '7-8'}" aria-label="${isEnergetic ? 'Intensité cible' : 'RPE cible'}" title="${isEnergetic ? 'Intensité cible' : 'RPE cible'}"
+      oninput="editorExos[${i}].rpeTarget=this.value;if(typeof markEditorDirty==='function')markEditorDirty()"></label>
+    <div class="ed-ex-actions">
+      <button type="button" class="ed-row-icon ed-ex-action-move" title="Monter" aria-label="Monter le mouvement" onclick="edMoveUp(${i})">↑</button>
+      <button type="button" class="ed-row-icon ed-ex-action-move" title="Descendre" aria-label="Descendre le mouvement" onclick="edMoveDown(${i})">↓</button>
+      ${!isCircuit && !inSuperset ? `<button type="button" class="ed-row-icon ed-ex-action-superset" title="Lier au mouvement suivant" aria-label="Créer un superset" onclick="edAddSuperset(${i})">⇄</button>` : ''}
+      ${isEnergetic ? `<button type="button" class="ed-row-icon ed-ex-action-map" title="Tracer sur un terrain" aria-label="Tracer l’exercice sur un terrain" onclick="openEnergeticFieldTrace(${i})">🗺</button>` : ''}
+      <details class="ed-row-more" data-exercise-index="${i}">
+        <summary class="ed-row-icon" title="Autres réglages" aria-label="Autres réglages">•••</summary>
+        <div class="ed-row-advanced">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;margin-bottom:.55rem">
+            <strong style="font-size:.72rem">Réglages du mouvement</strong>
+            <button type="button" class="ed-row-icon ed-row-more-close" title="Fermer les réglages" aria-label="Fermer les réglages" onclick="edCloseExerciseSettings(this)">×</button>
+          </div>
+          ${dbSelectorsHTML(i, 's')}
+          <div class="ed-row-advanced-grid">
+            ${isEnergetic ? `<label>Modalité<select class="inp" onchange="editorExos[${i}].energyModality=this.value;if(typeof markEditorDirty==='function')markEditorDirty()">
+              <option value="" ${!e.energyModality ? 'selected' : ''}>Choisir...</option>
+              <option value="course" ${e.energyModality === 'course' ? 'selected' : ''}>Course</option>
+              <option value="velo" ${e.energyModality === 'velo' ? 'selected' : ''}>Vélo</option>
+              <option value="rameur" ${e.energyModality === 'rameur' ? 'selected' : ''}>Rameur</option>
+              <option value="natation" ${e.energyModality === 'natation' ? 'selected' : ''}>Natation</option>
+              <option value="corde" ${e.energyModality === 'corde' ? 'selected' : ''}>Corde à sauter</option>
+              <option value="navette" ${e.energyModality === 'navette' ? 'selected' : ''}>Navettes</option>
+              <option value="autre" ${e.energyModality === 'autre' ? 'selected' : ''}>Autre</option>
+            </select></label>
+            <label>Unité cible<select class="inp" onchange="editorExos[${i}].energyUnit=this.value;if(typeof markEditorDirty==='function')markEditorDirty()">
+              <option value="" ${!e.energyUnit ? 'selected' : ''}>Aucune</option>
+              <option value="m" ${e.energyUnit === 'm' ? 'selected' : ''}>Distance · m</option>
+              <option value="km" ${e.energyUnit === 'km' ? 'selected' : ''}>Distance · km</option>
+              <option value="cal" ${e.energyUnit === 'cal' ? 'selected' : ''}>Calories</option>
+              <option value="min" ${e.energyUnit === 'min' ? 'selected' : ''}>Temps · min</option>
+              <option value="s" ${e.energyUnit === 's' ? 'selected' : ''}>Temps · sec</option>
+              <option value="reps" ${e.energyUnit === 'reps' ? 'selected' : ''}>Répétitions</option>
+            </select></label>
+            <label>Valeur cible<input class="inp" type="text" value="${h(e.energyTarget || '')}" placeholder="400" oninput="editorExos[${i}].energyTarget=this.value;if(typeof markEditorDirty==='function')markEditorDirty()"></label>
+            <label>Intensité énergétique<input class="inp" type="text" value="${h(e.energyIntensity || '')}" placeholder="80% FCmax, Z3, RPE 7…" oninput="editorExos[${i}].energyIntensity=this.value;if(typeof markEditorDirty==='function')markEditorDirty()"></label>
+            <label>Temps d’effort<input class="inp" type="text" value="${h(e.workTime || '')}" placeholder="30 s" oninput="editorExos[${i}].workTime=this.value;if(typeof markEditorDirty==='function')markEditorDirty()"></label>
+            <label>Temps de récupération<input class="inp" type="text" value="${h(e.restTime || '')}" placeholder="15 s" oninput="editorExos[${i}].restTime=this.value;if(typeof markEditorDirty==='function')markEditorDirty()"></label>
+            <label>Type de terrain<select class="inp" onchange="editorExos[${i}].fieldType=this.value;if(typeof markEditorDirty==='function')markEditorDirty()">${fieldOptions}</select></label>` : ''}
+            <label>Type de travail<select class="inp" onchange="editorExos[${i}].exType=this.value;if(typeof markEditorDirty==='function')markEditorDirty()">
+              <option value="musculaire" ${(e.exType || 'musculaire') === 'musculaire' ? 'selected' : ''}>Musculaire</option>
+              <option value="energetique" ${e.exType === 'energetique' ? 'selected' : ''}>Énergétique</option>
+            </select></label>
+            <label>Type de charge<select class="inp" onchange="editorExos[${i}].loadMode=this.value;if(typeof markEditorDirty==='function')markEditorDirty()">
+              <option value="" ${!e.loadMode ? 'selected' : ''}>Sans cible</option>
+              <option value="percent" ${e.loadMode === 'percent' ? 'selected' : ''}>% du 1RM</option>
+              <option value="kg" ${e.loadMode === 'kg' ? 'selected' : ''}>Charge en kg</option>
+              <option value="rpe" ${e.loadMode === 'rpe' ? 'selected' : ''}>RPE cible</option>
+              <option value="rir" ${e.loadMode === 'rir' ? 'selected' : ''}>Répétitions en réserve (RIR)</option>
+            </select></label>
+            <label>Cible<input class="inp" type="text" value="${h(e.loadValue || '')}" placeholder="90, 80-85, 100 kg…" oninput="editorExos[${i}].loadValue=this.value;if(typeof markEditorDirty==='function')markEditorDirty()"></label>
+            ${editorBlocks.length > 1 ? `<label>Bloc${editorMoveSelectHTML(i)}</label>` : ''}
+            <label>Tempo<input class="inp" type="text" value="${h(e.tst || '')}" placeholder="2-0-2" oninput="editorExos[${i}].tst=this.value;if(typeof markEditorDirty==='function')markEditorDirty()"></label>
+            <label>Repos après le mouvement<input class="inp" type="text" value="${h(e.restEx || '')}" placeholder="2 min" oninput="editorExos[${i}].restEx=this.value;if(typeof markEditorDirty==='function')markEditorDirty()"></label>
+            ${!isEnergetic && e.exType === 'energetique' ? `<label>Temps d’effort<input class="inp" type="text" value="${h(e.workTime || '')}" placeholder="30 s" oninput="editorExos[${i}].workTime=this.value;if(typeof markEditorDirty==='function')markEditorDirty()"></label>
+              <label>Temps de récupération<input class="inp" type="text" value="${h(e.restTime || '')}" placeholder="15 s" oninput="editorExos[${i}].restTime=this.value;if(typeof markEditorDirty==='function')markEditorDirty()"></label>` : ''}
+          </div>
+          <label>Description du mouvement<textarea class="inp" rows="2" placeholder="Repères techniques (facultatifs)" oninput="editorExos[${i}].desc=this.value;if(typeof markEditorDirty==='function')markEditorDirty()">${h(e.desc || '')}</textarea></label>
+          <label>Consigne pour le client<input class="inp" type="text" value="${h(e.comment || '')}" placeholder="Optionnel" oninput="editorExos[${i}].comment=this.value;if(typeof markEditorDirty==='function')markEditorDirty()"></label>
+          ${specialSetControlsHTML(e, i)}
+          <div style="display:flex;gap:.35rem;flex-wrap:wrap;margin-top:.55rem">
+            <button type="button" class="btn btn-ghost btn-sm" onclick="edMoveUp(${i})">↑ Monter</button>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="edMoveDown(${i})">↓ Descendre</button>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="edShowCopyParams(${i})">Copier les réglages</button>
+            ${!isCircuit && !inSuperset ? `<button type="button" class="btn btn-ghost btn-sm" onclick="edAddSuperset(${i})">Créer un superset</button>` : ''}
+            <button type="button" class="btn btn-danger btn-sm" onclick="edRemoveEx(${i})">Supprimer le mouvement</button>
+          </div>
+        </div>
+      </details>
+      <button type="button" class="ed-row-icon ed-ex-action-copy" title="Copier les paramètres" aria-label="Copier les paramètres" onclick="edShowCopyParams(${i})">⧉</button>
+      <button type="button" class="ed-row-icon ed-ex-action-delete danger" title="Supprimer le mouvement" aria-label="Supprimer le mouvement" onclick="edRemoveEx(${i})">🗑</button>
     </div>
   </div>`;
+}
+
+function edCloseExerciseSettings(button) {
+  const details = button?.closest('.ed-row-more');
+  if (details) details.open = false;
+}
+
+function edBreakSupersetGroup(startIdx, length) {
+  for (let offset = 0; offset < length; offset++) {
+    if (editorExos[startIdx + offset]) editorExos[startIdx + offset].superset = false;
+  }
+  if (typeof markEditorDirty === 'function') markEditorDirty();
+  renderEditorExos();
+}
+
+function specialSetControlsHTML(ex, index) {
+  const drop = ex.dropSet || {};
+  const backoff = ex.backoffSet || {};
+  const seriesLoadLabel = { percent: '% 1RM', kg: 'kg', rpe: 'RPE', rir: 'RIR' }[ex.loadMode] || '% 1RM';
+  const seriesLoadMax = ex.loadMode === 'kg' ? '' : 'max="100"';
+  const clusterText = data => (data.clusterSplit || []).map(part =>
+    `${part.value}${part.type === 'time' ? 's' : part.type === 'meters' ? 'm' : ''}`).join('+');
+  const mainSeriesRows = ex.variableSeries ? Array.from({ length: Math.max(1, Number(ex.sets) || 3) }, (_, rowIndex) => {
+    const row = ex.seriesData?.[rowIndex] || {};
+    return `<div style="display:grid;grid-template-columns:repeat(3,minmax(70px,1fr));gap:.35rem;align-items:end">
+      <strong style="font-size:.55rem;color:var(--gold)">Série ${rowIndex + 1}</strong>
+      <label style="font-size:.55rem;color:var(--muted)">Reps<input class="inp" type="text" value="${h(row.reps ?? ex.reps ?? '')}" ${ex.maxReps ? 'disabled' : ''} onchange="updateMainVariableSeriesRow(${index},${rowIndex},'reps',this.value)"></label>
+      <label style="font-size:.55rem;color:var(--muted)">Intensité ${h(seriesLoadLabel)}<input class="inp" type="number" min="0" step="0.5" ${seriesLoadMax} value="${h(row.intensity ?? ex.loadValue ?? '')}" onchange="updateMainVariableSeriesRow(${index},${rowIndex},'intensity',this.value)"></label>
+    </div>`;
+  }).join('') : '';
+  const renderSchemeRows = (kind, rows, bonus = false) => (rows || []).map((row, rowIndex) => `<div style="display:grid;grid-template-columns:repeat(3,minmax(70px,1fr));gap:.35rem;align-items:end">
+    <strong style="font-size:.55rem;color:${bonus ? '#34d399' : '#60a5fa'}">${bonus ? 'Bonus' : 'Série'} ${rowIndex + 1}</strong>
+    <label style="font-size:.55rem;color:var(--muted)">Reps<input class="inp" type="text" value="${h(row.reps ?? '')}" ${dataFor(kind).maxReps && !bonus ? 'disabled' : ''} onchange="updateSpecialSchemeRow(${index},'${kind}',${rowIndex},'reps',this.value,${bonus})"></label>
+    <label style="font-size:.55rem;color:var(--muted)">Charge %<input class="inp" type="number" min="1" max="100" value="${h(row.intensity ?? '')}" onchange="updateSpecialSchemeRow(${index},'${kind}',${rowIndex},'intensity',this.value,${bonus})"></label>
+  </div>`).join('');
+  function dataFor(kind) { return kind === 'dropSet' ? drop : backoff; }
+  const control = (kind, title, data) => `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:.5rem;align-items:end;padding:.65rem;background:var(--surface);border-radius:.75rem">
+    <strong style="font-size:.65rem;color:${kind === 'dropSet' ? '#fb923c' : '#60a5fa'}">${title}</strong>
+    <label style="font-size:.58rem;color:var(--muted)">Séries<input class="inp" type="number" min="1" value="${data.sets || (kind === 'dropSet' ? 1 : 3)}" onchange="updateSpecialSchemeCount(${index},'${kind}',this.value)" style="margin-top:.25rem"></label>
+    <label style="font-size:.58rem;color:var(--muted)">Répétitions<input class="inp" type="text" value="${h(data.reps || (kind === 'dropSet' ? '10' : '8'))}" placeholder="8 ou 8-10" ${data.maxReps ? 'disabled' : ''} onchange="editorExos[${index}].${kind}.reps=this.value;if(typeof markEditorDirty==='function')markEditorDirty()" style="margin-top:.25rem"></label>
+    <label style="font-size:.58rem;color:var(--muted)">Charge · % ${kind === 'dropSet' ? 'précédente' : 'Top set'}<input class="inp" type="number" min="1" max="100" value="${data.pct || (kind === 'dropSet' ? 70 : 80)}" onchange="editorExos[${index}].${kind}.pct=Math.min(100,Math.max(1,Number(this.value)||1));if(typeof markEditorDirty==='function')markEditorDirty()" style="margin-top:.25rem"></label>
+    ${kind === 'backoffSet' ? `<label style="font-size:.58rem;color:var(--muted)">Variante<select class="inp" onchange="editorExos[${index}].backoffSet.variant=this.value;if(typeof markEditorDirty==='function')markEditorDirty()" style="margin-top:.25rem"><option value="" ${!data.variant ? 'selected' : ''}>Back-off</option><option value="plateau" ${data.variant === 'plateau' ? 'selected' : ''}>Plateau</option></select></label>` : ''}
+    <label style="font-size:.58rem;color:var(--muted)">Unité<select class="inp" onchange="editorExos[${index}].${kind}.repsMode=this.value;if(typeof markEditorDirty==='function')markEditorDirty()" style="margin-top:.25rem"><option value="reps" ${!data.repsMode || data.repsMode === 'reps' ? 'selected' : ''}>Reps</option><option value="meters" ${data.repsMode === 'meters' ? 'selected' : ''}>Mètres</option><option value="time" ${data.repsMode === 'time' ? 'selected' : ''}>Secondes</option></select></label>
+    <label style="font-size:.58rem;color:var(--muted)">Repos cluster<input class="inp" type="text" value="${h(data.clusterRest || '')}" placeholder="1:00" oninput="editorExos[${index}].${kind}.clusterRest=this.value;if(typeof markEditorDirty==='function')markEditorDirty()" style="margin-top:.25rem"></label>
+    <label style="font-size:.58rem;color:var(--muted)">Cluster (ex. 4+4 ou 3+3s)<input class="inp" type="text" value="${h(clusterText(data))}" placeholder="Optionnel" onchange="updateSpecialSchemeCluster(${index},'${kind}',this.value)" style="margin-top:.25rem"></label>
+    <label style="display:flex;align-items:center;gap:.35rem;font-size:.58rem;color:var(--muted)"><input type="checkbox" ${data.maxReps ? 'checked' : ''} onchange="toggleSchemeMaxReps(${index},'${kind}',this.checked)"> Max reps</label>
+    <label style="display:flex;align-items:center;gap:.35rem;font-size:.58rem;color:var(--muted)"><input type="checkbox" ${data.variableSeries ? 'checked' : ''} onchange="toggleSpecialSchemeVariable(${index},'${kind}',this.checked)"> Charge/reps variables par série ⚡</label>
+    <div style="display:grid;grid-column:1/-1;gap:.3rem">${data.variableSeries ? renderSchemeRows(kind, data.seriesData) : ''}</div>
+    <div style="display:flex;grid-column:1/-1;align-items:center;gap:.35rem;flex-wrap:wrap">
+      <button type="button" class="btn btn-ghost btn-sm" onclick="changeSpecialSchemeBonus(${index},'${kind}',1)">+⭐ ${kind === 'dropSet' ? 'D' : 'B'}</button>
+      <button type="button" class="btn btn-ghost btn-sm" ${data.bonusSeriesData?.length ? '' : 'disabled'} onclick="changeSpecialSchemeBonus(${index},'${kind}',-1)">−⭐</button>
+    </div>
+    <div style="display:grid;grid-column:1/-1;gap:.3rem">${renderSchemeRows(kind, data.bonusSeriesData, true)}</div>
+  </div>`;
+  return `<section style="display:flex;flex-direction:column;gap:.5rem;padding:.75rem;border:1px solid var(--border);border-radius:.9rem">
+    <div style="font-size:.62rem;color:var(--muted);font-family:'Barlow Condensed',sans-serif;font-weight:900;text-transform:uppercase">Séries spéciales · consignes de charge et de reps</div>
+    <div style="display:flex;gap:.75rem;flex-wrap:wrap">
+      <label style="display:flex;align-items:center;gap:.35rem;font-size:.65rem;color:var(--text)"><input type="checkbox" ${ex.maxReps ? 'checked' : ''} onchange="toggleExerciseMaxReps(${index},this.checked)"> Série principale en max reps</label>
+      <label style="display:flex;align-items:center;gap:.35rem;font-size:.65rem;color:var(--text)"><input type="checkbox" ${ex.variableSeries ? 'checked' : ''} onchange="toggleMainVariableSeries(${index},this.checked)"> Intensité variable par série ⚡</label>
+      <label style="display:flex;align-items:center;gap:.35rem;font-size:.65rem;color:var(--text)"><input type="checkbox" ${ex.chargeSuivi ? 'checked' : ''} onchange="editorExos[${index}].chargeSuivi=this.checked;markEditorDirty()"> Suivre la charge réalisée</label>
+      <label style="display:flex;align-items:center;gap:.35rem;font-size:.65rem;color:var(--text)"><input type="checkbox" ${ex.dropSet ? 'checked' : ''} onchange="toggleExerciseScheme(${index},'dropSet',this.checked)"> Ajouter un drop set</label>
+      <label style="display:flex;align-items:center;gap:.35rem;font-size:.65rem;color:var(--text)"><input type="checkbox" ${ex.backoffSet ? 'checked' : ''} onchange="toggleExerciseScheme(${index},'backoffSet',this.checked)"> Ajouter un back-off</label>
+    </div>
+    ${ex.variableSeries ? `<div style="display:grid;gap:.3rem">${mainSeriesRows}</div>` : ''}
+    <label style="display:flex;flex-direction:column;gap:.3rem;font-size:.6rem;color:var(--muted)">Complexe haltéro · une ligne par mouvement
+      <textarea class="inp" rows="2" placeholder="1 Power clean&#10;1 Jerk" onchange="updateHalteroComplex(${index},this.value)">${h((ex.haltereoComplex || []).map(step => `${step.reps || 1} ${step.movement || step.name || ''}`.trim()).join('\n'))}</textarea>
+    </label>
+    ${ex.dropSet ? control('dropSet','DROP SET',drop) : ''}
+    ${ex.backoffSet ? control('backoffSet','BACK-OFF',backoff) : ''}
+  </section>`;
+}
+
+function toggleMainVariableSeries(index, enabled) {
+  const exercise = editorExos[index];
+  if (!exercise) return;
+  exercise.variableSeries = enabled;
+  if (enabled) {
+    exercise.loadMode ||= 'percent';
+    exercise.seriesData = Array.from({ length: Math.max(1, Number(exercise.sets) || 3) }, (_, i) => exercise.seriesData?.[i] || {
+    reps: exercise.reps || '', intensity: exercise.loadValue || ''
+    });
+  } else exercise.seriesData = [];
+  markEditorDirty();
+  renderEditorExos();
+}
+
+function updateMainVariableSeriesRow(index, rowIndex, field, value) {
+  const exercise = editorExos[index];
+  if (!exercise?.seriesData?.[rowIndex]) return;
+  const numeric = Math.max(0, Number(value) || 0);
+  exercise.seriesData[rowIndex][field] = field === 'intensity' && exercise.loadMode !== 'kg' ? Math.min(100, numeric) : (field === 'intensity' ? numeric : value);
+  markEditorDirty();
+}
+
+function updateHalteroComplex(index, value) {
+  const exercise = editorExos[index];
+  if (!exercise) return;
+  exercise.haltereoComplex = String(value || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean).map(line => {
+    const match = line.match(/^(\d+)\s*[x×]?\s+(.+)$/i);
+    return match ? { reps: Math.max(1, Number(match[1]) || 1), movement: match[2].trim() } : { reps: 1, movement: line };
+  });
+  markEditorDirty();
+}
+
+function toggleExerciseMaxReps(index, enabled) {
+  if (!editorExos[index]) return;
+  editorExos[index].maxReps = enabled;
+  if (typeof markEditorDirty === 'function') markEditorDirty();
+  renderEditorExos();
+}
+
+function toggleExerciseScheme(index, kind, enabled) {
+  const exercise = editorExos[index];
+  if (!exercise) return;
+  if (!enabled) delete exercise[kind];
+  else exercise[kind] = kind === 'dropSet'
+    ? { sets: 1, reps: 10, pct: 70, maxReps: false, repsMode: 'reps', clusterSplit: [], clusterRest: '', variableSeries: false, seriesData: [], bonusSeriesData: [] }
+    : { sets: 3, reps: 8, pct: 80, maxReps: false, repsMode: 'reps', clusterSplit: [], clusterRest: '', variableSeries: false, seriesData: [], bonusSeriesData: [], variant: 'plateau' };
+  if (typeof markEditorDirty === 'function') markEditorDirty();
+  renderEditorExos();
+}
+
+function updateSpecialSchemeCount(index, kind, value) {
+  const scheme = editorExos[index]?.[kind];
+  if (!scheme) return;
+  scheme.sets = Math.max(1, Number(value) || 1);
+  if (scheme.variableSeries) {
+    scheme.seriesData = Array.from({ length: scheme.sets }, (_, i) => scheme.seriesData?.[i] || {
+      reps: scheme.reps || (kind === 'dropSet' ? 10 : 8), intensity: scheme.pct || (kind === 'dropSet' ? 70 : 80)
+    });
+  }
+  markEditorDirty();
+  renderEditorExos();
+}
+
+function toggleSpecialSchemeVariable(index, kind, enabled) {
+  const scheme = editorExos[index]?.[kind];
+  if (!scheme) return;
+  scheme.variableSeries = enabled;
+  if (enabled) scheme.seriesData = Array.from({ length: Math.max(1, Number(scheme.sets) || 1) }, (_, i) => scheme.seriesData?.[i] || {
+    reps: scheme.reps || (kind === 'dropSet' ? 10 : 8), intensity: scheme.pct || (kind === 'dropSet' ? 70 : 80)
+  });
+  else scheme.seriesData = [];
+  markEditorDirty();
+  renderEditorExos();
+}
+
+function updateSpecialSchemeRow(index, kind, rowIndex, field, value, bonus = false) {
+  const scheme = editorExos[index]?.[kind];
+  const rows = bonus ? scheme?.bonusSeriesData : scheme?.seriesData;
+  if (!rows?.[rowIndex]) return;
+  rows[rowIndex][field] = field === 'intensity' ? Math.min(100, Math.max(1, Number(value) || 1)) : value;
+  markEditorDirty();
+}
+
+function changeSpecialSchemeBonus(index, kind, amount) {
+  const scheme = editorExos[index]?.[kind];
+  if (!scheme) return;
+  scheme.bonusSeriesData ||= [];
+  if (amount > 0) scheme.bonusSeriesData.push({ reps: scheme.reps || (kind === 'dropSet' ? 10 : 8), intensity: scheme.pct || (kind === 'dropSet' ? 70 : 80) });
+  else scheme.bonusSeriesData.pop();
+  markEditorDirty();
+  renderEditorExos();
+}
+
+function updateSpecialSchemeCluster(index, kind, value) {
+  const scheme = editorExos[index]?.[kind];
+  if (!scheme) return;
+  scheme.clusterSplit = String(value || '').split('+').map(part => {
+    const token = part.trim().toLowerCase();
+    const type = token.endsWith('s') ? 'time' : token.endsWith('m') ? 'meters' : 'reps';
+    return { type, value: parseFloat(token.replace(/[sm]$/, '')) || 0 };
+  }).filter(part => part.value > 0);
+  markEditorDirty();
+}
+
+function toggleSchemeMaxReps(index, kind, enabled) {
+  if (!editorExos[index]?.[kind]) return;
+  editorExos[index][kind].maxReps = enabled;
+  if (typeof markEditorDirty === 'function') markEditorDirty();
+  renderEditorExos();
 }
 
 function supersetEditorCard(items, startIdx, col) {
@@ -285,10 +790,12 @@ function supersetEditorCard(items, startIdx, col) {
       <div style="display:flex;align-items:center;gap:.5rem;margin-bottom:.25rem">
         <span style="width:1.75rem;height:1.75rem;background:${j===0?'var(--gold)':'rgba(240,165,0,.3)'};color:${j===0?'#1a0900':'var(--gold)'};${j===0?'':'border:1px solid rgba(240,165,0,.5);'}border-radius:.5rem;display:flex;align-items:center;justify-content:center;font-family:'Barlow Condensed',sans-serif;font-size:.8rem;font-weight:900;flex-shrink:0">${num}${letter}</span>
         <span class="ex-title-span-${i}" style="font-family:'Barlow Condensed',sans-serif;font-size:.85rem;font-weight:900;font-style:italic;color:${e.name?'var(--text)':'var(--muted)'}">${h(e.name||'Exercice '+letter)}</span>
+        ${editorMoveSelectHTML(i)}
       </div>
       ${dbSelectorsHTML(i,'ss')}
       <input type="text" class="inp" value="${h(e.name||'')}" placeholder="Nom exercice ${letter}" oninput="editorExos[${i}].name=this.value;document.querySelectorAll('.ex-title-span-${i}').forEach(s=>s.textContent=this.value||'Exercice ${letter}')" style="font-size:.8rem">
       ${supersetExFields(e,i)}
+      ${specialSetControlsHTML(e,i)}
       <input type="text" class="inp" value="${h(e.comment||'')}" placeholder="Commentaire ${letter}..." oninput="editorExos[${i}].comment=this.value" style="font-size:.75rem">
     </div>`;
   }).join('');
@@ -414,8 +921,8 @@ function edPickEx(idx, prefix, exId) {
   toast(ex.name+' chargé','i');
 }
 
-function edMoveUp(i) { if(i<=0)return; [editorExos[i-1],editorExos[i]]=[editorExos[i],editorExos[i-1]]; edDropdownState={}; renderEditorExos(); }
-function edMoveDown(i) { if(i>=editorExos.length-1)return; [editorExos[i],editorExos[i+1]]=[editorExos[i+1],editorExos[i]]; edDropdownState={}; renderEditorExos(); }
+function edMoveUp(i) { if(i<=0)return; [editorExos[i-1],editorExos[i]]=[editorExos[i],editorExos[i-1]]; edDropdownState={}; if(typeof markEditorDirty==='function')markEditorDirty(); renderEditorExos(); }
+function edMoveDown(i) { if(i>=editorExos.length-1)return; [editorExos[i],editorExos[i+1]]=[editorExos[i+1],editorExos[i]]; edDropdownState={}; if(typeof markEditorDirty==='function')markEditorDirty(); renderEditorExos(); }
 function edRemoveEx(i) { 
   if(editorExos.length<=1){toast('Au moins 1 exercice requis','w');return;} 
   
@@ -456,22 +963,23 @@ function edRemoveEx(i) {
 }
 
 function edAddSuperset(i) {
+  const blockId = editorExos[i]?.blockId;
   editorExos[i].superset = true;
   // Insère un exercice vide après i (ne prend pas l'exercice suivant)
-  editorExos.splice(i+1, 0, { name:'', desc:'', video:'', photo:'', reps:'', tst:'', sets:'', restSet:'', restEx:'', rpeTarget:'', comment:'', superset:false, exType:'musculaire' });
-  edDropdownState = {}; renderEditorExos(); toast('Superset créé','i');
+  editorExos.splice(i+1, 0, { name:'', desc:'', video:'', photo:'', reps:'', tst:'', sets:'', restSet:'', restEx:'', rpeTarget:'', comment:'', superset:false, exType:'musculaire', blockId });
+  edDropdownState = {}; if(typeof markEditorDirty==='function')markEditorDirty(); renderEditorExos(); toast('Superset créé','i');
 }
 
 function edAddToSuperset(startIdx, groupLength) {
   const lastIdx = startIdx + groupLength - 1;
   editorExos[lastIdx].superset = true;
-  editorExos.splice(lastIdx+1, 0, { name:'', desc:'', video:'', photo:'', reps:'', tst:'', sets:'', restSet:'', restEx:'', rpeTarget:'', comment:'', superset:false, exType:'musculaire' });
-  edDropdownState = {}; renderEditorExos(); toast('Exercice ajouté au superset','i');
+  editorExos.splice(lastIdx+1, 0, { name:'', desc:'', video:'', photo:'', reps:'', tst:'', sets:'', restSet:'', restEx:'', rpeTarget:'', comment:'', superset:false, exType:'musculaire', blockId:editorExos[lastIdx].blockId });
+  edDropdownState = {}; if(typeof markEditorDirty==='function')markEditorDirty(); renderEditorExos(); toast('Exercice ajouté au superset','i');
 }
 
 function edBreakSuperset(startIdx) {
   if (editorExos[startIdx]) editorExos[startIdx].superset = false;
-  edDropdownState = {}; renderEditorExos(); toast('Superset cassé','i');
+  edDropdownState = {}; if(typeof markEditorDirty==='function')markEditorDirty(); renderEditorExos(); toast('Superset cassé','i');
 }
 
 // Copie des paramètres d'un exercice à l'autre
@@ -491,11 +999,19 @@ function edDoCopyParams(toIdx) {
   closeModal('modal-copy-params'); renderEditorExos(); toast('Paramètres copiés','s');
 }
 
-function addExEditor() {
-  editorExos.push({ name:'', desc:'', video:'', photo:'', reps:'', tst:'', sets:'', restSet:'', restEx:'', rpeTarget:'', comment:'', superset:false, exType:'musculaire' });
+function addExEditor(blockId) {
+  editorBlocks = normalizeEditorBlocks(editorBlocks, editorExos);
+  const targetBlockId = editorBlocks.some(block => block.id === blockId) ? blockId : editorBlocks[editorBlocks.length - 1].id;
+  const newIndex = editorExos.length;
+  collapsedEditorBlocks.delete(targetBlockId);
+  editorExos.push({ name:'', desc:'', video:'', photo:'', reps:'', tst:'', sets:'', restSet:'', restEx:'', rpeTarget:'', comment:'', superset:false, exType:'musculaire', blockId:targetBlockId });
   if (typeof markEditorDirty === 'function') markEditorDirty();
   renderEditorExos();
-  setTimeout(() => { const el = document.getElementById('ed-exos-list'); if(el) el.lastElementChild?.scrollIntoView({ behavior:'smooth', block:'nearest' }); }, 100);
+  setTimeout(() => {
+    const row = document.getElementById(`ex-card-${newIndex}`);
+    row?.scrollIntoView({ behavior:'smooth', block:'nearest' });
+    row?.querySelector('.ed-ex-name input')?.focus();
+  }, 80);
 }
 
 async function saveFullSession() {
@@ -506,9 +1022,20 @@ async function saveFullSession() {
   const comment = document.getElementById('ed-sess-comment').value.trim();
   const type = document.getElementById('ed-session-type')?.value || currentSessType || 'physical';
   currentSessType = type;
+  const workoutFormat = document.getElementById('ed-workout-format')?.value || 'standard';
+  const workoutConfig = readWorkoutConfig();
   const energeticBlocks = parseEnergeticBlocks(document.getElementById('ed-energetic-blocks')?.value);
-  const energetic = type === 'energetic' ? { blocks: energeticBlocks, terrain: document.getElementById('ed-energetic-terrain')?.value || '', sport: document.getElementById('ed-energetic-sport')?.value.trim() || '', source: 'energetique' } : null;
-  const sessionData = { type, rest, tours, mode:currentSessMode, comment, exercises:JSON.parse(JSON.stringify(editorExos)), energetic, mental: type === 'mental' ? { protocol: [], journalPrompt: '' } : null };
+  const energetic = type === 'energetic' ? {
+    blocks: energeticBlocks,
+    terrain: document.getElementById('ed-energetic-terrain')?.value || '',
+    sport: document.getElementById('ed-energetic-sport')?.value.trim() || '',
+    title: document.getElementById('ed-energetic-title')?.value.trim() || '',
+    durationMin: document.getElementById('ed-energetic-duration')?.value || '',
+    source: 'energetique'
+  } : null;
+  const exercises = JSON.parse(JSON.stringify(editorExos));
+  if (type === 'energetic') exercises.forEach(exercise => { exercise.exType = 'energetique'; });
+  const sessionData = { type, rest, tours, mode:currentSessMode, comment, exercises, blocks:JSON.parse(JSON.stringify(editorBlocks)), energetic, mental: type === 'mental' ? { protocol: [], journalPrompt: '' } : null, workoutFormat, workoutConfig };
   
   // Utiliser la hiérarchie si disponible
   if (typeof getMicroById === 'function' && window._hierarchy) {
@@ -518,24 +1045,80 @@ async function saveFullSession() {
       if (micro) {
         micro.sessions = micro.sessions || {};
         micro.sessions[sess] = sessionData;
-        if (!micro.sessions_active) micro.sessions_active = [];
-        if (!micro.sessions_active.includes(sess)) {
-          micro.sessions_active.push(sess);
-          micro.sessions_active.sort();
+        if (type === 'energetic') {
+          micro.energeticSessions_active ||= [];
+          if (!micro.energeticSessions_active.includes(sess)) micro.energeticSessions_active.push(sess);
+          micro.energeticSessions_active.sort((a, b) => Number(String(a).match(/\d+/)?.[0] || 0) - Number(String(b).match(/\d+/)?.[0] || 0));
+        } else {
+          micro.sessions_active ||= [];
+          if (!micro.sessions_active.includes(sess)) {
+            micro.sessions_active.push(sess);
+            micro.sessions_active.sort();
+          }
         }
         await saveHierarchy();
         if (typeof clearEditorDirty === 'function') clearEditorDirty();
         toast('Séance sauvegardée !','s');
-        return;
+        return true;
       }
     }
   }
   
   // Fallback sur l'ancienne structure
-  const idx = clientProgram.findIndex(c => c.id === cId); if (idx===-1) return;
-  clientProgram[idx].sessions[sess] = sessionData;
-  try { await saveClientProgram(); if (typeof clearEditorDirty === 'function') clearEditorDirty(); toast('Séance sauvegardée !','s'); } catch(e) { toast('Erreur sauvegarde','e'); }
+  const idx = clientProgram.findIndex(c => String(c.id) === String(cId)); if (idx===-1) return false;
+  const cycle = clientProgram[idx];
+  cycle.sessions ||= {};
+  cycle.sessions[sess] = sessionData;
+  if (type === 'energetic') cycle.energeticSessions_active = [...new Set([...(cycle.energeticSessions_active || []), sess])];
+  else cycle.sessions_active = [...new Set([...(cycle.sessions_active || []), sess])].sort();
+  try { await saveClientProgram(); if (typeof clearEditorDirty === 'function') clearEditorDirty(); toast('Séance sauvegardée !','s'); return true; } catch(e) { toast('Erreur sauvegarde','e'); return false; }
 }
+
+async function saveImportedSessionToEditor(importedSession, targetLetter) {
+  if (!importedSession || !targetLetter) return false;
+  const cycleId = getEdCycleId();
+  const sessionData = {
+    type: 'physical',
+    rest: importedSession.rest || '45s',
+    tours: importedSession.tours || '3',
+    mode: importedSession.mode || 'classic',
+    comment: importedSession.comment || '',
+    exercises: JSON.parse(JSON.stringify(importedSession.exercises || [])),
+    blocks: JSON.parse(JSON.stringify(importedSession.blocks || [])),
+    energetic: null,
+    mental: null,
+    workoutFormat: importedSession.workoutFormat || 'standard',
+    workoutConfig: JSON.parse(JSON.stringify(importedSession.workoutConfig || {}))
+  };
+
+  try {
+    const hierarchy = window._hierarchy || {};
+    const micro = hierarchy.currentMacro && hierarchy.currentMeso && cycleId && typeof getMicroById === 'function'
+      ? getMicroById(hierarchy.currentMacro, hierarchy.currentMeso, cycleId)
+      : null;
+    if (micro) {
+      micro.sessions = micro.sessions || {};
+      micro.sessions[targetLetter] = sessionData;
+      micro.sessions_active = [...new Set([...(micro.sessions_active || []), targetLetter])].sort();
+      await saveHierarchy();
+    } else {
+      const cycle = clientProgram.find(item => String(item.id) === String(cycleId));
+      if (!cycle) return false;
+      cycle.sessions = cycle.sessions || {};
+      cycle.sessions[targetLetter] = sessionData;
+      cycle.sessions_active = [...new Set([...(cycle.sessions_active || []), targetLetter])].sort();
+      await saveClientProgram();
+    }
+    rebuildEditorSessSelect(cycleId);
+    rebuildCopyGrid();
+    if (typeof renderClientGrid === 'function') renderClientGrid();
+    return true;
+  } catch (error) {
+    console.error('Import SCApp vers DELTA impossible:', error);
+    return false;
+  }
+}
+window.saveImportedSessionToEditor = saveImportedSessionToEditor;
 
 async function dupCycle() {
   const cId = getEdCycleId();
@@ -907,7 +1490,12 @@ async function _dupSessionNewCycle(cId, sess) {
 // ── COPIER VERS D'AUTRES CYCLES ───────────────────────
 function setCopyMode(m) {
   copyMode = m;
-  const descs = { sess:'Copie la séance sélectionnée vers les cycles cochés', cyc:'Copie les 4 séances du cycle vers les cycles cochés' };
+  const descs = {
+    sess:'Copie la séance sélectionnée vers les cycles cochés',
+    cyc:window._programDiscipline === 'energetique'
+      ? 'Copie les séances énergétiques vers les cycles cochés, sans toucher à la musculation'
+      : 'Copie les séances de musculation vers les cycles cochés, sans toucher à l’énergétique'
+  };
   ['sess','cyc'].forEach(k => {
     const btn = document.getElementById('cm-'+k); if (!btn) return;
     btn.style.borderColor = k===m?'rgba(240,165,0,.5)':'var(--border)';
@@ -941,6 +1529,7 @@ async function doCopy() {
   
   // Récupérer tous les micros pour trouver le contexte des cibles
   const allMicros = typeof getAllMicros === 'function' ? getAllMicros() : clientProgram;
+  const isEnergeticCopy = window._programDiscipline === 'energetique';
   
   if (copyMode === 'sess') {
     // Copier seulement la séance sélectionnée
@@ -966,34 +1555,30 @@ async function doCopy() {
       
       if (!targetCycle.sessions) targetCycle.sessions = {};
       
-      // Trouver la prochaine lettre disponible
-      const existingSessions = getAllSessions(targetCycle);
-      
-      const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-      let newSess = '';
-      for (const l of letters) {
-        if (!existingSessions.includes(l)) {
-          newSess = l;
-          break;
+      let newSess;
+      if (isEnergeticCopy) {
+        const max = getAllEnergeticSessions(targetCycle).reduce((value, key) => Math.max(value, Number(String(key).match(/\d+/)?.[0] || 0)), 0);
+        newSess = `E${max + 1}`;
+        targetCycle.energeticSessions_active ||= [];
+        targetCycle.energeticSessions_active.push(newSess);
+        targetCycle.energeticSessions_active.sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
+      } else {
+        const existingSessions = getAllSessions(targetCycle);
+        newSess = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').find(key => !existingSessions.includes(key));
+        if (!newSess) {
+          toast('Cycle ' + tId + ' plein (A-Z)', 'w');
+          return;
         }
+        targetCycle.sessions_active ||= [];
+        targetCycle.sessions_active.push(newSess);
       }
-      
-      if (!newSess) {
-        toast('Cycle ' + tId + ' plein (A-Z)', 'w');
-        return;
-      }
-      
-      // Ajouter à la fin sans écraser
-      if (!targetCycle.sessions_active) targetCycle.sessions_active = [];
-      targetCycle.sessions_active.push(newSess);
       targetCycle.sessions[newSess] = JSON.parse(JSON.stringify(srcS));
     });
   } else {
-    // Copier tout le cycle - écraser complètement le cycle cible
-    const srcSessions = JSON.parse(JSON.stringify(srcCycle.sessions || {}));
-    const srcSessionsActive = Array.isArray(srcCycle.sessions_active) 
-      ? JSON.parse(JSON.stringify(srcCycle.sessions_active))
-      : Object.keys(srcSessions);
+    // Copier uniquement la discipline courante; l'autre ligne reste intacte.
+    const srcKeys = isEnergeticCopy ? getAllEnergeticSessions(srcCycle) : getAllSessions(srcCycle);
+    const srcSessions = Object.fromEntries(srcKeys.map(key => [key, JSON.parse(JSON.stringify(srcCycle.sessions?.[key] || {}))]));
+    const srcSessionsActive = srcKeys.slice();
     const srcFocus = srcCycle.focus || '';
     
     sel.forEach(tId => {
@@ -1014,9 +1599,15 @@ async function doCopy() {
         targetCycle = clientProgram[ci];
       }
       
-      // Écraser complètement le cycle cible avec les données du cycle source
-      targetCycle.sessions = JSON.parse(JSON.stringify(srcSessions));
-      targetCycle.sessions_active = JSON.parse(JSON.stringify(srcSessionsActive));
+      if (isEnergeticCopy) {
+        getAllEnergeticSessions(targetCycle).forEach(key => delete targetCycle.sessions[key]);
+        targetCycle.sessions = { ...(targetCycle.sessions || {}), ...JSON.parse(JSON.stringify(srcSessions)) };
+        targetCycle.energeticSessions_active = JSON.parse(JSON.stringify(srcSessionsActive));
+      } else {
+        getAllSessions(targetCycle).forEach(key => delete targetCycle.sessions[key]);
+        targetCycle.sessions = { ...(targetCycle.sessions || {}), ...JSON.parse(JSON.stringify(srcSessions)) };
+        targetCycle.sessions_active = JSON.parse(JSON.stringify(srcSessionsActive));
+      }
       targetCycle.focus = srcFocus;
     });
   }
@@ -1050,7 +1641,6 @@ function _nextSessLetter(active) {
 function openAddSessModal() {
   const cId = getEdCycleId();
   
-  console.log('[AddSess] Opening modal for cycle ID:', cId);
   
   // Utiliser le contexte hiérarchique depuis window._hierarchy
   const currentMacroId = window._hierarchy?.currentMacro;
@@ -1072,7 +1662,6 @@ function openAddSessModal() {
     }
   }
   
-  console.log('[AddSess] Found cycle:', c, 'with macro:', currentMacroId, 'meso:', currentMesoId);
   
   if (!c) {
     console.error('[AddSess] Could not find cycle!', cId, 'hierarchy:', window._hierarchy);
@@ -1083,7 +1672,6 @@ function openAddSessModal() {
   _addSessCurrentMacroId = c.macroId || currentMacroId;
   _addSessCurrentMesoId = c.mesoId || currentMesoId;
   
-  console.log('[AddSess] Stored context - Macro:', _addSessCurrentMacroId, 'Meso:', _addSessCurrentMesoId);
   
   const currentCycle = c;
   // Utiliser le contexte stocké pour l'affichage si le cycle n'a pas macroId/mesoId
@@ -1102,7 +1690,7 @@ function openAddSessModal() {
     }
     return true;
   });
-  const active = getActiveSessions(c);
+  const active = getAllSessions(c);
   
   // Générer les lettres disponibles
   const alpha = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
@@ -1318,6 +1906,9 @@ function openAddSessModal() {
   const oldModal = document.getElementById('modal-add-sess');
   if (oldModal) oldModal.remove();
   document.body.insertAdjacentHTML('beforeend', modalHtml);
+  const modal = document.getElementById('modal-add-sess');
+  if (modal) modal.dataset.sessionType = window._addSessDefaultType || '';
+  window._addSessDefaultType = null;
   
   // Charger la liste des clients pour l'étape 3
   _addSessLoadClientsList();
@@ -1655,10 +2246,7 @@ function _addSessLoadSessions(cycleId) {
   const container = document.getElementById('add-sess-src-sessions');
   if (!container || !cycle) return;
   
-  // Fusionner sessions_active ET sessions pour avoir TOUTES les séances
-  const activeSessions = cycle.sessions_active || [];
-  const sessionsKeys = cycle.sessions ? Object.keys(cycle.sessions) : [];
-  const allSessions = [...new Set([...activeSessions, ...sessionsKeys])].sort();
+  const allSessions = getAllSessions(cycle);
   
   if (allSessions.length === 0) {
     container.innerHTML = '<p style="font-size:.75rem;color:var(--muted);font-style:italic;width:100%;text-align:center">Aucune séance dans ce cycle</p>';
@@ -1715,9 +2303,7 @@ function _addSessValidateSessionSelection() {
     existingSessions = [];
   } else if (targetCycle) {
     // Fusionner sessions_active ET sessions pour avoir TOUTES les séances existantes
-    const active = targetCycle.sessions_active || [];
-    const sessionsKeys = targetCycle.sessions ? Object.keys(targetCycle.sessions) : [];
-    existingSessions = [...new Set([...active, ...sessionsKeys])];
+    existingSessions = getAllSessions(targetCycle);
   }
   
   // Trouver la prochaine lettre disponible
@@ -1739,6 +2325,7 @@ function _addSessValidateSessionSelection() {
 async function _addSessFinalize() {
   const letter = _addSessTargetLetter;
   if (!letter) { toast('Choisissez une lettre', 'w'); return; }
+  window._addSessCreatingSessionType = document.getElementById('modal-add-sess')?.dataset.sessionType || '';
   
   // Vérification des permissions si on copie depuis un autre client
   if (_addSessTargetType === 'copy' && _addSessSourceClientId && _addSessSourceClientId !== currentClient?.id) {
@@ -1765,6 +2352,8 @@ async function _addSessFinalize() {
   } catch(e) {
     console.error(e);
     toast('Erreur lors de la création', 'e');
+  } finally {
+    window._addSessCreatingSessionType = '';
   }
 }
 
@@ -1775,10 +2364,8 @@ async function _addSessCreateNewCycle(letter) {
   let currentCycle;
   if (typeof getMicroById === 'function' && _addSessCurrentMacroId && _addSessCurrentMesoId) {
     currentCycle = getMicroById(_addSessCurrentMacroId, _addSessCurrentMesoId, currentCId);
-    console.log('[AddSess] CreateNew - Using hierarchy to find cycle:', currentCId, 'in MA', _addSessCurrentMacroId, 'ME', _addSessCurrentMesoId);
   } else {
     currentCycle = clientProgram.find(c => c.id === currentCId);
-    console.log('[AddSess] CreateNew - Using fallback, cycle:', currentCId);
   }
   
   if (!currentCycle) {
@@ -1792,6 +2379,10 @@ async function _addSessCreateNewCycle(letter) {
   } else {
     const srcCycle = _addSessSourceProgram.find(c => c.id === _addSessSourceCycleId);
     sessionData = srcCycle ? JSON.parse(JSON.stringify(srcCycle.sessions[_addSessSourceSessType] || {})) : { rest: '45s', tours: '3', mode: 'circuit', comment: '', exercises: [] };
+  }
+  if (window._addSessCreatingSessionType === 'energetic') {
+    sessionData.type = 'energetic';
+    sessionData.energetic ||= { blocks: [], terrain: '', sport: '', title: '', durationMin: '', source: 'energetique' };
   }
   
   // Utiliser addMicroCycle pour créer le nouveau cycle dans la hiérarchie
@@ -1828,16 +2419,16 @@ async function _addSessCreateNewCycle(letter) {
 }
 
 async function _addSessAddToExistingCycle(cycleId, letter) {
+  const targetMacroId = _addSessTargetMacroId || _addSessCurrentMacroId;
+  const targetMesoId = _addSessTargetMesoId || _addSessCurrentMesoId;
   // Utiliser getMicroById avec le chemin complet macro/meso/micro pour trouver le bon cycle
   let cycle;
-  if (typeof getMicroById === 'function' && _addSessCurrentMacroId && _addSessCurrentMesoId) {
-    cycle = getMicroById(_addSessCurrentMacroId, _addSessCurrentMesoId, cycleId);
-    console.log('[AddSess] Using hierarchy to find cycle:', cycleId, 'in MA', _addSessCurrentMacroId, 'ME', _addSessCurrentMesoId);
+  if (typeof getMicroById === 'function' && targetMacroId && targetMesoId) {
+    cycle = getMicroById(targetMacroId, targetMesoId, cycleId);
   } else {
     // Fallback sur getAllMicros
     const allMicros = typeof getAllMicros === 'function' ? getAllMicros() : clientProgram;
     cycle = allMicros.find(c => c.id === cycleId);
-    console.log('[AddSess] Using allMicros fallback:', cycleId);
   }
   
   if (!cycle) {
@@ -1845,7 +2436,6 @@ async function _addSessAddToExistingCycle(cycleId, letter) {
     return;
   }
   
-  console.log('[AddSess] Adding to cycle:', cycle);
   
   let sessionData;
   if (_addSessTargetType === 'blank') {
@@ -1853,6 +2443,10 @@ async function _addSessAddToExistingCycle(cycleId, letter) {
   } else {
     const srcCycle = _addSessSourceProgram.find(c => c.id === _addSessSourceCycleId);
     sessionData = srcCycle ? JSON.parse(JSON.stringify(srcCycle.sessions[_addSessSourceSessType] || {})) : { rest: '45s', tours: '3', mode: 'circuit', comment: '', exercises: [] };
+  }
+  if (window._addSessCreatingSessionType === 'energetic') {
+    sessionData.type = 'energetic';
+    sessionData.energetic ||= { blocks: [], terrain: '', sport: '', title: '', durationMin: '', source: 'energetique' };
   }
   
   if (!cycle.sessions_active) cycle.sessions_active = [];
@@ -1942,9 +2536,31 @@ async function deleteSession(cycleId, sessType, macroId, mesoId) {
     console.error('Cycle non trouvé:', cycleId, 'macro:', macroId, 'meso:', mesoId);
     return;
   }
+
+  if (/^E\d+$/i.test(String(sessType)) || c.sessions?.[sessType]?.type === 'energetic') {
+    if (c.sessions) delete c.sessions[sessType];
+    c.energeticSessions_active = (c.energeticSessions_active || []).filter(key => key !== sessType);
+    if (_edSelectedSess === sessType) _edSelectedSess = getAllEnergeticSessions(c)[0] || 'E1';
+    if (macroId && mesoId && typeof syncClientProgram === 'function') syncClientProgram();
+    try {
+      await saveHierarchy();
+      rebuildEditorSelects();
+      renderVisu();
+      renderClientGrid();
+      toast(`Séance ${sessType} supprimée`, 'w');
+    } catch (error) {
+      console.error(error);
+      toast('Erreur', 'e');
+    }
+    return;
+  }
   
   // Sauvegarder l'ordre des séances avant suppression
-  const allSessions = Object.keys(c.sessions || {}).sort();
+  getAllEnergeticSessions(c);
+  const allSessions = getAllSessions(c);
+  const energeticEntries = Object.entries(c.sessions || {}).filter(([key, session]) =>
+    /^E\d+$/i.test(String(key)) || session?.type === 'energetic'
+  );
   
   // Supprimer la séance de sessions et sessions_active
   if (c.sessions && c.sessions[sessType]) {
@@ -1970,6 +2586,7 @@ async function deleteSession(cycleId, sessType, macroId, mesoId) {
     }
   });
   
+  energeticEntries.forEach(([key, session]) => { newSessions[key] = session; });
   c.sessions = newSessions;
   c.sessions_active = newSessionsActive;
   

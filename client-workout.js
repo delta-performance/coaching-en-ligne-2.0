@@ -7,6 +7,7 @@ if (typeof _perfModalSets === 'undefined') window._perfModalSets = 3;
 if (typeof _perfMode === 'undefined') window._perfMode = 'same';
 if (typeof _perfPlannedReps === 'undefined') window._perfPlannedReps = '';
 if (typeof _perfExType === 'undefined') window._perfExType = 'musculaire';
+if (typeof _perfModalSetPlan === 'undefined') window._perfModalSetPlan = [];
 
 function _getLastWeight(exName) {
   const pr = _clientPRData && _clientPRData.records && _clientPRData.records[exName];
@@ -20,21 +21,75 @@ function openPerfModal(exIdx, exName, setsCount, plannedReps, exType) {
   _perfModalSets = parseInt(setsCount) || 3;
   _perfPlannedReps = plannedReps || '';
   _perfExType = exType || 'musculaire';
-  _perfMode = workoutData[exIdx] ? workoutData[exIdx].type : (_perfExType === 'energetique' ? 'energetique' : 'same');
+  const cycle = clientProgram.find(item => item.id === currentSess.cycle);
+  const exercise = cycle ? getSessEx(cycle, currentSess.type)[exIdx] : null;
+  _perfModalSetPlan = buildPerfSetPlan(exercise, _perfModalSets);
+  const requiresIndividualSets = _perfModalSetPlan.some(set => set.kind !== 'Série') || exercise?.maxReps;
+  _perfMode = workoutData[exIdx] ? workoutData[exIdx].type : (_perfExType === 'energetique' ? 'energetique' : (requiresIndividualSets ? 'individual' : 'same'));
+  if (requiresIndividualSets && _perfMode === 'same') _perfMode = 'individual';
   document.getElementById('perf-ex-name').innerText = exName;
   document.getElementById('perf-modal-content').innerHTML = buildPerfForm(workoutData[exIdx], exName);
   openModal('modal-perf');
 }
 
+function buildPerfSetPlan(exercise, baseCount) {
+  const plan = [];
+  const mainCount = Math.max(1, Number(baseCount) || 3);
+  for (let i = 0; i < mainCount; i++) {
+    const setData = exercise?.variableSeries ? exercise.seriesData?.[i] : null;
+    const setReps = setData?.reps ?? exercise?.reps ?? '';
+    const mode = { percent: '% 1RM', kg: 'kg', rpe: 'RPE', rir: 'RIR' }[exercise?.loadMode] || '';
+    const intensity = setData?.intensity != null && mode
+      ? `${setData.intensity} ${mode}`
+      : exercise?.loadValue && mode ? `${exercise.loadValue} ${mode}` : '';
+    plan.push({
+      kind: 'Série',
+      label: `S${i + 1}${exercise?.maxReps ? ' · max reps' : setReps ? ` · ${setReps}` : ''}${intensity ? ` · ${intensity}` : ''}`,
+      reps: exercise?.maxReps ? '' : setReps
+    });
+  }
+  [['dropSet', 'D', 'Drop'], ['backoffSet', 'B', 'Back-off']].forEach(([key, prefix, kind]) => {
+    const scheme = exercise?.[key];
+    if (!scheme) return;
+    const count = Math.max(1, Number(scheme.sets) || 1);
+    const unit = scheme.repsMode === 'time' ? 's' : scheme.repsMode === 'meters' ? 'm' : ' reps';
+    const cluster = (scheme.clusterSplit || []).map(part => `${part.value}${part.type === 'time' ? 's' : part.type === 'meters' ? 'm' : ''}`).join('+');
+    const variantLabel = key === 'backoffSet' && scheme.variant === 'plateau' ? ' · plateau' : '';
+    const clusterLabel = scheme.clusterRest ? ` · cluster ${scheme.clusterRest}` : '';
+    for (let i = 0; i < count; i++) {
+      const setData = scheme.variableSeries ? scheme.seriesData?.[i] : null;
+      const setReps = setData?.reps ?? scheme.reps ?? (key === 'dropSet' ? 10 : 8);
+      const intensity = setData?.intensity ?? scheme.pct ?? (key === 'dropSet' ? 70 : 80);
+      const maxLabel = scheme.maxReps ? 'max reps' : `${setReps}${unit}`;
+      plan.push({
+        kind,
+        label: `${prefix}${i + 1} · ${maxLabel} · ${intensity}%${variantLabel}${cluster ? ` · ${cluster}` : ''}${clusterLabel}`,
+        reps: scheme.maxReps ? '' : setReps
+      });
+    }
+    (scheme.bonusSeriesData || []).forEach((bonus, i) => {
+      const reps = bonus.reps ?? scheme.reps ?? (key === 'dropSet' ? 10 : 8);
+      const unitSuffix = scheme.repsMode === 'time' ? 's' : scheme.repsMode === 'meters' ? 'm' : ' reps';
+      plan.push({
+        kind: 'Bonus',
+        label: `${prefix}★${i + 1} · ${scheme.maxReps ? 'max reps' : `${reps}${unitSuffix}`} · ${bonus.intensity ?? scheme.pct ?? 80}%${variantLabel}${clusterLabel}`,
+        reps: scheme.maxReps ? '' : reps
+      });
+    });
+  });
+  return plan;
+}
+
 function buildPerfForm(existing, exName) {
   if (_perfExType === 'energetique') return _buildEnergeticForm(existing);
-  const type = existing ? existing.type : _perfMode;
+  const requiresIndividualSets = _perfModalSetPlan.some(set => set.kind !== 'Série') || _perfModalSetPlan.some(set => set.label.includes('max reps'));
+  const type = requiresIndividualSets ? 'individual' : (existing ? existing.type : _perfMode);
   const sets = existing ? existing.sets : [];
   const lastW = exName ? _getLastWeight(exName) : '';
-  return `<div style="display:flex;gap:.5rem;margin-bottom:1.25rem">
+  return `${requiresIndividualSets ? '' : `<div style="display:flex;gap:.5rem;margin-bottom:1.25rem">
     <button id="perf-mode-same" onclick="setPerfMode('same')" style="flex:1;padding:.6rem;border-radius:.75rem;font-family:'Barlow Condensed',sans-serif;font-weight:900;font-style:italic;font-size:.75rem;text-transform:uppercase;cursor:pointer;border:1px solid ${type==='same'?'rgba(240,165,0,.5)':'var(--border)'};background:${type==='same'?'rgba(240,165,0,.15)':'var(--surface)'};color:${type==='same'?'var(--gold)':'var(--muted)'}">Même charge</button>
     <button id="perf-mode-individual" onclick="setPerfMode('individual')" style="flex:1;padding:.6rem;border-radius:.75rem;font-family:'Barlow Condensed',sans-serif;font-weight:900;font-style:italic;font-size:.75rem;text-transform:uppercase;cursor:pointer;border:1px solid ${type==='individual'?'rgba(59,130,246,.5)':'var(--border)'};background:${type==='individual'?'rgba(59,130,246,.15)':'var(--surface)'};color:${type==='individual'?'#60a5fa':'var(--muted)'}">Par série</button>
-  </div>
+  </div>`}
   <div id="perf-fields">${type==='same' ? _buildSameFields(sets[0], lastW) : _buildIndivFields(sets, _perfModalSets, lastW)}</div>`;
 }
 
@@ -84,20 +139,21 @@ function _buildIndivFields(sets, count, lastW) {
     </div>
   </div>
   <div id="perf-indiv-rows">`;
-  const n = Math.max(count, sets.length || count);
+  const n = Math.max(_perfModalSetPlan.length, count, sets.length || count);
   for (let i = 0; i < n; i++) {
     const s = sets[i] || {};
+    const planned = _perfModalSetPlan[i] || { kind: 'Série', label: `S${i + 1}`, reps: _perfPlannedReps };
     const w = s.weight || (i === 0 ? lastW : '') || '';
-    const r = s.reps || _perfPlannedReps || '';
-    html += _indivRow(i, w, r);
+    const r = s.reps || planned.reps || '';
+    html += _indivRow(i, w, r, planned.label);
   }
   html += `</div>`;
   return html;
 }
 
-function _indivRow(i, weight, reps) {
+function _indivRow(i, weight, reps, label = `S${i + 1}`) {
   return `<div id="perf-row-${i}" style="display:flex;align-items:center;gap:.75rem;margin-bottom:.5rem">
-    <span style="font-family:'Barlow Condensed',sans-serif;font-size:.85rem;font-weight:900;font-style:italic;color:var(--muted);min-width:2rem">S${i+1}</span>
+    <span style="font-family:'Barlow Condensed',sans-serif;font-size:.7rem;font-weight:900;font-style:italic;color:var(--muted);min-width:5rem">${h(label)}</span>
     <input type="number" step="0.5" min="0" id="perf-weight-${i}" class="inp" value="${weight}" placeholder="kg" style="text-align:center;padding:.5rem">
     <span style="font-size:.8rem;color:var(--muted)">×</span>
     <input type="number" min="0" id="perf-reps-${i}" class="inp" value="${reps}" placeholder="reps" style="text-align:center;padding:.5rem">
@@ -108,10 +164,12 @@ function _indivRow(i, weight, reps) {
 function _addPerfSet() {
   const rows = document.getElementById('perf-indiv-rows'); if (!rows) return;
   const count = rows.children.length;
-  rows.insertAdjacentHTML('beforeend', _indivRow(count, '', _perfPlannedReps || ''));
+  rows.insertAdjacentHTML('beforeend', _indivRow(count, '', _perfPlannedReps || '', `S${count + 1}`));
 }
 
 function setPerfMode(mode) {
+  const requiresIndividualSets = _perfModalSetPlan.some(set => set.kind !== 'Série') || _perfModalSetPlan.some(set => set.label.includes('max reps'));
+  if (mode === 'same' && requiresIndividualSets) return;
   _perfMode = mode;
   const existing = workoutData[_perfModalExIdx];
   const exName = document.getElementById('perf-ex-name')?.innerText || '';
@@ -170,7 +228,10 @@ function savePerfModal() {
       const idx = row.id.replace('perf-row-','');
       const w = parseFloat(document.getElementById('perf-weight-'+idx)?.value) || 0;
       const r = parseInt(document.getElementById('perf-reps-'+idx)?.value) || 0;
-      if (w > 0 || r > 0) sets.push({ weight: w, reps: r });
+      if (w > 0 || r > 0) {
+        const planned = _perfModalSetPlan[Number(idx)] || { kind: 'Série' };
+        sets.push({ weight: w, reps: r, kind: planned.kind });
+      }
     });
     if (!sets.length) { toast('Entrez au moins une série','w'); return; }
   }
@@ -189,6 +250,83 @@ function updateTonnageDisplay() {
     el.classList.remove('hidden');
     document.getElementById('tonnage-value').innerText = t.toLocaleString('fr-FR', {maximumFractionDigits:1})+' kg';
   } else el.classList.add('hidden');
+}
+
+function workoutScoreFields(format) {
+  const numberField = (key, label, suffix = '') =>
+    `<label style="display:block;font-size:.65rem;color:rgba(255,255,255,.7);font-weight:800;text-transform:uppercase">${label}<span style="display:flex;align-items:center;gap:.5rem;margin-top:.35rem"><input data-score-key="${key}" type="number" min="0" inputmode="decimal" class="inp" style="background:rgba(255,255,255,.08);color:white;border-color:rgba(255,255,255,.2);font-size:1.2rem;padding:.8rem;min-width:0" placeholder="0">${suffix ? `<span>${suffix}</span>` : ''}</span></label>`;
+  const timeFields = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:.75rem">${numberField('minutes','Minutes','min')}${numberField('seconds','Secondes','s')}</div>`;
+  if (format === 'standard') return '';
+  const fields = {
+    'for-time': `${timeFields}${numberField('rounds','Tours terminés (si incomplet)')}`,
+    amrap: `<div style="display:grid;grid-template-columns:1fr 1fr;gap:.75rem">${numberField('rounds','Tours')}${numberField('reps','Répétitions')}</div>`,
+    emom: `<div style="display:grid;grid-template-columns:1fr 1fr;gap:.75rem">${numberField('intervals','Intervalles validés')}${numberField('reps','Répétitions totales')}</div>`,
+    tabata: `<div style="display:grid;grid-template-columns:1fr 1fr;gap:.75rem">${numberField('intervals','Intervalles réalisés')}${numberField('reps','Répétitions totales')}</div>`,
+    rft: `${numberField('rounds','Tours terminés')}${timeFields}`,
+    'for-load': `<div style="display:grid;grid-template-columns:1fr 1fr;gap:.75rem">${numberField('loadKg','Meilleure charge','kg')}${numberField('successfulAttempts','Tentatives réussies')}</div>`
+  }[format] || '';
+  return `<section style="margin-bottom:1.5rem;padding:1rem;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.16);border-radius:1rem">
+    <div style="margin-bottom:.8rem;font-family:'Barlow Condensed',sans-serif;font-weight:900;font-style:italic;text-transform:uppercase;color:white">${h(workoutFormatLabel(format))} · Ton résultat</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:.75rem">${fields}</div>
+  </section>`;
+}
+
+function readWorkoutScore() {
+  const container = document.getElementById('wod-score-fields');
+  if (!container?.querySelector('[data-score-key]')) return null;
+  const score = {};
+  container.querySelectorAll('[data-score-key]').forEach(input => {
+    if (input.value !== '') score[input.dataset.scoreKey] = Number(input.value);
+  });
+  return Object.keys(score).length ? score : null;
+}
+
+function formatWorkoutScore(score, format) {
+  if (!score || format === 'standard') return '';
+  if (format === 'for-time' || format === 'rft') {
+    const parts = [];
+    if (score.minutes != null || score.seconds != null) {
+      const minutes = Number(score.minutes) || 0;
+      const seconds = String(Number(score.seconds) || 0).padStart(2, '0');
+      parts.push(`${minutes}:${seconds}`);
+    }
+    if (score.rounds != null) parts.push(`${score.rounds} tours`);
+    return parts.join(' · ');
+  }
+  if (format === 'amrap') return `${score.rounds ?? 0} tours + ${score.reps ?? 0} reps`;
+  if (format === 'emom') return `${score.intervals ?? 0} intervalles · ${score.reps ?? 0} reps`;
+  if (format === 'tabata') return `${score.intervals ?? 0} intervalles · ${score.reps ?? 0} reps`;
+  if (format === 'for-load') return `${score.loadKg ?? 0} kg · ${score.successfulAttempts ?? 0} réussite(s)`;
+  return '';
+}
+
+function renderWorkoutScoreForm(session, log) {
+  const fields = document.getElementById('wod-score-fields');
+  if (fields) fields.innerHTML = workoutScoreFields(session.workoutFormat || 'standard');
+  const summary = document.getElementById('wod-score-summary');
+  if (!summary) return;
+  const result = formatWorkoutScore(log?.score, session.workoutFormat || 'standard');
+  summary.innerHTML = result
+    ? `<div style="display:inline-flex;flex-direction:column;gap:.25rem;padding:.75rem 1rem;background:rgba(255,255,255,.1);border-radius:.75rem;color:white"><span style="font-size:.6rem;text-transform:uppercase;opacity:.7">${h(workoutFormatLabel(session.workoutFormat))}</span><strong style="font-size:1.2rem">${h(result)}</strong></div>`
+    : '';
+}
+
+function buildWorkoutLogSnapshot() {
+  const cycle = clientProgram.find(item => item.id === currentSess.cycle);
+  const exercises = cycle ? getSessEx(cycle, currentSess.type) : [];
+  return Object.entries(workoutData || {}).map(([index, result]) => {
+    const exercise = exercises[Number(index)];
+    const loggedSets = result.type === 'same'
+      ? Array(Math.max(1, Number(exercise?.sets) || 3)).fill(result.sets?.[0] || {}).map((set, setIndex) => ({ ...set, kind: `S${setIndex + 1}` }))
+      : (Array.isArray(result.sets) ? result.sets : []);
+    return {
+      exercise: exercise?.name || `Exercice ${Number(index) + 1}`,
+      type: result.type,
+      rpe: result.rpe || null,
+      comment: result.comment || '',
+      sets: loggedSets.map(set => ({ weight: set.weight || 0, reps: set.reps || 0, kind: set.kind || 'Série' }))
+    };
+  });
 }
 
 function calcTonnage() {
@@ -240,4 +378,3 @@ async function saveWorkoutAndPR(cid, key) {
   } catch(e) { console.error('PR save error', e); }
   return tonnage;
 }
-

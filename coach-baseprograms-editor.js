@@ -156,6 +156,23 @@ function bpSyncEditor() {
   if (commentEl) commentEl.value = sp.comment || '';
   const typeEl = document.getElementById('bp-ed-session-type');
   if (typeEl) typeEl.value = sp.type || 'physical';
+  const formatEl = document.getElementById('bp-ed-workout-format');
+  if (formatEl) formatEl.value = sp.workoutFormat || 'standard';
+  const wodConfig = sp.workoutConfig || {};
+  const wodInputs = {
+    'bp-ed-wod-time-cap': 'timeCap',
+    'bp-ed-wod-duration': 'durationMinutes',
+    'bp-ed-wod-rounds': 'rounds',
+    'bp-ed-wod-intervals': 'intervals',
+    'bp-ed-wod-cycle': 'cycleMinutes',
+    'bp-ed-wod-work': 'workSeconds',
+    'bp-ed-wod-rest': 'restSeconds',
+    'bp-ed-wod-attempts': 'attempts'
+  };
+  Object.entries(wodInputs).forEach(([id, key]) => {
+    const input = document.getElementById(id);
+    if (input) input.value = wodConfig[key] ?? '';
+  });
   const energeticEl = document.getElementById('bp-ed-energetic-blocks');
   if (energeticEl) energeticEl.value = formatEnergeticBlocks(sp.energetic?.blocks);
   const terrainEl = document.getElementById('bp-ed-energetic-terrain');
@@ -163,6 +180,7 @@ function bpSyncEditor() {
   if (terrainEl) terrainEl.value = sp.energetic?.terrain || '';
   if (sportEl) sportEl.value = sp.energetic?.sport || '';
   sessionTypeChanged('bp-ed');
+  bpToggleWorkoutFormatFields();
   
   bpSetSessMode(sp.mode || 'circuit', false);
   
@@ -170,6 +188,114 @@ function bpSyncEditor() {
   _bpEdDropdownState = {};
   
   bpRenderEditorExos();
+}
+
+function bpToggleWorkoutFormatFields() {
+  const type = document.getElementById('bp-ed-session-type')?.value || 'physical';
+  const format = document.getElementById('bp-ed-workout-format')?.value || 'standard';
+  const wrapper = document.getElementById('bp-ed-workout-format-wrap');
+  if (wrapper) wrapper.style.display = type === 'physical' ? 'flex' : 'none';
+  const visibleFields = {
+    standard: [],
+    'for-time': ['timeCap'],
+    amrap: ['duration'],
+    emom: ['duration', 'cycle'],
+    tabata: ['intervals', 'work', 'rest'],
+    rft: ['rounds', 'timeCap'],
+    'for-load': ['timeCap', 'attempts']
+  }[format] || [];
+  document.querySelectorAll('#bp-ed-workout-format-fields [data-wod-field]').forEach(field => {
+    field.style.display = type === 'physical' && visibleFields.includes(field.dataset.wodField) ? '' : 'none';
+  });
+}
+
+function bpReadWorkoutConfig() {
+  const format = document.getElementById('bp-ed-workout-format')?.value || 'standard';
+  const includedKeys = {
+    standard: [],
+    'for-time': ['timeCap'],
+    amrap: ['durationMinutes'],
+    emom: ['durationMinutes', 'cycleMinutes'],
+    tabata: ['intervals', 'workSeconds', 'restSeconds'],
+    rft: ['rounds', 'timeCap'],
+    'for-load': ['timeCap', 'attempts']
+  }[format] || [];
+  const values = {
+    timeCap: document.getElementById('bp-ed-wod-time-cap')?.value.trim(),
+    durationMinutes: document.getElementById('bp-ed-wod-duration')?.value,
+    rounds: document.getElementById('bp-ed-wod-rounds')?.value,
+    intervals: document.getElementById('bp-ed-wod-intervals')?.value,
+    cycleMinutes: document.getElementById('bp-ed-wod-cycle')?.value,
+    workSeconds: document.getElementById('bp-ed-wod-work')?.value,
+    restSeconds: document.getElementById('bp-ed-wod-rest')?.value,
+    attempts: document.getElementById('bp-ed-wod-attempts')?.value
+  };
+  return Object.fromEntries(Object.entries(values).filter(([key, value]) => includedKeys.includes(key) && value !== '' && value != null));
+}
+
+function bpPreviewMobileSession() {
+  const type = document.getElementById('bp-ed-session-type')?.value || 'physical';
+  const format = type === 'physical' ? (document.getElementById('bp-ed-workout-format')?.value || 'standard') : 'standard';
+  const config = type === 'physical' ? bpReadWorkoutConfig() : {};
+  const labels = {
+    standard: 'Renforcement', 'for-time': 'For time', amrap: 'AMRAP',
+    emom: 'EMOM', tabata: 'Tabata', rft: 'Rounds for time', 'for-load': 'For load'
+  };
+  const formatDetails = [];
+  if (config.timeCap) formatDetails.push(`Time cap ${config.timeCap}`);
+  if (config.durationMinutes) formatDetails.push(`${config.durationMinutes} min`);
+  if (config.rounds) formatDetails.push(`${config.rounds} tours`);
+  if (config.intervals) formatDetails.push(`${config.intervals} intervalles`);
+  if (config.cycleMinutes) formatDetails.push(`Cycle ${config.cycleMinutes} min`);
+  if (config.workSeconds) formatDetails.push(`${config.workSeconds}s effort`);
+  if (config.restSeconds) formatDetails.push(`${config.restSeconds}s repos`);
+  if (config.attempts) formatDetails.push(`${config.attempts} tentatives`);
+  const exercises = (_bpEditorExos || []).filter(ex => ex.name || ex.desc);
+  const exerciseMarkup = exercises.length ? exercises.map((ex, index) => {
+    const prescription = [
+      ex.sets ? `${bpH(String(ex.sets))} séries` : '',
+      ex.reps ? bpH(String(ex.reps)) : '',
+      ex.tst ? `TST ${bpH(String(ex.tst))}` : ''
+    ].filter(Boolean).join(' · ');
+    return `<div class="client-preview-exercise">
+      <strong>${index + 1}. ${bpH(ex.name || 'Exercice')}</strong><span>${prescription || 'À préciser'}</span>
+      ${ex.desc ? `<p>${bpH(ex.desc)}</p>` : ''}
+      ${ex.comment ? `<small>${bpH(ex.comment)}</small>` : ''}
+    </div>`;
+  }).join('') : '<p class="client-preview-empty">Aucun exercice dans cette séance.</p>';
+  const comment = document.getElementById('bp-ed-sess-comment')?.value.trim() || '';
+  const sess = bpGetEdSess();
+  const cycleId = bpGetEdCycleId();
+  const scorePreview = type === 'physical' && format !== 'standard' && typeof workoutScoreFields === 'function'
+    ? `<div style="pointer-events:none;opacity:.9;background:#111820;padding:.5rem">${workoutScoreFields(format).replace(/<input\b/g, '<input disabled')}</div>`
+    : '';
+  const modalId = 'bp-mobile-session-preview';
+  document.getElementById(modalId)?.remove();
+  document.body.insertAdjacentHTML('beforeend', `
+    <div id="${modalId}" class="modal-bg" role="dialog" aria-modal="true" aria-label="Aperçu mobile de la séance" onclick="this.remove()">
+      <div class="card" style="width:min(100%,460px);max-height:94vh;overflow:auto;padding:1.25rem" onclick="event.stopPropagation()">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;margin-bottom:1rem">
+          <div><span class="musculation-eyebrow">APERÇU NON PUBLIÉ</span><h3 style="margin:.2rem 0 0;font-size:1.15rem">Cycle ${bpH(String(cycleId ?? ''))} · Séance ${bpH(String(sess))}</h3></div>
+          <button class="btn btn-ghost btn-sm" onclick="document.getElementById('${modalId}').remove()">Fermer</button>
+        </div>
+        <div class="client-preview-device">
+          <div class="client-preview-notch"></div>
+          <div class="client-preview-app">
+            <div class="client-preview-top"><b>DELTA</b><small>PROGRAMME PERSONNEL</small></div>
+            <div class="client-preview-session">
+              <div class="client-preview-kicker">${type === 'physical' ? 'SÉANCE' : type === 'energetic' ? 'RÉCUPÉRATION · ÉNERGÉTIQUE' : 'PRÉPARATION MENTALE'}</div>
+              <h5>${bpH(labels[format] || 'Séance')} · ${bpH(sess)}</h5>
+              ${type === 'physical' && format !== 'standard' ? `<div class="client-preview-tags"><span>${bpH(labels[format] || format)}</span>${formatDetails.map(item => `<span>${bpH(item)}</span>`).join('')}</div>` : ''}
+              ${type === 'physical' ? `<section class="client-preview-block"><div><span>PROGRAMME</span><strong>${bpH(_bpSessMode === 'circuit' ? `${document.getElementById('bp-ed-tours')?.value || '3'} tours · repos ${document.getElementById('bp-ed-rest')?.value || '45s'}` : 'Mode classique')}</strong></div>${exerciseMarkup}</section>` : `<section class="client-preview-block">${exercises.length ? exerciseMarkup : '<p class="client-preview-empty">Le protocole s’affichera dans l’espace client après attribution.</p>'}</section>`}
+              ${comment ? `<p class="client-preview-note">${bpH(comment)}</p>` : ''}
+              ${scorePreview}
+            </div>
+            <div class="client-preview-submit">COMMENCER LA SÉANCE</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  `);
 }
 
 function bpSetSessMode(mode, save = false) {
@@ -574,10 +700,17 @@ async function bpSaveFullSession() {
   const tours = toursEl?.value.trim() || '3';
   const comment = commentEl?.value.trim() || '';
   const type = document.getElementById('bp-ed-session-type')?.value || 'physical';
+  const workoutFormat = type === 'physical' ? (document.getElementById('bp-ed-workout-format')?.value || 'standard') : 'standard';
+  const workoutConfig = type === 'physical' ? bpReadWorkoutConfig() : {};
   
   const energeticBlocks = parseEnergeticBlocks(document.getElementById('bp-ed-energetic-blocks')?.value);
   const energetic = type === 'energetic' ? { blocks: energeticBlocks, terrain: document.getElementById('bp-ed-energetic-terrain')?.value || '', sport: document.getElementById('bp-ed-energetic-sport')?.value.trim() || '', source: 'energetique' } : null;
-  const sessionData = { type, rest, tours, mode: _bpSessMode, comment, exercises: JSON.parse(JSON.stringify(_bpEditorExos)), energetic, mental: type === 'mental' ? { protocol: [], journalPrompt: '' } : null };
+  const sessionData = {
+    type, rest, tours, mode: _bpSessMode, comment,
+    workoutFormat, workoutConfig,
+    exercises: JSON.parse(JSON.stringify(_bpEditorExos)),
+    energetic, mental: type === 'mental' ? { protocol: [], journalPrompt: '' } : null
+  };
   
   // Use hierarchy if available
   if (typeof bpGetMicroById === 'function' && window._bpHierarchy) {
@@ -745,7 +878,11 @@ function bpGetSessColor(s) {
 function bpGetSessParams(c, sess) {
   const s = c.sessions?.[sess];
   if (!s || Array.isArray(s)) return { type: 'physical', rest: '45s', tours: '3', mode: 'circuit', comment: '' };
-  return { type: s.type || 'physical', rest: s.rest || '45s', tours: s.tours || '3', mode: s.mode || 'circuit', comment: s.comment || '' };
+  return {
+    type: s.type || 'physical', rest: s.rest || '45s', tours: s.tours || '3',
+    mode: s.mode || 'circuit', comment: s.comment || '',
+    workoutFormat: s.workoutFormat || 'standard', workoutConfig: s.workoutConfig || {}
+  };
 }
 
 function bpGetSessEx(c, sess) {

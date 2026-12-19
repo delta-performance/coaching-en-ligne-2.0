@@ -33,6 +33,8 @@ function _resolveRef(db, segments) {
 window.fdb = {
   doc: (db, ...path) => _resolveRef(db, path),
   collection: (db, ...path) => _resolveRef(db, path),
+  where: (ref, field, operator, value) => ref.where(field, operator, value),
+  limit: (ref, count) => ref.limit(count),
   setDoc: (ref, data) => ref.set(data),
   getDoc: (ref) => ref.get(),
   deleteDoc: (ref) => ref.delete(),

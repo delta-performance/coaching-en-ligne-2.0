@@ -188,8 +188,6 @@ async function sendClientMessage(text) {
     senderName: currentUser.name || 'Client'
   };
   
-  console.log('Sending client message:', messageData);
-  
   try {
     // Utiliser le chemin complet directement
     const docRef = window.fdb.doc(window.db, 'apps', APP_ID, 'clients', clientId, 'chat', 'msg_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9));
@@ -251,7 +249,6 @@ async function loadCoachChat(clientId) {
   const chatRef = window.fdb.collection(window.db, 'apps', APP_ID, 'clients', clientId, 'chat');
   
   chatUnsubscribe = window.fdb.onSnapshot(chatRef, (snapshot) => {
-    console.log('Coach chat snapshot received for', clientId, 'docs count:', snapshot.size);
     chatMessages = [];
     let unreadCount = 0;
     
@@ -307,8 +304,6 @@ async function sendCoachMessage(text) {
     read: false,
     senderName: currentUser?.name || 'Coach'
   };
-  
-  console.log('Sending coach message to', currentChatClientId, ':', messageData);
   
   try {
     // Utiliser le chemin complet directement
@@ -818,33 +813,8 @@ async function renderAllMessages() {
   container.innerHTML = '<p style="color:var(--gold);text-align:center;padding:2rem;font-weight:bold">Chargement en cours...</p>';
   
   try {
-    // Charger d'abord la liste des coachs
-    const coachesRef = window.fdb.collection(window.db, 'apps', APP_ID, 'users');
-    const coachesSnap = await window.fdb.getDocs(coachesRef);
-    const coaches = {};
-    coachesSnap.forEach(doc => {
-      const c = doc.data();
-      console.log('>>> Coach found:', doc.id, c.displayName, c.name, c.email, c.isCoach, c.role);
-      if (c.isCoach || c.role === 'coach' || c.role === 'admin') {
-        coaches[doc.id] = c.displayName || c.name || c.email || 'Coach';
-      }
-    });
-    
-    console.log('>>> Coaches loaded:', Object.keys(coaches).length);
-    console.log('>>> Coaches map:', coaches);
-    
-    console.log('>>> Loading clients from Firestore...');
-    const clientsRef = window.fdb.collection(window.db, 'apps', APP_ID, 'clients');
-    const clientsSnap = await window.fdb.getDocs(clientsRef);
-    console.log('>>> Clients loaded:', clientsSnap.size);
-    
-    const clients = [];
-    clientsSnap.forEach(doc => {
-      const c = { id: doc.id, ...doc.data() };
-      if (!c.archived) clients.push(c);
-    });
-    
-    console.log('>>> Non-archived clients:', clients.length);
+    const coaches = Object.fromEntries((coachesList || []).map(coach => [coach.uid, coach.name]));
+    const clients = (Array.isArray(allClients) ? allClients : []).filter(client => !client.archived);
     
     if (clients.length === 0) {
       container.innerHTML = '<p style="color:var(--muted);text-align:center;padding:2rem">Aucun client trouvé dans Firestore.</p>';

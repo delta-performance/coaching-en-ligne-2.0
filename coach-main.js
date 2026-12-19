@@ -1,25 +1,97 @@
 async function loadAllData() {
   try {
     ensureCoachSelectInClientModal();
-    const snap = await window.fdb.getDocs(window.fdb.collection(window.db,'apps',APP_ID,'clients'));
-    allClients = []; snap.forEach(d => allClients.push({ id:d.id, ...d.data() }));
-    if (isCoachUser()) {
-      allClients = allClients.filter(c => canManageClient(c));
+    const clientsRef = window.fdb.collection(window.db,'apps',APP_ID,'clients');
+    if (isAdminUser()) {
+      const snap = await window.fdb.getDocs(clientsRef);
+      allClients = [];
+      snap.forEach(d => allClients.push({ id:d.id, ...d.data() }));
+    } else if (isCoachUser()) {
+      const assignedQuery = window.fdb.where(clientsRef, 'coachUid', '==', currentUser.uid);
+      const snap = await window.fdb.getDocs(assignedQuery);
+      const clientsById = new Map();
+      snap.forEach(d => clientsById.set(d.id, { id:d.id, ...d.data() }));
+      const managedIds = currentUserAccess?.managedClientIds || currentUser.managedClientIds || [];
+      await Promise.all(managedIds
+        .filter(id => !clientsById.has(id))
+        .map(async id => {
+          try {
+            const doc = await window.fdb.getDoc(window.fdb.doc(window.db,'apps',APP_ID,'clients',id));
+            if (doc.exists) clientsById.set(doc.id, { id:doc.id, ...doc.data() });
+          } catch (_) {}
+        }));
+      allClients = [...clientsById.values()];
+    } else {
+      allClients = [];
     }
-    const gsnap = await window.fdb.getDocs(window.fdb.collection(window.db,'apps',APP_ID,'groups'));
-    allGroups = []; gsnap.forEach(d => allGroups.push({ id:d.id, ...d.data() }));
+    if (isAdminUser()) {
+      const gsnap = await window.fdb.getDocs(window.fdb.collection(window.db,'apps',APP_ID,'groups'));
+      allGroups = []; gsnap.forEach(d => allGroups.push({ id:d.id, ...d.data() }));
+    } else {
+      allGroups = [];
+    }
     const dbsnap = await window.fdb.getDocs(window.fdb.collection(window.db,'apps',APP_ID,'exerciseDb'));
     window.exerciseDb = []; dbsnap.forEach(d => window.exerciseDb.push({ id:d.id, ...d.data() }));
-    const usnap = await window.fdb.getDocs(window.fdb.collection(window.db,'apps',APP_ID,'users'));
-    coachesList = [];
-    usnap.forEach(d => {
-      const u = d.data() || {};
-      if (u.role === 'coach' || u.role === 'admin') coachesList.push({ uid: d.id, role: u.role, name: u.displayName || d.id });
-    });
+    if (isAdminUser()) {
+      const usnap = await window.fdb.getDocs(window.fdb.collection(window.db,'apps',APP_ID,'users'));
+      coachesList = [];
+      usnap.forEach(d => {
+        const u = d.data() || {};
+        if (u.role === 'coach' || u.role === 'admin') coachesList.push({ uid: d.id, role: u.role, name: u.displayName || d.id });
+      });
+    } else {
+      coachesList = currentUser?.uid
+        ? [{ uid: currentUser.uid, role: 'coach', name: currentUser.displayName || currentUser.name || 'Coach' }]
+        : [];
+    }
     renderCoachSelectOptions();
     renderClientsGrid(); populateGroupSelects(); populateTransferSelects();
     renderGroupes();
+    const restoreOwner = currentUser?.uid || currentUser?.id || null;
+    if (currentUser?.isCoach && window._coachLastClientRestoreOwner !== restoreOwner) {
+      window._coachLastClientRestoreOwner = restoreOwner;
+      try {
+        const savedClientId = localStorage.getItem(`delta-last-client:${encodeURIComponent(currentUser.uid || currentUser.id || 'coach')}`);
+        if (savedClientId && allClients.some(client => String(client.id) === savedClientId && canManageClient(client))) {
+          setTimeout(() => openClientFiche(savedClientId), 0);
+        }
+      } catch (e) {}
+    }
   } catch(e) { console.error(e); toast('Erreur chargement','e'); }
+}
+
+function musculationWorkspaceStateKey(clientId = currentClient?.id) {
+  const owner = currentUser?.uid || currentUser?.id || 'coach';
+  return clientId ? `delta-musculation:${encodeURIComponent(owner)}:${encodeURIComponent(clientId)}` : null;
+}
+
+function saveMusculationWorkspaceState() {
+  const key = musculationWorkspaceStateKey(window._musculationClientId || currentClient?.id);
+  if (!key) return;
+  try {
+    localStorage.setItem(key, JSON.stringify({
+      expandedMacros: [...(window._musculationExpandedMacros || [])],
+      expandedMesos: [...(window._musculationExpandedMesos || [])],
+      expandedMicros: [...(window._musculationExpandedMicros || [])],
+      macroId: window._hierarchy?.currentMacro ?? null,
+      mesoId: window._hierarchy?.currentMeso ?? null,
+      microId: window._hierarchy?.currentMicro ?? null,
+      session: typeof getEdSess === 'function' ? getEdSess() : null,
+      folderLevel: window._musculationFolderLevel || 'macros',
+      location: !document.getElementById('musculation-editor-view')?.classList.contains('hidden')
+        ? 'editor'
+        : !document.getElementById('sub-muscu-suivi')?.classList.contains('hidden') ? 'suivi' : 'planif'
+    }));
+    if (currentUser?.isCoach && currentClient?.id) {
+      localStorage.setItem(`delta-last-client:${encodeURIComponent(currentUser.uid || currentUser.id || 'coach')}`, String(currentClient.id));
+    }
+  } catch (e) {}
+}
+
+function readMusculationWorkspaceState(clientId) {
+  const key = musculationWorkspaceStateKey(clientId);
+  if (!key) return {};
+  try { return JSON.parse(localStorage.getItem(key) || '{}'); } catch (e) { return {}; }
 }
 
 function ensureCoachSelectInClientModal() {
@@ -98,17 +170,26 @@ function renderClientsGrid() {
 async function openClientFiche(clientId) {
   const c = allClients.find(x => x.id === clientId); if (!c || !canManageClient(c)) return;
   currentClient = c;
+  try {
+    localStorage.setItem(`delta-last-client:${encodeURIComponent(currentUser?.uid || currentUser?.id || 'coach')}`, String(clientId));
+  } catch (e) {}
   document.getElementById('fiche-client-name').innerText = c.name||c.code;
   document.getElementById('fiche-client-code').innerText = 'CODE: '+(c.code||'—');
   document.getElementById('ctab-fiche').style.display = '';
   switchCoachTab('fiche');
-  switchSubTab('profile');
   await loadClientData(clientId);
   await loadClientPR();
   await loadClientDocuments();
   await loadWeightHistory();
   
-  rebuildEditorSelects(); populateVisuSelect();
+  rebuildEditorSelects();
+  const savedWorkspace = readMusculationWorkspaceState(clientId);
+  const isSameWorkspace = String(window._musculationClientId) === String(clientId);
+  if (isSameWorkspace && savedWorkspace.location === 'suivi') switchSubTab('muscu-suivi');
+  else if (isSameWorkspace && savedWorkspace.location === 'editor' &&
+      !document.getElementById('musculation-editor-view')?.classList.contains('hidden')) {
+    openMusculationSession(savedWorkspace.microId, savedWorkspace.session, savedWorkspace.macroId, savedWorkspace.mesoId);
+  } else switchSubTab('musculation');
   
   // Afficher le bouton de chat flottant pour ce client
   if (typeof showCoachChatButton === 'function') showCoachChatButton(clientId);
@@ -132,26 +213,23 @@ async function deleteClient(clientId) {
   try {
     // Supprimer toutes les collections de données du client
     const clientRef = window.fdb.collection(window.db,'apps',APP_ID,'clients',clientId);
+    const client = allClients.find(c => c.id === clientId);
     
-    // Supprimer les logs
-    const logsSnap = await window.fdb.getDocs(clientRef.collection('logs'));
-    const deletePromises = logsSnap.docs.map(doc => window.fdb.deleteDoc(doc.ref));
-    
-    // Supprimer les sous-collections connues
-    const subCollections = ['data', 'documents'];
+    const deletePromises = [];
+    const subCollections = ['logs', 'chat', 'nutritionEntries', 'photos', 'data', 'documents'];
     for (const subCol of subCollections) {
       const subSnap = await window.fdb.getDocs(clientRef.collection(subCol));
       deletePromises.push(...subSnap.docs.map(doc => window.fdb.deleteDoc(doc.ref)));
     }
-    
-    // Attendre la suppression de toutes les sous-collections
     await Promise.all(deletePromises);
+    if (client?.code) {
+      await window.fdb.deleteDoc(window.fdb.doc(window.db,'apps',APP_ID,'accessCodes',client.code));
+    }
     
     // Supprimer le document client principal
     await window.fdb.deleteDoc(window.fdb.doc(window.db,'apps',APP_ID,'clients',clientId));
     
     // Si le client a un compte Firebase Auth, le supprimer aussi
-    const client = allClients.find(c => c.id === clientId);
     if (client?.authUid && isAdminUser()) {
       try {
         const sec = window.getSecondaryAuth();
@@ -172,12 +250,19 @@ async function deleteClient(clientId) {
   }
 }
 
+function generateClientAccessCode() {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const values = new Uint8Array(12);
+  crypto.getRandomValues(values);
+  return Array.from(values, value => alphabet[value & 31]).join('');
+}
+
 async function createClient() {
   if (!currentUser || !currentUser.isCoach) return;
   const name = document.getElementById('nc-prenom').value.trim();
   const email = document.getElementById('nc-email')?.value.trim().toLowerCase() || '';
   const password = document.getElementById('nc-password')?.value || '';
-  const code = document.getElementById('nc-code').value.trim().toUpperCase();
+  const code = document.getElementById('nc-code').value.trim().toUpperCase() || generateClientAccessCode();
   const objectif = document.getElementById('nc-objectif').value.trim();
   const phone = document.getElementById('nc-phone')?.value.trim() || '';
   const group = document.getElementById('nc-group').value;
@@ -185,6 +270,7 @@ async function createClient() {
   
   if (!name || !email || !password) { toast('Nom, email et mot de passe requis','w'); return; }
   if (password.length < 6) { toast('Mot de passe : minimum 6 caractères','w'); return; }
+  if (!/^[A-Z0-9]{8,32}$/.test(code)) { toast('Le code doit contenir 8 à 32 lettres ou chiffres','w'); return; }
   if (code && allClients.find(c => c.code === code)) { toast('Code déjà utilisé','w'); return; }
   if (allClients.find(c => String(c.email || '').toLowerCase() === email)) { toast('Email déjà utilisé','w'); return; }
   
@@ -197,7 +283,6 @@ async function createClient() {
     toast(e.code === 'auth/email-already-in-use' ? 'Cet email existe déjà dans Firebase' : (e.message || 'Impossible de créer le compte client'), 'e');
     return;
   }
-  
   const clientPayload = {
     name, email, authUid,
     phone,
@@ -209,7 +294,21 @@ async function createClient() {
     createdAt:new Date().toISOString()
   };
   
-  await window.fdb.setDoc(window.fdb.doc(window.db,'apps',APP_ID,'clients',newId), clientPayload);
+  try {
+    const clientRef = window.fdb.doc(window.db,'apps',APP_ID,'clients',newId);
+    const codeRef = window.fdb.doc(window.db,'apps',APP_ID,'accessCodes',code);
+    await window.db.runTransaction(async transaction => {
+      const existingCode = await transaction.get(codeRef);
+      if (existingCode.exists) throw new Error('Code déjà utilisé');
+      transaction.set(codeRef, { clientId: newId, createdAt: clientPayload.createdAt });
+      transaction.set(clientRef, clientPayload);
+    });
+  } catch (error) {
+    console.error('Erreur création du profil client.', error);
+    try { await deleteSecondaryAuthAccount(email, password); } catch (_) {}
+    toast(error.message || 'Impossible de créer le profil client.', 'e');
+    return;
+  }
   
   // Crée automatiquement Cycle 1 sans séance
   const initProg = [{
@@ -251,7 +350,7 @@ async function createClient() {
   closeModal('modal-add-client');
   ['nc-prenom','nc-email','nc-phone','nc-password','nc-code','nc-objectif'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
   const pwdEl = document.getElementById('nc-password'); if (pwdEl) pwdEl.type = 'password';
-  toast(h(name) + ' créé ! Identifiants : ' + h(email) + ' / ' + h(password), 's', 10000);
+  toast(h(name) + ' créé ! Identifiants : ' + h(email) + ' / ' + h(password) + ' · Code : ' + h(code), 's', 10000);
   if (typeof crmAfterClientCreated === 'function') crmAfterClientCreated(email, newId);
   await loadAllData();
 }
@@ -498,6 +597,10 @@ async function renderAllMessages() {
 
 function switchCoachTab(tab) {
   console.log('>>> switchCoachTab called with:', tab);
+  if (tab === 'clients' && _editorDirty) {
+    _confirmLeaveEditor(() => switchCoachTab(tab));
+    return;
+  }
   
   console.log('>>> Step 1: Checking admin');
   if (!isAdminUser() && ['groupes','transfer','database','coachs','baseprograms'].includes(tab)) {
@@ -632,33 +735,645 @@ function _cancelLeaveEditor() {
 }
 
 function switchSubTab(tab) {
-  if (tab !== 'editor' && _editorDirty) { _confirmLeaveEditor(() => _doSwitchSubTab(tab)); return; }
+  const isProgramTab = tab === 'musculation' || tab === 'energetique';
+  const musculationView = document.getElementById('sub-musculation');
+  const editorView = document.getElementById('musculation-editor-view');
+  if (isProgramTab && musculationView && !musculationView.classList.contains('hidden') &&
+      window._programDiscipline === tab &&
+      window._musculationClientId === currentClient?.id && editorView && !editorView.classList.contains('hidden')) {
+    closeMusculationEditor();
+    return;
+  }
+  if (tab === 'cycles') { toggleMusculationCycles(true); return; }
+  if (tab === 'visu') { openClientAppPreview(); return; }
+  if (tab === 'editor') {
+    openMusculationSession(getEdCycleId(), getEdSess(), window._hierarchy?.currentMacro, window._hierarchy?.currentMeso);
+    return;
+  }
+  if (['records','progression','logs'].includes(tab)) {
+    const openTracking = () => {
+      _doSwitchSubTab('muscu-suivi');
+      openMusculationPerformance(tab);
+    };
+    if (_editorDirty) _confirmLeaveEditor(openTracking);
+    else openTracking();
+    return;
+  }
+  if (tab !== 'editor' && tab !== 'musculation' && _editorDirty) { _confirmLeaveEditor(() => _doSwitchSubTab(tab)); return; }
   _doSwitchSubTab(tab);
 }
 
 function _doSwitchSubTab(tab) {
-  ['logs','cycles','editor','visu','profile','records','progression','documents','chat'].forEach(t => {
+  if (['cycles','editor','visu'].includes(tab)) tab = 'musculation';
+  if (['records','progression','logs'].includes(tab)) tab = 'muscu-suivi';
+  const programDiscipline = tab === 'energetique' ? 'energetique' : 'musculation';
+  if (window._musculationClientId && !window._restoringMusculationLocation) saveMusculationWorkspaceState();
+  const musculationView = document.getElementById('sub-musculation');
+  if ((tab === 'musculation' || tab === 'energetique') && musculationView &&
+      !musculationView.classList.contains('hidden') && window._musculationClientId === currentClient?.id &&
+      window._programDiscipline === programDiscipline) return;
+  window._programDiscipline = programDiscipline;
+  ['musculation','muscu-suivi','profile','documents','nutrition','chat'].forEach(t => {
     const el = document.getElementById('sub-'+t); if (!el) return;
-    if (t==='cycles') { el.style.display=(t===tab)?'flex':'none'; el.classList.toggle('hidden',t!==tab); }
-    else { el.classList.toggle('hidden',t!==tab); }
-    const btn = document.getElementById('stab-'+t); if (btn) btn.className = 'sub-tab-pill '+(t===tab?'on':'off');
+    el.classList.toggle('hidden', t === 'musculation' ? !['musculation','energetique'].includes(tab) : t !== tab);
+    const btn = document.getElementById('stab-'+t);
+    if (btn) btn.className = 'sub-tab-pill '+(t===tab?'on':'off');
   });
-  if (tab==='logs') renderLogs();
-  if (tab==='cycles') { loadHierarchy().then(() => renderHierarchy()); }
-  if (tab==='editor') { loadHierarchy().then(() => { renderHierarchySelectors(); rebuildEditorSelects(); syncEditor(); }); }
-  if (tab==='visu') { loadHierarchy().then(() => { populateVisuSelect(); renderVisu(); }); }
+  const energeticTab = document.getElementById('stab-energetique');
+  if (energeticTab) energeticTab.className = 'sub-tab-pill '+(tab==='energetique'?'on':'off');
+  const title = document.getElementById('program-discipline-title');
+  const eyebrow = document.getElementById('program-discipline-eyebrow');
+  const planifTitle = document.getElementById('program-planif-title');
+  const planifEyebrow = document.getElementById('program-planif-eyebrow');
+  const planifDescription = document.getElementById('program-planif-description');
+  const isEnergetic = programDiscipline === 'energetique';
+  if (title) title.textContent = isEnergetic ? 'Énergétique' : 'Musculation';
+  if (eyebrow) eyebrow.textContent = isEnergetic ? 'PLANIFICATION · ÉNERGÉTIQUE' : 'PLANIFICATION · MUSCULATION';
+  if (planifTitle) planifTitle.textContent = isEnergetic ? 'Planification énergétique' : 'Planification';
+  if (planifEyebrow) planifEyebrow.textContent = isEnergetic ? 'PLANIF · ÉNERGÉTIQUE' : 'PLANIF · MUSCULATION';
+  if (planifDescription) planifDescription.textContent = isEnergetic
+    ? 'Construis tes séances par blocs, avec volumes, intensités et récupérations inspirés de SCApp.'
+    : 'Déplie les cycles; les cartes ouvrent l’application client en lecture seule.';
+  musculationView?.classList.toggle('energetic-theme', isEnergetic);
+  if (tab === 'musculation' || tab === 'energetique') {
+    initMusculationWorkspace();
+    if (window._programDiscipline === 'energetique') {
+      document.getElementById('musculation-editor-view')?.classList.add('hidden');
+      document.getElementById('musculation-planif-view')?.classList.remove('hidden');
+    }
+    const previousClientId = window._musculationClientId;
+    const loadingClientId = currentClient?.id || null;
+    const changedClient = String(previousClientId) !== String(loadingClientId);
+    const savedState = readMusculationWorkspaceState(loadingClientId);
+    if (Object.keys(savedState).length || changedClient) {
+      window._musculationExpandedMacros = new Set((savedState.expandedMacros || []).map(String));
+      window._musculationExpandedMesos = new Set((savedState.expandedMesos || []).map(String));
+      window._musculationExpandedMicros = new Set((savedState.expandedMicros || []).map(String));
+    }
+    if (changedClient) {
+      window._musculationPreviewSession = null;
+      window._visuClientPreview = false;
+      document.getElementById('sub-visu')?.classList.add('hidden');
+      document.getElementById('musculation-preview-slot')?.classList.add('hidden');
+      document.getElementById('musculation-program-grid')?.classList.remove('with-preview');
+    }
+    document.getElementById('musculation-planif-view')?.classList.remove('hidden');
+    document.getElementById('musculation-editor-view')?.classList.add('hidden');
+    if (changedClient) {
+      window._musculationFolderLevel = 'macros';
+      if (window._hierarchy) {
+        window._hierarchy.currentMacro = null;
+        window._hierarchy.currentMeso = null;
+        window._hierarchy.currentMicro = null;
+      }
+    }
+    window._musculationClientId = loadingClientId;
+    loadHierarchy().then(() => {
+      if ((currentClient?.id || null) !== loadingClientId) return;
+      const restored = readMusculationWorkspaceState(loadingClientId);
+      const macros = typeof getAllMacros === 'function' ? getAllMacros() : [];
+      const macro = macros.find(item => String(item.id) === String(restored.macroId));
+      const meso = macro?.mesos?.find(item => String(item.id) === String(restored.mesoId));
+      const micro = meso?.micros?.find(item => String(item.id) === String(restored.microId));
+      if (window._hierarchy) {
+        window._hierarchy.currentMacro = micro ? macro.id : null;
+        window._hierarchy.currentMeso = micro ? meso.id : null;
+        window._hierarchy.currentMicro = micro ? micro.id : null;
+      }
+      window._musculationFolderLevel = micro ? 'sessions' : 'macros';
+      if (micro) {
+        _edSelectedCycle = micro.id;
+        const sessions = window._programDiscipline === 'energetique' ? getAllEnergeticSessions(micro) : getAllSessions(micro);
+        const fallbackSession = window._programDiscipline === 'energetique' ? 'E1' : 'A';
+        _edSelectedSess = sessions.includes(restored.session) ? restored.session : (sessions[0] || fallbackSession);
+      }
+      renderHierarchy();
+      rebuildEditorSelects();
+      syncEditor();
+      updateMusculationContext();
+      renderMusculationOverview();
+      if (window._visuClientPreview) renderCoachClientPreview();
+      saveMusculationWorkspaceState();
+      if (changedClient && restored.location === 'suivi') {
+        window._restoringMusculationLocation = true;
+        _doSwitchSubTab('muscu-suivi');
+        window._restoringMusculationLocation = false;
+      } else if (changedClient && restored.location === 'editor' && micro) {
+        openMusculationSession(micro.id, _edSelectedSess, macro.id, meso.id);
+      }
+    });
+  }
+  if (tab === 'muscu-suivi') {
+    initMusculationWorkspace();
+    if (window._visuClientPreview) toggleMusculationPreview(false);
+    renderClientPR();
+    renderClientProgression();
+    renderLogs();
+    updateMusculationPerformanceMeta();
+    saveMusculationWorkspaceState();
+  }
   if (tab==='profile') renderClientProfile();
-  if (tab==='records') renderClientPR();
-  if (tab==='progression') renderClientProgression();
   if (tab==='documents') renderDocumentsTab();
+  if (tab==='nutrition' && typeof renderCoachNutrition === 'function') renderCoachNutrition();
   if (tab==='chat') { /* Chat panel is handled separately via openCoachChat() */ }
+}
+
+function initMusculationWorkspace() {
+  const move = (id, slotId, keepHidden = false) => {
+    const node = document.getElementById(id);
+    const slot = document.getElementById(slotId);
+    if (!node || !slot || node.parentElement === slot) return;
+    slot.appendChild(node);
+    node.classList.toggle('hidden', keepHidden);
+  };
+  move('sub-editor', 'musculation-editor-slot');
+  move('sub-visu', 'musculation-preview-slot', true);
+  move('sub-records', 'musculation-records-slot');
+  move('sub-progression', 'musculation-progression-slot');
+  move('sub-logs', 'musculation-logs-slot');
+  const editor = document.getElementById('sub-editor');
+  if (editor && editor.dataset.previewBound !== '1') {
+    editor.dataset.previewBound = '1';
+    ['input','change','click'].forEach(type => editor.addEventListener(type, () => {
+      if (window._visuClientPreview) requestAnimationFrame(renderCoachClientPreview);
+    }));
+  }
+}
+
+function toggleMusculationCycles(open) {
+  const showPlanif = () => {
+    document.getElementById('musculation-editor-view')?.classList.add('hidden');
+    document.getElementById('musculation-planif-view')?.classList.remove('hidden');
+    renderMusculationOverview();
+    document.getElementById('musculation-planif-view')?.scrollIntoView({ behavior:'smooth', block:'start' });
+  };
+  if (document.getElementById('sub-musculation')?.classList.contains('hidden')) _doSwitchSubTab('musculation');
+  if (!document.getElementById('musculation-editor-view')?.classList.contains('hidden') && _editorDirty) _confirmLeaveEditor(showPlanif);
+  else showPlanif();
+}
+
+async function addMusculationMacro() {
+  const id = await addMacroCycle();
+  window._musculationExpandedMacros ||= new Set();
+  if (id != null) window._musculationExpandedMacros.add(String(id));
+  saveMusculationWorkspaceState();
+  renderMusculationOverview();
+}
+
+async function addMusculationMeso(macroId) {
+  const id = await addMesoCycle(macroId);
+  window._musculationExpandedMacros ||= new Set();
+  window._musculationExpandedMesos ||= new Set();
+  window._musculationExpandedMacros.add(String(macroId));
+  if (id != null) window._musculationExpandedMesos.add(`${macroId}-${id}`);
+  saveMusculationWorkspaceState();
+  renderMusculationOverview();
+}
+
+async function addMusculationMicro(macroId, mesoId) {
+  const id = await addMicroCycle(macroId, mesoId);
+  window._musculationExpandedMacros ||= new Set();
+  window._musculationExpandedMesos ||= new Set();
+  window._musculationExpandedMicros ||= new Set();
+  window._musculationExpandedMacros.add(String(macroId));
+  window._musculationExpandedMesos.add(`${macroId}-${mesoId}`);
+  if (id != null) window._musculationExpandedMicros.add(`${macroId}-${mesoId}-${id}`);
+  saveMusculationWorkspaceState();
+  renderMusculationOverview();
+}
+
+function renameMusculationMacro(id) {
+  const item = getMacroById(id);
+  const value = window.prompt('Nom du macrocycle', item?.name || '');
+  if (item && value != null && value.trim()) renameMacroCycle(id, value.trim());
+}
+
+function renameMusculationMeso(macroId, id) {
+  const item = getMesoById(macroId, id);
+  const value = window.prompt('Nom du mésocycle', item?.name || '');
+  if (item && value != null && value.trim()) renameMesoCycle(macroId, id, value.trim());
+}
+
+function renameMusculationMicro(macroId, mesoId, id) {
+  const item = getMicroById(macroId, mesoId, id);
+  const value = window.prompt('Objectif du microcycle', item?.focus || '');
+  if (item && value != null && value.trim()) renameMicroCycle(macroId, mesoId, id, value.trim());
+}
+
+function _selectMusculationSessionContext(macroId, mesoId, microId, session, discipline = 'musculation') {
+  const macro = (typeof getAllMacros === 'function' ? getAllMacros() : []).find(item => String(item.id) === String(macroId));
+  const meso = macro?.mesos?.find(item => String(item.id) === String(mesoId));
+  const micro = meso?.micros?.find(item => String(item.id) === String(microId));
+  if (!micro) return null;
+  window._hierarchy.currentMacro = macro.id;
+  window._hierarchy.currentMeso = meso.id;
+  window._hierarchy.currentMicro = micro.id;
+  window._musculationFolderLevel = 'sessions';
+  _edSelectedCycle = micro.id;
+  const sessions = discipline === 'energetique' ? getAllEnergeticSessions(micro) : getAllSessions(micro);
+  _edSelectedSess = session || sessions[0] || (discipline === 'energetique' ? 'E1' : 'A');
+  rebuildEditorSelects();
+  syncEditor();
+  updateMusculationContext();
+  saveMusculationWorkspaceState();
+  return micro;
+}
+
+function openMusculationAddSession(macroId, mesoId, microId) {
+  const open = () => {
+    if (_selectMusculationSessionContext(macroId, mesoId, microId) && typeof openAddSessModal === 'function') openAddSessModal();
+  };
+  if (_editorDirty) _confirmLeaveEditor(open);
+  else open();
+}
+
+function openEnergeticAddSession(macroId, mesoId, microId) {
+  const create = async () => {
+    const micro = _selectMusculationSessionContext(macroId, mesoId, microId, null, 'energetique');
+    if (!micro) return;
+    const existing = getAllEnergeticSessions(micro);
+    const nextNumber = existing.reduce((max, key) => Math.max(max, Number(String(key).match(/^E(\d+)$/i)?.[1] || 0)), 0) + 1;
+    const session = `E${nextNumber}`;
+    micro.sessions ||= {};
+    micro.sessions[session] = {
+      type: 'energetic', rest: '', tours: '', mode: 'circuit', comment: '', exercises: [], blocks: [],
+      energetic: { blocks: [], terrain: '', sport: '', title: '', durationMin: '', source: 'energetique' }
+    };
+    micro.energeticSessions_active ||= [];
+    micro.energeticSessions_active.push(session);
+    micro.energeticSessions_active.sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
+    await saveHierarchy();
+    syncClientProgram();
+    _edSelectedSess = session;
+    rebuildEditorSelects();
+    openMusculationSession(microId, session, macroId, mesoId);
+  };
+  if (_editorDirty) _confirmLeaveEditor(create);
+  else create();
+}
+
+function duplicateMusculationSession(macroId, mesoId, microId, session) {
+  const duplicate = async () => {
+    const isEnergetic = /^E\d+$/i.test(String(session));
+    const micro = _selectMusculationSessionContext(macroId, mesoId, microId, session, isEnergetic ? 'energetique' : 'musculation');
+    if (!micro) return;
+    if (isEnergetic) {
+      const max = getAllEnergeticSessions(micro).reduce((value, key) => Math.max(value, Number(String(key).match(/\d+/)?.[0] || 0)), 0);
+      const next = `E${max + 1}`;
+      micro.sessions ||= {};
+      micro.sessions[next] = JSON.parse(JSON.stringify(micro.sessions[session] || {}));
+      micro.energeticSessions_active ||= [];
+      micro.energeticSessions_active.push(next);
+      micro.energeticSessions_active.sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
+      await saveHierarchy();
+      syncClientProgram();
+      renderMusculationOverview();
+      toast(`Séance ${session} dupliquée en ${next}`, 's');
+      return;
+    }
+    if (typeof syncClientProgram === 'function') syncClientProgram();
+    visuDupSession(microId, session);
+  };
+  if (_editorDirty) _confirmLeaveEditor(duplicate);
+  else duplicate();
+}
+
+function previewMusculationSession(macroId, mesoId, microId, session) {
+  const panel = document.getElementById('sub-visu');
+  const isOpen = !!panel && !panel.classList.contains('hidden');
+  const sameSession = String(window._hierarchy?.currentMacro) === String(macroId) &&
+    String(window._hierarchy?.currentMeso) === String(mesoId) &&
+    String(window._hierarchy?.currentMicro) === String(microId) &&
+    getEdSess() === session;
+  if (isOpen && sameSession) {
+    toggleMusculationPreview(false);
+    return;
+  }
+  const showPreview = () => {
+    if (!_selectMusculationSessionContext(macroId, mesoId, microId, session)) return;
+    window._musculationPreviewSession = { macroId, mesoId, microId, session };
+    document.getElementById('musculation-editor-view')?.classList.add('hidden');
+    document.getElementById('musculation-planif-view')?.classList.remove('hidden');
+    toggleMusculationPreview(true);
+  };
+  if (_editorDirty) _confirmLeaveEditor(showPreview);
+  else showPreview();
+}
+
+function guardClientAppPreviewEvent(event) {
+  if (!window._clientAppPreviewMode) return;
+  if (event.type === 'submit') {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    return;
+  }
+  const target = event.target?.closest?.('button,a,input,textarea,select,[onclick],.accordion-header-macro,.accordion-header-meso');
+  if (!target) return;
+  const action = target.getAttribute('onclick') || '';
+  const allowed = target.id?.startsWith('ctab-') ||
+    target.classList.contains('cycle-sess-btn') ||
+    target.classList.contains('accordion-header-macro') ||
+    target.classList.contains('accordion-header-meso') ||
+    /switchClientTab|handleSess|closeDetail|toggleArchive\(|openDocument/.test(action);
+  if (target.matches('input,textarea,select') || !allowed) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (typeof target.blur === 'function') target.blur();
+  }
+}
+
+function openClientAppPreview(macroId, mesoId, microId, session) {
+  if (!currentUser?.isCoach || !currentClient?.id) {
+    toast('Sélectionne un client pour afficher son application.', 'i');
+    return;
+  }
+  const overlay = document.getElementById('client-app-preview-overlay');
+  const mount = document.getElementById('client-app-preview-mount');
+  const view = document.getElementById('view-client');
+  if (!overlay || !mount || !view) return;
+  if (macroId != null && mesoId != null && microId != null) {
+    window._hierarchy ||= {};
+    window._hierarchy.currentMacro = macroId;
+    window._hierarchy.currentMeso = mesoId;
+    window._hierarchy.currentMicro = microId;
+    window._musculationFolderLevel = 'sessions';
+    _edSelectedCycle = microId;
+    if (session != null) _edSelectedSess = session;
+    saveMusculationWorkspaceState();
+  }
+  if (!window._clientAppPreviewParent) {
+    window._clientAppPreviewParent = view.parentNode;
+    window._clientAppPreviewNextSibling = view.nextSibling;
+    window._clientAppPreviewWasHidden = view.classList.contains('hidden');
+    window._clientAppPreviewScrollY = window.scrollY;
+  }
+  if (view.parentNode !== mount) mount.appendChild(view);
+  view.classList.remove('hidden');
+  if (!view.dataset.previewGuardBound) {
+    view.dataset.previewGuardBound = '1';
+    view.addEventListener('click', guardClientAppPreviewEvent, true);
+    view.addEventListener('input', guardClientAppPreviewEvent, true);
+    view.addEventListener('change', guardClientAppPreviewEvent, true);
+    view.addEventListener('submit', guardClientAppPreviewEvent, true);
+  }
+  window._clientAppPreviewMode = true;
+  document.body.classList.add('client-app-preview-mode');
+  const title = document.getElementById('client-app-preview-title');
+  if (title) title.textContent = `${currentClient.name || currentClient.code || 'Client'} · application client`;
+  const greeting = document.getElementById('client-greeting');
+  if (greeting) greeting.textContent = `SALUT, ${(currentClient.name || currentClient.code || 'CLIENT').split(' ')[0].toUpperCase()}.`;
+  if (typeof closeDetail === 'function') closeDetail();
+  if (typeof switchClientTab === 'function') switchClientTab('programme');
+  if (typeof renderClientGrid === 'function') renderClientGrid();
+  overlay.classList.remove('hidden');
+  if (microId != null && session != null && typeof openDetail === 'function') {
+    currentSess = { cycle: microId, type: session, macroId, mesoId };
+    openDetail();
+  }
+}
+
+function closeClientAppPreview() {
+  const overlay = document.getElementById('client-app-preview-overlay');
+  const mount = document.getElementById('client-app-preview-mount');
+  const view = document.getElementById('view-client');
+  if (!overlay || !mount || !view || overlay.classList.contains('hidden')) return;
+  if (typeof closeDetail === 'function') closeDetail();
+  const parent = window._clientAppPreviewParent;
+  if (parent) {
+    const next = window._clientAppPreviewNextSibling;
+    if (next?.parentNode === parent) parent.insertBefore(view, next);
+    else parent.appendChild(view);
+  }
+  view.classList.toggle('hidden', !!window._clientAppPreviewWasHidden);
+  overlay.classList.add('hidden');
+  document.body.classList.remove('client-app-preview-mode');
+  if (Number.isFinite(window._clientAppPreviewScrollY)) {
+    requestAnimationFrame(() => window.scrollTo(0, window._clientAppPreviewScrollY));
+  }
+  window._clientAppPreviewMode = false;
+  window._clientAppPreviewParent = null;
+  window._clientAppPreviewNextSibling = null;
+  window._clientAppPreviewWasHidden = null;
+  window._clientAppPreviewScrollY = null;
+}
+
+function openMusculationFolder(level, macroId, mesoId, microId) {
+  const navigate = () => {
+    const hierarchy = window._hierarchy;
+    if (!hierarchy) return;
+    const macros = typeof getAllMacros === 'function' ? getAllMacros() : [];
+
+    if (level === 'macros') {
+      hierarchy.currentMacro = hierarchy.currentMeso = hierarchy.currentMicro = null;
+    } else {
+      const macro = macros.find(item => String(item.id) === String(macroId));
+      if (!macro) {
+        window._musculationFolderLevel = 'macros';
+        renderMusculationOverview();
+        return;
+      }
+      hierarchy.currentMacro = macro.id;
+      if (level === 'mesos') {
+        hierarchy.currentMeso = hierarchy.currentMicro = null;
+      } else {
+        const meso = (macro.mesos || []).find(item => String(item.id) === String(mesoId));
+        if (!meso) {
+          window._musculationFolderLevel = 'mesos';
+          renderMusculationOverview();
+          return;
+        }
+        hierarchy.currentMeso = meso.id;
+        if (level === 'micros') hierarchy.currentMicro = null;
+        if (level === 'sessions') {
+          const micro = (meso.micros || []).find(item => String(item.id) === String(microId));
+          if (!micro) {
+            window._musculationFolderLevel = 'micros';
+            renderMusculationOverview();
+            return;
+          }
+          hierarchy.currentMicro = micro.id;
+          _edSelectedCycle = micro.id;
+          const sessions = typeof getAllSessions === 'function' ? getAllSessions(micro) : [];
+          _edSelectedSess = micro.sessions_active?.[0] || (sessions.includes(_edSelectedSess) ? _edSelectedSess : sessions[0]) || 'A';
+          rebuildEditorSelects();
+          syncEditor();
+        }
+      }
+    }
+
+    window._musculationFolderLevel = level;
+    const cycleManager = document.getElementById('musculation-cycles-details');
+    if (cycleManager) cycleManager.open = false;
+    document.getElementById('musculation-editor-view')?.classList.add('hidden');
+    document.getElementById('musculation-planif-view')?.classList.remove('hidden');
+    updateMusculationContext();
+    renderMusculationOverview();
+  };
+  if (_editorDirty) _confirmLeaveEditor(navigate);
+  else navigate();
+}
+
+function openMusculationSession(cycleId, session, macroId, mesoId) {
+  if (cycleId == null || !session) return;
+  const editorView = document.getElementById('musculation-editor-view');
+  const editorVisible = !!editorView && !editorView.classList.contains('hidden');
+  if (editorVisible && window._visuClientPreview) toggleMusculationPreview(false);
+  if (editorVisible && String(getEdCycleId()) === String(cycleId) && getEdSess() === session) return;
+  const open = () => {
+    let resolvedMacro = macroId || window._hierarchy?.currentMacro;
+    let resolvedMeso = mesoId || window._hierarchy?.currentMeso;
+    let resolvedCycleId = cycleId;
+    if (typeof getAllMacros === 'function') {
+      const macros = getAllMacros();
+      let macro = macros.find(item => String(item.id) === String(resolvedMacro));
+      let meso = macro?.mesos?.find(item => String(item.id) === String(resolvedMeso));
+      let micro = meso?.micros?.find(item => String(item.id) === String(cycleId));
+      if (!micro) {
+        for (const candidate of macros) {
+          const candidateMeso = (candidate.mesos || []).find(item => (item.micros || []).some(itemMicro => String(itemMicro.id) === String(cycleId)));
+          const candidateMicro = candidateMeso?.micros?.find(item => String(item.id) === String(cycleId));
+          if (candidateMicro) {
+            macro = candidate;
+            meso = candidateMeso;
+            micro = candidateMicro;
+            break;
+          }
+        }
+      }
+      if (micro) {
+        resolvedMacro = macro.id;
+        resolvedMeso = meso.id;
+        resolvedCycleId = micro.id;
+      }
+    }
+    if (window._hierarchy && resolvedMacro && resolvedMeso) {
+      window._hierarchy.currentMacro = resolvedMacro;
+      window._hierarchy.currentMeso = resolvedMeso;
+      window._hierarchy.currentMicro = resolvedCycleId;
+    }
+    window._musculationFolderLevel = 'sessions';
+    _edSelectedCycle = resolvedCycleId;
+    _edSelectedSess = session;
+    if (window._visuClientPreview) toggleMusculationPreview(false);
+    document.getElementById('musculation-planif-view')?.classList.add('hidden');
+    document.getElementById('musculation-editor-view')?.classList.remove('hidden');
+    rebuildEditorSelects();
+    syncEditor();
+    const macro = resolvedMacro ? getMacroById(resolvedMacro) : null;
+    const meso = resolvedMacro && resolvedMeso ? getMesoById(resolvedMacro, resolvedMeso) : null;
+    const micro = resolvedMacro && resolvedMeso ? getMicroById(resolvedMacro, resolvedMeso, resolvedCycleId) : null;
+    const breadcrumb = document.getElementById('musculation-session-breadcrumb');
+    if (breadcrumb) breadcrumb.textContent = [macro?.name, meso?.name, micro?.focus || `Cycle ${resolvedCycleId}`, `Séance ${session}`].filter(Boolean).join(' · ');
+    const editorEyebrow = document.getElementById('program-editor-eyebrow');
+    if (editorEyebrow) editorEyebrow.textContent = window._programDiscipline === 'energetique' ? 'ÉNERGÉTIQUE · ÉDITEUR' : 'PLANIF · ÉDITEUR';
+    updateMusculationContext();
+    saveMusculationWorkspaceState();
+    document.getElementById('musculation-editor-view')?.scrollIntoView({ behavior:'smooth', block:'start' });
+  };
+  if (_editorDirty && (String(getEdCycleId()) !== String(cycleId) || getEdSess() !== session)) _confirmLeaveEditor(open);
+  else open();
+}
+
+function closeMusculationEditor() {
+  const backToPlanif = () => {
+    document.getElementById('musculation-editor-view')?.classList.add('hidden');
+    document.getElementById('musculation-planif-view')?.classList.remove('hidden');
+    renderMusculationOverview();
+    saveMusculationWorkspaceState();
+    document.getElementById('sub-musculation')?.scrollIntoView({ behavior:'smooth', block:'start' });
+  };
+  if (_editorDirty) _confirmLeaveEditor(backToPlanif);
+  else backToPlanif();
+}
+
+function toggleMusculationPreview(open) {
+  const view = document.getElementById('sub-musculation');
+  const planif = document.getElementById('musculation-planif-view');
+  const editor = document.getElementById('musculation-editor-view');
+  const shouldClose = open === false;
+  if (!shouldClose && (view?.classList.contains('hidden') || planif?.classList.contains('hidden') || !editor?.classList.contains('hidden'))) {
+    toast('L’aperçu se trouve dans la liste des séances, pas dans l’éditeur.', 'i');
+    return;
+  }
+  initMusculationWorkspace();
+  const panel = document.getElementById('sub-visu');
+  const slot = document.getElementById('musculation-preview-slot');
+  const grid = document.getElementById('musculation-program-grid');
+  if (!panel || !slot || !grid) return;
+  const previewTarget = window._musculationPreviewSession;
+  if (!shouldClose && (!previewTarget ||
+      String(previewTarget.macroId) !== String(window._hierarchy?.currentMacro) ||
+      String(previewTarget.mesoId) !== String(window._hierarchy?.currentMeso) ||
+      String(previewTarget.microId) !== String(window._hierarchy?.currentMicro) ||
+      previewTarget.session !== getEdSess())) {
+    toast('Ouvre l’aperçu depuis la ligne de la séance.', 'i');
+    return;
+  }
+  const shouldOpen = typeof open === 'boolean' ? open : panel.classList.contains('hidden');
+  panel.classList.toggle('hidden', !shouldOpen);
+  slot.classList.toggle('hidden', !shouldOpen);
+  grid.classList.toggle('with-preview', shouldOpen);
+  window._visuClientPreview = shouldOpen;
+  if (!shouldOpen) window._musculationPreviewSession = null;
+  if (shouldOpen) {
+    if (window._hierarchy) {
+      window._visuSelectedMacro = window._hierarchy.currentMacro;
+      window._visuSelectedMeso = window._hierarchy.currentMeso;
+    }
+    window._visuSelectedCycle = typeof getEdCycleId === 'function' ? getEdCycleId() : null;
+    renderCoachClientPreview();
+    panel.scrollIntoView({ behavior:'smooth', block:'start' });
+  }
+}
+
+function openMusculationPerformance(section) {
+  const details = document.querySelector(`#musculation-${section}-slot`)?.closest('details');
+  if (!details) return;
+  details.open = true;
+  details.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function updateMusculationContext() {
+  const el = document.getElementById('musculation-context');
+  if (!el) return;
+  const client = currentClient?.name || currentClient?.code || 'Client';
+  const hierarchy = window._hierarchy;
+  const level = window._musculationFolderLevel || 'macros';
+  const macro = hierarchy?.currentMacro ? getMacroById(hierarchy.currentMacro) : null;
+  const meso = hierarchy?.currentMacro && hierarchy?.currentMeso ? getMesoById(hierarchy.currentMacro, hierarchy.currentMeso) : null;
+  const micro = hierarchy?.currentMacro && hierarchy?.currentMeso && hierarchy?.currentMicro
+    ? getMicroById(hierarchy.currentMacro, hierarchy.currentMeso, hierarchy.currentMicro)
+    : null;
+  if (level === 'macros') el.textContent = `${client} · Planif`;
+  else if (level === 'mesos') el.textContent = [client, macro?.name, 'Choisis un mésocycle'].filter(Boolean).join(' · ');
+  else if (level === 'micros') el.textContent = [client, macro?.name, meso?.name, 'Choisis un microcycle'].filter(Boolean).join(' · ');
+  else el.textContent = [client, macro?.name, meso?.name, micro?.focus || `Cycle ${micro?.id || ''}`, `Séance ${typeof getEdSess === 'function' ? getEdSess() : 'A'}`].filter(Boolean).join(' · ');
+}
+
+function updateMusculationPerformanceMeta() {
+  const recordCount = Object.keys(_clientPRData?.records || {}).length;
+  const measures = Array.isArray(_weightHistory) ? _weightHistory.length : 0;
+  const logs = Object.values(clientLogs || {}).sort((a,b) => new Date(b.timestamp) - new Date(a.timestamp));
+  const recordsMeta = document.getElementById('musculation-records-meta');
+  const progressionMeta = document.getElementById('musculation-progression-meta');
+  const logsMeta = document.getElementById('musculation-logs-meta');
+  if (recordsMeta) recordsMeta.textContent = recordCount ? `${recordCount} mouvement${recordCount === 1 ? '' : 's'}` : 'Aucun record';
+  if (progressionMeta) progressionMeta.textContent = measures ? `${measures} mesure${measures === 1 ? '' : 's'}` : recordCount ? `${recordCount} mouvement${recordCount === 1 ? '' : 's'} suivi${recordCount === 1 ? '' : 's'}` : 'Pas encore de données';
+  if (logsMeta) {
+    const lastDate = logs[0]?.timestamp ? new Date(logs[0].timestamp).toLocaleDateString('fr-FR', { day:'2-digit', month:'short' }) : '';
+    logsMeta.textContent = logs.length ? `${logs.length} séance${logs.length === 1 ? '' : 's'}${lastDate ? ` · dernière ${lastDate}` : ''}` : 'Aucune séance réalisée';
+  }
 }
 
 // ── LOGS ──────────────────────────────────────────────
 function renderLogs() {
   const body = document.getElementById('logs-body'); if (!body) return;
   const sorted = Object.values(clientLogs).sort((a,b) => new Date(b.timestamp)-new Date(a.timestamp));
-  if (!sorted.length) { body.innerHTML = '<tr><td colspan="6" style="padding:3rem;text-align:center;color:var(--muted);font-style:italic">Aucun log.</td></tr>'; return; }
+  if (!sorted.length) {
+    body.innerHTML = '<tr><td colspan="6" style="padding:3rem;text-align:center;color:var(--muted);font-style:italic">Aucun log.</td></tr>';
+    if (typeof updateMusculationPerformanceMeta === 'function') updateMusculationPerformanceMeta();
+    return;
+  }
   body.innerHTML = sorted.map(l => {
     const d = new Date(l.timestamp).toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
     // Détecter si c'est une clé ancienne ou nouvelle (nouvelle: macro-meso-micro-séance)
@@ -673,15 +1388,24 @@ function renderLogs() {
     } else {
       locationLabel = `C${l.cycle}–S${l.type}`;
     }
+    const workoutScore = formatWorkoutScore(l.score, l.workoutFormat || 'standard');
+    const performanceDetails = (l.performance || []).map(item => {
+      const setText = (item.sets || []).map(set => `${set.kind && set.kind !== 'Série' ? `${set.kind} ` : ''}${set.weight || 0} kg × ${set.reps || 0}`).join(' · ');
+      return `${item.exercise || 'Exercice'}${setText ? ` : ${setText}` : ''}`;
+    });
+    const reportDetails = [workoutScore ? `${workoutFormatLabel(l.workoutFormat)} : ${workoutScore}` : '', ...performanceDetails, l.comment || ''].filter(Boolean);
     return `<tr class="db-row">
       <td><input type="checkbox" name="log-sel" value="${l.id}" onchange="updateBulk()" style="accent-color:var(--gold)"></td>
       <td style="font-size:.7rem;color:var(--muted);font-family:'Barlow Condensed',sans-serif;font-weight:700;font-style:italic;text-transform:uppercase">${d}</td>
       <td style="font-family:'Barlow Condensed',sans-serif;font-size:1rem;font-weight:900;font-style:italic">${locationLabel}</td>
       <td style="text-align:center"><span class="badge" style="background:var(--gold);color:#1a0900">${l.rpe}/10</span></td>
-      <td style="font-size:.75rem;color:var(--muted);font-style:italic;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${l.comment||'—'}</td>
+      <td style="font-size:.75rem;color:var(--muted);font-style:italic;max-width:240px">
+        ${reportDetails.length ? `<details><summary style="cursor:pointer;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${h(workoutScore || l.comment || `${performanceDetails.length} exercices renseignés`)}</summary><div style="white-space:normal;line-height:1.6;margin-top:.4rem">${reportDetails.map(line => `<div>${h(line)}</div>`).join('')}</div></details>` : '—'}
+      </td>
       <td style="text-align:right"><button class="btn btn-danger btn-sm" onclick="resetLog('${l.id}')">Reset</button></td>
     </tr>`;
   }).join('');
+  if (typeof updateMusculationPerformanceMeta === 'function') updateMusculationPerformanceMeta();
 }
 
 let _resetPending = null;

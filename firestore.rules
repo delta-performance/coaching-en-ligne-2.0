@@ -1,0 +1,379 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isDeltaApp(appId) {
+      return appId == 'delta-perf-v2';
+    }
+
+    function userPath(appId, uid) {
+      return /databases/$(database)/documents/apps/$(appId)/users/$(uid);
+    }
+
+    function clientPath(appId, clientId) {
+      return /databases/$(database)/documents/apps/$(appId)/clients/$(clientId);
+    }
+
+    function questionnairePath(appId, clientId, questionnaireId) {
+      return /databases/$(database)/documents/apps/$(appId)/clients/$(clientId)/questionnaires/$(questionnaireId);
+    }
+
+    function hasUserRecord(appId) {
+      return isDeltaApp(appId)
+        && signedIn()
+        && exists(userPath(appId, request.auth.uid));
+    }
+
+    function userData(appId) {
+      return get(userPath(appId, request.auth.uid)).data;
+    }
+
+    function isAdmin(appId) {
+      return hasUserRecord(appId)
+        && userData(appId).get('role', '') in ['admin', 'Admin', 'administrateur'];
+    }
+
+    function isCoach(appId) {
+      return hasUserRecord(appId)
+        && userData(appId).get('role', '') in ['coach', 'Coach', 'admin', 'Admin', 'administrateur'];
+    }
+
+    function ownsClient(appId, clientId) {
+      return isDeltaApp(appId)
+        && signedIn()
+        && exists(clientPath(appId, clientId))
+        && (
+          get(clientPath(appId, clientId)).data.get('authUid', '') == request.auth.uid
+          || (
+            request.auth.token.get('email', '') != ''
+            && request.auth.token.get('email_verified', false) == true
+            && get(clientPath(appId, clientId)).data.get('email', '') == request.auth.token.get('email', '')
+          )
+        );
+    }
+
+    function managesClient(appId, clientId) {
+      return isCoach(appId)
+        && exists(clientPath(appId, clientId))
+        && (
+          get(clientPath(appId, clientId)).data.get('coachUid', '') == request.auth.uid
+          || userData(appId).get('managedClientIds', []).hasAny([clientId])
+        );
+    }
+
+    function canReadClient(appId, clientId) {
+      return isAdmin(appId) || managesClient(appId, clientId) || ownsClient(appId, clientId);
+    }
+
+    function canWriteClientData(appId, clientId) {
+      return isAdmin(appId) || managesClient(appId, clientId);
+    }
+
+    function validQuestionnairePayload() {
+      return request.resource.data.keys().hasOnly([
+          'title', 'description', 'dueDate', 'sensitive', 'questions', 'version', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.keys().hasAll([
+          'title', 'description', 'dueDate', 'sensitive', 'questions', 'version', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 120
+        && request.resource.data.description is string
+        && request.resource.data.description.size() <= 500
+        && request.resource.data.dueDate is string
+        && request.resource.data.dueDate.size() <= 10
+        && request.resource.data.sensitive is bool
+        && request.resource.data.questions is list
+        && request.resource.data.questions.size() > 0
+        && request.resource.data.questions.size() <= 50
+        && request.resource.data.version is int
+        && request.resource.data.version > 0
+        && request.resource.data.version <= 1000
+        && request.resource.data.createdAt is string
+        && request.resource.data.createdAt.size() <= 40
+        && request.resource.data.updatedAt is string
+        && request.resource.data.updatedAt.size() <= 40;
+    }
+
+    function questionnaireConsentSatisfied(appId, clientId, questionnaireId) {
+      return exists(questionnairePath(appId, clientId, questionnaireId))
+        && (
+          get(questionnairePath(appId, clientId, questionnaireId)).data.get('sensitive', false) != true
+          || (
+            request.resource.data.get('consentAccepted', false) == true
+            && request.resource.data.get('consentAt', '') is string
+            && request.resource.data.get('consentAt', '').size() > 0
+            && request.resource.data.get('consentAt', '').size() <= 40
+          )
+        );
+    }
+
+    function validTunnelPayload(id) {
+      return id.matches('tunnel_[A-Za-z0-9_-]{1,64}')
+        && request.resource.data.keys().hasOnly([
+          'name', 'email', 'phone', 'objectiveType', 'objective', 'blocker', 'prospectId',
+          'date', 'time', 'status', 'source', 'createdAt'
+        ])
+        && request.resource.data.keys().hasAll([
+          'name', 'email', 'phone', 'objectiveType', 'objective',
+          'date', 'time', 'status', 'source', 'createdAt'
+        ])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 120
+        && request.resource.data.email is string
+        && request.resource.data.email.size() <= 254
+        && request.resource.data.email.matches('.*@.*')
+        && request.resource.data.phone is string
+        && request.resource.data.phone.size() <= 40
+        && request.resource.data.objectiveType is string
+        && request.resource.data.objectiveType.size() <= 120
+        && request.resource.data.objective is string
+        && request.resource.data.objective.size() <= 4000
+        && request.resource.data.get('blocker', '') is string
+        && request.resource.data.get('blocker', '').size() <= 1000
+        && request.resource.data.date is string
+        && request.resource.data.date.size() == 10
+        && request.resource.data.time is string
+        && request.resource.data.time.size() == 5
+        && request.resource.data.status == 'booked'
+        && request.resource.data.source == 'tunnel'
+        && request.resource.data.createdAt is string
+        && request.resource.data.createdAt.size() <= 40;
+    }
+
+    function validTunnelLead(id) {
+      return validTunnelPayload(id) && !request.resource.data.keys().hasAny(['prospectId']);
+    }
+
+    function validTunnelAppointment(id) {
+      return validTunnelPayload(id)
+        && request.resource.data.keys().hasAll([
+          'name', 'email', 'phone', 'objectiveType', 'objective', 'prospectId',
+          'date', 'time', 'status', 'source', 'createdAt'
+        ])
+        && request.resource.data.prospectId == id;
+    }
+
+    function canLinkOwnAuth(appId, clientId) {
+      return ownsClient(appId, clientId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['authUid'])
+        && request.resource.data.get('authUid', '') == request.auth.uid
+        && request.auth.token.get('email_verified', false) == true
+        && resource.data.get('email', '') == request.auth.token.get('email', '');
+    }
+
+    match /apps/{appId}/users/{uid} {
+      allow get: if isDeltaApp(appId)
+        && signedIn()
+        && (uid == request.auth.uid || isAdmin(appId));
+      allow list: if isAdmin(appId);
+      allow create, update, delete: if isAdmin(appId);
+    }
+
+    match /apps/{appId}/clients/{clientId} {
+      allow get: if canReadClient(appId, clientId);
+      allow list: if isAdmin(appId)
+        || (isCoach(appId) && resource.data.get('coachUid', '') == request.auth.uid)
+        || (signedIn() && resource.data.get('authUid', '') == request.auth.uid)
+        || (
+          signedIn()
+          && request.auth.token.get('email_verified', false) == true
+          && request.auth.token.get('email', '') != ''
+          && resource.data.get('email', '') == request.auth.token.get('email', '')
+        );
+      allow create: if isAdmin(appId)
+        || (isCoach(appId) && request.resource.data.get('coachUid', '') == request.auth.uid);
+      allow update: if isAdmin(appId)
+        || (
+          managesClient(appId, clientId)
+          && request.resource.data.get('coachUid', '') == resource.data.get('coachUid', '')
+          && request.resource.data.get('authUid', '') == resource.data.get('authUid', '')
+          && request.resource.data.get('code', '') == resource.data.get('code', '')
+        )
+        || canLinkOwnAuth(appId, clientId);
+      allow delete: if isAdmin(appId)
+        || (
+          ownsClient(appId, clientId)
+          && request.auth.token.get('auth_time', 0) > request.time.toMillis() / 1000 - 300
+        );
+
+      match /data/{dataId} {
+        allow read: if canReadClient(appId, clientId);
+        allow write: if canWriteClientData(appId, clientId)
+          || (
+            ownsClient(appId, clientId)
+            && (
+              dataId in ['weightHistory', 'personalRecords', 'equipment', 'nutritionTargets']
+              || dataId.matches('nutritionDailyGoals_.*')
+              || (
+                dataId == 'documentReads'
+                && request.resource.data.keys().hasOnly(['reads'])
+                && request.resource.data.get('reads', {}) is map
+              )
+            )
+          );
+        allow delete: if canWriteClientData(appId, clientId) || ownsClient(appId, clientId);
+      }
+
+      match /logs/{logId} {
+        allow read: if canReadClient(appId, clientId);
+        allow create, update: if canWriteClientData(appId, clientId) || ownsClient(appId, clientId);
+        allow delete: if canWriteClientData(appId, clientId) || ownsClient(appId, clientId);
+      }
+
+      match /chat/{messageId} {
+        allow read: if canReadClient(appId, clientId);
+        allow create: if (
+            ownsClient(appId, clientId)
+            && request.resource.data.get('sender', '') == 'client'
+          ) || (
+            managesClient(appId, clientId)
+            && request.resource.data.get('sender', '') == 'coach'
+          );
+        allow update: if (
+            ownsClient(appId, clientId)
+            && resource.data.get('sender', '') == 'coach'
+            && request.resource.data.get('read', false) == true
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
+          ) || (
+            managesClient(appId, clientId)
+            && resource.data.get('sender', '') == 'client'
+            && request.resource.data.get('read', false) == true
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
+          );
+        allow delete: if canWriteClientData(appId, clientId) || ownsClient(appId, clientId);
+      }
+
+      match /nutritionEntries/{entryId} {
+        allow read: if canReadClient(appId, clientId);
+        allow create, update, delete: if canWriteClientData(appId, clientId) || ownsClient(appId, clientId);
+      }
+
+      match /photos/{photoId} {
+        allow read: if canReadClient(appId, clientId);
+        allow create, update, delete: if canWriteClientData(appId, clientId) || ownsClient(appId, clientId);
+      }
+
+      match /documents/{documentId} {
+        allow read: if canReadClient(appId, clientId);
+        allow create, update: if canWriteClientData(appId, clientId);
+        allow delete: if canWriteClientData(appId, clientId) || ownsClient(appId, clientId);
+      }
+
+      match /questionnaires/{questionnaireId} {
+        allow read: if canReadClient(appId, clientId);
+        allow create: if canWriteClientData(appId, clientId)
+          && validQuestionnairePayload();
+        allow update: if canWriteClientData(appId, clientId)
+          && validQuestionnairePayload()
+          && request.resource.data.version > resource.data.get('version', 0);
+        allow delete: if canWriteClientData(appId, clientId) || ownsClient(appId, clientId);
+
+        match /versions/{versionId} {
+          allow read: if canReadClient(appId, clientId);
+          allow create, update: if canWriteClientData(appId, clientId) && validQuestionnairePayload();
+          allow delete: if canWriteClientData(appId, clientId) || ownsClient(appId, clientId);
+        }
+
+        match /responses/{responseUid} {
+          allow read: if canReadClient(appId, clientId);
+          allow create, update: if ownsClient(appId, clientId)
+            && responseUid == request.auth.uid
+            && questionnaireConsentSatisfied(appId, clientId, questionnaireId)
+            && request.resource.data.keys().hasOnly(['answers', 'respondentUid', 'questionnaireVersion', 'consentAccepted', 'consentAt', 'submittedAt', 'updatedAt'])
+            && request.resource.data.keys().hasAll(['answers', 'respondentUid', 'questionnaireVersion', 'consentAccepted', 'consentAt', 'submittedAt', 'updatedAt'])
+            && request.resource.data.answers is map
+            && request.resource.data.answers.keys().size() <= 50
+            && request.resource.data.respondentUid == request.auth.uid
+            && request.resource.data.questionnaireVersion is int
+            && request.resource.data.consentAccepted is bool
+            && request.resource.data.consentAt is string
+            && request.resource.data.submittedAt is string
+            && request.resource.data.updatedAt is string;
+          allow delete: if canWriteClientData(appId, clientId) || ownsClient(appId, clientId);
+        }
+      }
+    }
+
+    match /apps/{appId}/accessCodes/{code} {
+      allow get: if isDeltaApp(appId)
+        && signedIn()
+        && code.size() >= 8
+        && (
+          isAdmin(appId)
+          || managesClient(appId, resource.data.get('clientId', ''))
+          || ownsClient(appId, resource.data.get('clientId', ''))
+        );
+      allow list: if false;
+      allow create: if code.size() >= 8 && code.size() <= 32 && (
+        isAdmin(appId) || (
+          isCoach(appId)
+          && getAfter(clientPath(appId, request.resource.data.clientId)).data.get('code', '') == code
+          && getAfter(clientPath(appId, request.resource.data.clientId)).data.get('coachUid', '') == request.auth.uid
+        )
+      );
+      allow update: if isAdmin(appId) || managesClient(appId, resource.data.get('clientId', ''));
+      allow delete: if isAdmin(appId)
+        || managesClient(appId, resource.data.get('clientId', ''))
+        || ownsClient(appId, resource.data.get('clientId', ''));
+    }
+
+    match /apps/{appId}/groups/{groupId} {
+      allow read, write: if isAdmin(appId);
+    }
+
+    match /apps/{appId}/exerciseDb/{exerciseId} {
+      allow read: if isDeltaApp(appId) && signedIn();
+      allow write: if isAdmin(appId);
+    }
+
+    match /apps/{appId}/basePrograms/{programId} {
+      allow read: if isDeltaApp(appId) && signedIn();
+      allow write: if isCoach(appId);
+    }
+
+    match /apps/{appId}/prospects/{id} {
+      allow read, update, delete: if isCoach(appId);
+      allow create: if isCoach(appId) || (
+        isDeltaApp(appId)
+        && validTunnelLead(id)
+      );
+    }
+
+    match /apps/{appId}/appointments/{id} {
+      allow read, update, delete: if isCoach(appId);
+      allow create: if isCoach(appId) || (
+        isDeltaApp(appId)
+        && validTunnelAppointment(id)
+      );
+    }
+
+    match /apps/{appId}/settings/tunnel {
+      allow read: if isDeltaApp(appId);
+      allow write: if isAdmin(appId);
+    }
+
+    match /apps/{appId}/tunnel_slots/{slotId} {
+      allow read: if isDeltaApp(appId);
+      allow create: if isDeltaApp(appId)
+        && slotId == request.resource.data.date + '_' + request.resource.data.time
+        && request.resource.data.keys().hasOnly(['date', 'time', 'createdAt'])
+        && request.resource.data.date is string
+        && request.resource.data.date.size() == 10
+        && request.resource.data.time is string
+        && request.resource.data.time.size() == 5
+        && request.resource.data.createdAt is string
+        && request.resource.data.createdAt.size() <= 40;
+      allow update, delete: if isCoach(appId);
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
