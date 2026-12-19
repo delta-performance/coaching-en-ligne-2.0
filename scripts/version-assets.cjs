@@ -92,7 +92,8 @@ for (const file of htmlFiles) {
 const resourcePaths = new Set([
   ...htmlFiles.flatMap(file => collectLocalAssets(nextHtml[file])),
   ...collectLocalAssets(nextManifest),
-  localAssetPath('apple-touch-icon.png')
+  localAssetPath('apple-touch-icon.png'),
+  localAssetPath('build-info.json')
 ].filter(Boolean));
 const resourceFingerprint = [...resourcePaths]
   .sort()

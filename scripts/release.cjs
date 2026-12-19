@@ -1,4 +1,5 @@
 const { spawnSync } = require('node:child_process');
+const fs = require('node:fs');
 const path = require('node:path');
 
 const root = path.resolve(__dirname, '..');
@@ -45,8 +46,15 @@ function commitPendingChanges() {
   git(['commit', '-m', `release: web et desktop ${date}`]);
 }
 
+function writeBuildInfo() {
+  const info = { builtAt: new Date().toISOString() };
+  fs.writeFileSync(path.join(root, 'build-info.json'), `${JSON.stringify(info, null, 2)}\n`);
+  console.log(`Marqueur de publication créé : ${info.builtAt}`);
+}
+
 function publish() {
   console.log('Synchronisation des assets et vérifications locales...');
+  writeBuildInfo();
   run('npm', ['run', 'version-assets']);
   run('npm', ['run', 'verify:local']);
   commitPendingChanges();

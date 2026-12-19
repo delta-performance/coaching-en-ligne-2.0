@@ -6,6 +6,7 @@ const vm = require('node:vm');
 const root = path.resolve(__dirname, '..');
 const requiredFiles = [
   'index.html',
+  'build-info.json',
   'client-data.js',
   'nutrition.js',
   'nutrition-foods.json',
@@ -23,7 +24,7 @@ for (const file of requiredFiles) {
   if (!fs.existsSync(path.join(root, file))) fail(`missing ${file}`);
 }
 
-for (const file of ['package.json', 'manifest.json', 'firebase.json', 'nutrition-foods.json']) {
+for (const file of ['package.json', 'manifest.json', 'firebase.json', 'nutrition-foods.json', 'build-info.json']) {
   try {
     JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'));
   } catch (error) {

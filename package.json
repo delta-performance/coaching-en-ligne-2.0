@@ -25,6 +25,7 @@
     "files": [
       "index.html",
       "privacy.html",
+      "build-info.json",
       "*.cjs",
       "electron-auth-bridge.html",
       "*.js",
