@@ -24,6 +24,24 @@ function getThemeMode() {
   } catch (_) { return 'auto'; }
 }
 
+function _clientWorkoutTutorialKey() {
+  const id = currentUser?.isCoach && window._clientAppPreviewMode
+    ? currentClient?.id
+    : currentUser?.id || currentUser?.uid;
+  return `delta-workout-tutorial:${id || 'client'}`;
+}
+
+function getClientWorkoutTutorialPreference() {
+  try { return localStorage.getItem(_clientWorkoutTutorialKey()) !== 'off'; } catch (_) { return true; }
+}
+
+function setClientWorkoutTutorialPreference(enabled) {
+  const value = Boolean(enabled);
+  try { localStorage.setItem(_clientWorkoutTutorialKey(), value ? 'on' : 'off'); } catch (_) {}
+  const toggle = document.getElementById('client-workout-tutorial-toggle');
+  if (toggle) toggle.checked = value;
+}
+
 function _clientMobileTabKey(tab) {
   return ({ today: 'home', planning: 'planning', programme: 'planning' })[tab] || tab;
 }
@@ -49,6 +67,8 @@ function switchClientMobileTab(tab) {
       if (clientId) renderClientEquipmentPanel('client-equipment-panel', clientId, !currentUser?.isCoach);
       const select = document.getElementById('client-theme-mode');
       if (select) select.value = getThemeMode();
+      const tutorialToggle = document.getElementById('client-workout-tutorial-toggle');
+      if (tutorialToggle) tutorialToggle.checked = getClientWorkoutTutorialPreference();
     }
   } else {
     document.getElementById('client-tab-home')?.classList.add('hidden');
@@ -142,8 +162,10 @@ function renderClientSwipeWorkout(sessionParams, exercises) {
   if (clientSessionLog(cycle, prefix, type)) return false;
   const groups = groupExercises(exercises);
   if (!groups.length) return false;
+  window._clientSetModes = {};
+  _installClientWorkoutKeyboard();
   const originTab = document.querySelector('[data-client-bottom-tab][aria-current="page"]')?.dataset.clientBottomTab || 'home';
-  _clientSwipeWorkout = { groups, exercises, color: getSessColor(type), type, cycleId, session: sessionParams, focus: cycle?.focus || '', originTab };
+  _clientSwipeWorkout = { groups, exercises, color: getSessColor(type), type, cycleId, session: sessionParams, focus: cycle?.focus || '', originTab, carouselIndex: 0 };
   document.getElementById('view-client')?.classList.add('client-workout-active');
   document.getElementById('client-detail-view')?.classList.add('swipe-active');
   document.querySelectorAll('[data-client-bottom-tab]').forEach(button => {
@@ -152,6 +174,28 @@ function renderClientSwipeWorkout(sessionParams, exercises) {
   });
   renderClientSwipeSlide(-1, 'next');
   return true;
+}
+
+function _installClientWorkoutKeyboard() {
+  if (window._clientWorkoutKeyboardBound) return;
+  window._clientWorkoutKeyboardBound = true;
+  document.addEventListener('keydown', event => {
+    if (!_clientSwipeWorkout || event.target?.closest?.('input,textarea,select,button,a')) return;
+    const index = Number.isInteger(_clientSwipeWorkout.index) ? _clientSwipeWorkout.index : -1;
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      transitionClientSwipeSlide(index + 1, 'next');
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      transitionClientSwipeSlide(index - 1, 'previous');
+    } else if (event.key === 'ArrowLeft' && _clientSwipeWorkout.groups[index]?.type === 'superset') {
+      event.preventDefault();
+      clientMobileStepCarousel(1);
+    } else if (event.key === 'ArrowRight' && _clientSwipeWorkout.groups[index]?.type === 'superset') {
+      event.preventDefault();
+      clientMobileStepCarousel(-1);
+    }
+  });
 }
 
 function _clientExerciseMedia(exercise) {
@@ -194,6 +238,8 @@ function renderClientWorkoutIntro(direction = 'next', animate = true) {
   document.getElementById('client-detail-view')?.classList.remove('client-workout-finished');
   _clientSwipeWorkout.index = -1;
   const { groups, type, cycleId, session } = _clientSwipeWorkout;
+  const showTutorial = getClientWorkoutTutorialPreference();
+  const hasSuperset = groups.some(group => group.type === 'superset');
   const overview = groups.map(group => {
     const items = group.type === 'superset' ? group.items : [{ ex: group.ex, idx: group.idx }];
     return `<div class="client-workout-preview-group">
@@ -208,10 +254,16 @@ function renderClientWorkoutIntro(direction = 'next', animate = true) {
       <p>${groups.length} page${groups.length === 1 ? '' : 's'} · ${groups.reduce((count, group) => count + (group.type === 'superset' ? group.items.length : 1), 0)} exercices · séance ${h(String(type))}</p>
     </header>
     <div class="client-workout-preview-list">${overview}</div>
+    ${showTutorial ? `<aside class="client-gesture-tutorial">
+      <strong>LES GESTES DE TA SÉANCE</strong>
+      <p><b>↓ Glisse vers le bas</b> pour continuer ; glisse vers le haut pour revenir.</p>
+      ${hasSuperset ? '<p><b>↔ Dans un superset</b>, glisse à gauche ou à droite pour changer d’exercice.</p>' : ''}
+      <label><input type="checkbox" checked onchange="setClientWorkoutTutorialPreference(this.checked)"> Afficher ce tutoriel à chaque séance</label>
+    </aside>` : ''}
     <button type="button" class="client-swipe-cue" onclick="transitionClientSwipeSlide(0,'next')">
-      <span>GLISSE VERS LE HAUT POUR COMMENCER</span><span class="client-swipe-arrows" aria-hidden="true">⌃<br>⌃<br>⌃</span>
+      <span>GLISSE VERS LE BAS POUR COMMENCER</span><span class="client-swipe-arrows" aria-hidden="true">⌄<br>⌄<br>⌄</span>
     </button>
-    <button type="button" class="btn btn-primary client-workout-start" onclick="transitionClientSwipeSlide(0,'next')">Commencer la séance <span aria-hidden="true">↑</span></button>
+    <button type="button" class="btn btn-primary client-workout-start" onclick="transitionClientSwipeSlide(0,'next')">Commencer la séance <span aria-hidden="true">↓</span></button>
   </section>`;
   _scrollClientWorkoutToTop();
   _attachClientSwipeGestures(list.querySelector('[data-swipe-stage]'), -1);
@@ -225,31 +277,51 @@ function _scrollClientWorkoutToTop() {
 function _clientQuickSetGrid(exercise, index) {
   const count = Math.max(1, Number.parseInt(exercise?.sets, 10) || 3);
   const saved = workoutData?.[index];
-  const savedSets = saved?.type === 'individual'
-    ? saved.sets
-    : saved?.type === 'same' ? Array(count).fill(saved.sets?.[0] || {}) : [];
+  const mode = window._clientSetModes?.[index] || (saved?.type === 'individual' ? 'individual' : 'same');
+  const savedSets = mode === 'individual' ? (saved?.sets || []) : [];
+  const sameSet = mode === 'same' ? (saved?.sets?.[0] || {}) : {};
   const targetMode = { percent: '% 1RM', kg: 'kg', rpe: 'RPE', rir: 'RIR' }[exercise?.loadMode] || '';
   const target = exercise?.loadValue && targetMode ? `${exercise.loadValue} ${targetMode}` : '';
-  const rows = Array.from({ length: count }, (_, rowIndex) => {
-    const existing = savedSets[rowIndex] || {};
-    const prescribedReps = exercise?.variableSeries
-      ? exercise.seriesData?.[rowIndex]?.reps ?? exercise.reps
-      : exercise?.reps;
-    return `<div class="client-quick-set-row" data-client-quick-ex="${index}">
-      <strong>S${rowIndex + 1}</strong>
-      <label><span>Charge · kg</span><input type="number" min="0" step="0.5" inputmode="decimal" value="${existing.weight || ''}" placeholder="${target ? `Cible ${h(String(target))}` : 'kg'}" aria-label="Charge de la série ${rowIndex + 1}" oninput="clientMobileSaveQuickSets(${index})"></label>
-      <label><span>Répétitions</span><input type="number" min="0" step="1" inputmode="numeric" value="${existing.reps || ''}" placeholder="${h(String(prescribedReps || '—'))}" aria-label="Répétitions de la série ${rowIndex + 1}" oninput="clientMobileSaveQuickSets(${index})"></label>
+  const modeToggle = `<div class="client-set-mode" role="group" aria-label="Mode de saisie des séries">
+    <button type="button" aria-pressed="${mode === 'same'}" class="${mode === 'same' ? 'is-active' : ''}" onclick="clientMobileSetEntryMode(${index},'same')">Même pour toutes</button>
+    <button type="button" aria-pressed="${mode === 'individual'}" class="${mode === 'individual' ? 'is-active' : ''}" onclick="clientMobileSetEntryMode(${index},'individual')">Série par série</button>
+  </div>`;
+  if (mode === 'same') {
+    return `<div class="client-quick-set-card" data-client-entry-card="${index}" data-entry-mode="same">
+      <div class="client-quick-set-heading"><strong>${count} SÉRIES</strong><span>${target ? `Cible · ${h(String(target))}` : 'Même charge et répétitions'}</span></div>
+      ${modeToggle}
+      <button type="button" class="client-advanced-entry" onclick="clientMobileOpenDetailedPerf(${index})">Détails RPE · séries + <span aria-hidden="true">↗</span></button>
+      <div class="client-same-set-fields">
+        <label><span>Charge · kg</span><input class="client-same-set-input" data-same-field="weight" type="number" min="0" step="0.5" inputmode="decimal" value="${sameSet.weight || ''}" placeholder="${target ? `Cible ${h(String(target))}` : 'kg'}" aria-label="Charge commune à toutes les séries" oninput="clientMobileSaveQuickSets(${index})"></label>
+        <label><span>Répétitions</span><input class="client-same-set-input" data-same-field="reps" type="number" min="0" step="1" inputmode="numeric" value="${sameSet.reps || ''}" placeholder="${h(String(exercise?.reps || '—'))}" aria-label="Répétitions communes à toutes les séries" oninput="clientMobileSaveQuickSets(${index})"></label>
+      </div>
     </div>`;
+  }
+  const setHeaders = Array.from({ length: count }, (_, setIndex) => `<strong>S${setIndex + 1}</strong>`).join('');
+  const weightInputs = Array.from({ length: count }, (_, setIndex) => {
+    const existing = savedSets[setIndex] || {};
+    return `<input data-set-field="weight" data-set-index="${setIndex}" type="number" min="0" step="0.5" inputmode="decimal" value="${existing.weight || ''}" placeholder="${target ? h(String(target)) : 'kg'}" aria-label="Charge de la série ${setIndex + 1}" oninput="clientMobileSaveQuickSets(${index})">`;
   }).join('');
-  return `<div class="client-quick-set-card">
+  const repsInputs = Array.from({ length: count }, (_, setIndex) => {
+    const existing = savedSets[setIndex] || {};
+    const prescribedReps = exercise?.variableSeries
+      ? exercise.seriesData?.[setIndex]?.reps ?? exercise.reps
+      : exercise?.reps;
+    return `<input data-set-field="reps" data-set-index="${setIndex}" type="number" min="0" step="1" inputmode="numeric" value="${existing.reps || ''}" placeholder="${h(String(prescribedReps || '—'))}" aria-label="Répétitions de la série ${setIndex + 1}" oninput="clientMobileSaveQuickSets(${index})">`;
+  }).join('');
+  return `<div class="client-quick-set-card" data-client-entry-card="${index}" data-entry-mode="individual" data-set-count="${count}">
     <div class="client-quick-set-heading"><strong>TES SÉRIES</strong><span>${target ? `Cible · ${h(String(target))}` : `${count} séries prévues`}</span></div>
-    <div class="client-quick-set-columns" aria-hidden="true"><span>Série</span><span>Charge</span><span>Répétitions</span></div>
-    ${rows}
-    <button type="button" class="client-advanced-entry" onclick="clientMobileOpenDetailedPerf(${index})">RPE, séries spéciales et détails <span aria-hidden="true">↗</span></button>
+    ${modeToggle}
+    <button type="button" class="client-advanced-entry" onclick="clientMobileOpenDetailedPerf(${index})">Détails RPE · séries + <span aria-hidden="true">↗</span></button>
+    <div class="client-individual-set-grid" style="--set-count:${count}">
+      <span aria-hidden="true"></span>${setHeaders}
+      <strong>kg</strong>${weightInputs}
+      <strong>Reps</strong>${repsInputs}
+    </div>
   </div>`;
 }
 
-function renderClientMobileExercise(exercise, index) {
+function renderClientMobileExercise(exercise, index, isSuperset = false) {
   if (exercise?.exType === 'energetique') {
     return `<div class="client-mobile-exercise-card">${exCard(exercise, index, _clientSwipeWorkout.type, _clientSwipeWorkout.color, false)}</div>`;
   }
@@ -269,7 +341,7 @@ function renderClientMobileExercise(exercise, index) {
             <span>Voir la photo</span>
           </button>`
         : `<div class="client-exercise-photo-placeholder"><span aria-hidden="true">◉</span><small>Pas de photo de démonstration pour cet exercice</small></div>`}
-      <div class="client-mobile-exercise-label"><span>${exercise?.superset ? 'SUPERSET' : `EXERCICE ${String(index + 1).padStart(2, '0')}`}</span><strong>${h(String(exercise?.name || 'Exercice'))}</strong></div>
+      <div class="client-mobile-exercise-label"><span>${isSuperset || exercise?.superset ? 'SUPERSET' : `EXERCICE ${String(index + 1).padStart(2, '0')}`}</span><strong>${h(String(exercise?.name || 'Exercice'))}</strong></div>
     </div>
     <div class="client-mobile-exercise-body">
       <div class="client-exercise-prescription">${prescription}</div>
@@ -282,6 +354,27 @@ function renderClientMobileExercise(exercise, index) {
 
 function clientMobileSaveQuickSets(index) {
   if (!window.workoutData) window.workoutData = {};
+  const card = document.querySelector(`#exercise-list [data-client-entry-card="${index}"]`);
+  if (card?.dataset.entryMode === 'same') {
+    const weight = Number.parseFloat(card.querySelector('[data-same-field="weight"]')?.value) || 0;
+    const reps = Number.parseInt(card.querySelector('[data-same-field="reps"]')?.value, 10) || 0;
+    if (weight > 0 || reps > 0) workoutData[index] = { type: 'same', sets: [{ weight, reps, kind: 'Toutes les séries' }] };
+    else delete workoutData[index];
+    if (typeof updateTonnageDisplay === 'function') updateTonnageDisplay();
+    return;
+  }
+  if (card?.dataset.entryMode === 'individual') {
+    const count = Math.max(1, Number.parseInt(card.dataset.setCount, 10) || 3);
+    const sets = Array.from({ length: count }, (_, setIndex) => ({
+      weight: Number.parseFloat(card.querySelector(`[data-set-field="weight"][data-set-index="${setIndex}"]`)?.value) || 0,
+      reps: Number.parseInt(card.querySelector(`[data-set-field="reps"][data-set-index="${setIndex}"]`)?.value, 10) || 0,
+      kind: `Série ${setIndex + 1}`
+    })).filter(set => set.weight > 0 || set.reps > 0);
+    if (sets.length) workoutData[index] = { type: 'individual', sets };
+    else delete workoutData[index];
+    if (typeof updateTonnageDisplay === 'function') updateTonnageDisplay();
+    return;
+  }
   const rows = [...document.querySelectorAll(`#exercise-list [data-client-quick-ex="${index}"]`)];
   const sets = rows.map((row, rowIndex) => {
     const inputs = row.querySelectorAll('input');
@@ -294,6 +387,47 @@ function clientMobileSaveQuickSets(index) {
   if (sets.length) workoutData[index] = { type: 'individual', sets };
   else delete workoutData[index];
   if (typeof updateTonnageDisplay === 'function') updateTonnageDisplay();
+}
+
+function clientMobileSetEntryMode(index, mode) {
+  if (!['same', 'individual'].includes(mode)) return;
+  window.workoutData ||= {};
+  window._clientSetModes ||= {};
+  window._clientSetModes[index] = mode;
+  const exercise = _clientSwipeWorkout?.exercises?.[index];
+  const existing = workoutData[index];
+  const count = Math.max(1, Number.parseInt(exercise?.sets, 10) || 3);
+  if (mode === 'same' && existing?.type === 'individual') {
+    const first = existing.sets?.find(set => set.weight || set.reps) || {};
+    if (first.weight || first.reps) workoutData[index] = { type: 'same', sets: [{ ...first, kind: 'Toutes les séries' }] };
+    else delete workoutData[index];
+  } else if (mode === 'individual' && existing?.type === 'same') {
+    const same = existing.sets?.[0] || {};
+    if (same.weight || same.reps) {
+      workoutData[index] = {
+        type: 'individual',
+        sets: Array.from({ length: count }, (_, setIndex) => ({ ...same, kind: `Série ${setIndex + 1}` }))
+      };
+    } else {
+      delete workoutData[index];
+    }
+  }
+  const slide = _clientSwipeWorkout?.index;
+  if (slide != null && slide >= 0 && slide < _clientSwipeWorkout.groups.length) {
+    renderClientSwipeSlide(slide, 'next', false);
+  }
+}
+
+function clientMobileStepCarousel(delta) {
+  const groupIndex = _clientSwipeWorkout?.index;
+  const group = _clientSwipeWorkout?.groups?.[groupIndex];
+  if (group?.type !== 'superset') return;
+  const current = Number(_clientSwipeWorkout.carouselIndex || 0);
+  const next = Math.max(0, Math.min(group.items.length - 1, current + Math.sign(delta)));
+  if (next === current) return;
+  _clientSwipeWorkout.carouselDirection = next > current ? 'from-right' : 'from-left';
+  _clientSwipeWorkout.carouselIndex = next;
+  renderClientSwipeSlide(groupIndex, 'next', false);
 }
 
 function clientMobileOpenDetailedPerf(index) {
@@ -355,20 +489,39 @@ function _attachClientSwipeGestures(stage, currentIndex) {
     const dx = touch.clientX - start.x;
     const dy = touch.clientY - start.y;
     _clientSwipeTouchStart = null;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.15) {
+      if (currentIndex < 0) return;
+      const group = _clientSwipeWorkout?.groups?.[currentIndex];
+      if (group?.type === 'superset') clientMobileStepCarousel(dx < 0 ? 1 : -1);
+      return;
+    }
     if (Math.abs(dy) < 60 || Math.abs(dx) > Math.abs(dy) * .8) return;
-    const scrollArea = event.target.closest('.client-workout-preview-list') || document.getElementById('client-detail-view');
-    if (!start.force && dy < 0 && scrollArea && scrollArea.scrollTop + scrollArea.clientHeight < scrollArea.scrollHeight - 16) return;
-    if (!start.force && dy > 0 && scrollArea && scrollArea.scrollTop > 16) return;
-    if (dy < 0 && currentIndex < _clientSwipeWorkout.groups.length) {
+    if (dy > 0 && currentIndex < _clientSwipeWorkout.groups.length) {
       window._clientSwipeGestureMoved = true;
       window.setTimeout(() => { window._clientSwipeGestureMoved = false; }, 250);
       transitionClientSwipeSlide(currentIndex + 1, 'next');
-    } else if (dy > 0 && currentIndex > -1) {
+    } else if (dy < 0 && currentIndex > -1) {
       window._clientSwipeGestureMoved = true;
       window.setTimeout(() => { window._clientSwipeGestureMoved = false; }, 250);
       transitionClientSwipeSlide(currentIndex - 1, 'previous');
     }
   }, { passive: true });
+  stage.addEventListener('wheel', event => {
+    if (event.target?.closest?.('input,textarea,select')) return;
+    if (Math.abs(event.deltaX) > 35 && Math.abs(event.deltaX) > Math.abs(event.deltaY) * 1.15) {
+      if (_clientSwipeWorkout?.groups?.[currentIndex]?.type === 'superset') {
+        event.preventDefault();
+        clientMobileStepCarousel(event.deltaX > 0 ? 1 : -1);
+      }
+      return;
+    }
+    if (Math.abs(event.deltaY) < 35 || Math.abs(event.deltaY) < Math.abs(event.deltaX) * 1.15) return;
+    event.preventDefault();
+    const now = Date.now();
+    if (now - (window._clientSwipeWheelAt || 0) < 420) return;
+    window._clientSwipeWheelAt = now;
+    transitionClientSwipeSlide(currentIndex + (event.deltaY > 0 ? 1 : -1), event.deltaY > 0 ? 'next' : 'previous');
+  }, { passive: false });
 }
 
 function transitionClientSwipeSlide(index, direction = 'next') {
@@ -386,7 +539,7 @@ function transitionClientSwipeSlide(index, direction = 'next') {
     return;
   }
   _clientSwipeAnimating = true;
-  stage.classList.add(direction === 'next' ? 'client-page-leave-up' : 'client-page-leave-down');
+  stage.classList.add(direction === 'next' ? 'client-page-leave-down' : 'client-page-leave-up');
   window.setTimeout(() => {
     _clientSwipeAnimating = false;
     renderClientSwipeSlide(target, direction, true);
@@ -402,6 +555,8 @@ function renderClientSwipeSlide(index, direction = 'next', animate = true) {
     renderClientWorkoutIntro(direction, animate);
     return;
   }
+  const previousIndex = _clientSwipeWorkout.index;
+  if (bounded !== previousIndex) _clientSwipeWorkout.carouselIndex = 0;
   document.getElementById('client-detail-view')?.classList.toggle('client-workout-finished', bounded === groups.length);
   _clientSwipeWorkout.index = bounded;
   const progress = `<div class="client-swipe-progress" aria-label="Progression de la séance">
@@ -417,13 +572,29 @@ function renderClientSwipeSlide(index, direction = 'next', animate = true) {
     </section>`;
     _scrollClientWorkoutToTop();
     _attachClientSwipeGestures(list.querySelector('[data-swipe-stage]'), bounded);
+    window.requestAnimationFrame(() => document.getElementById('rapport-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
     return;
   }
   const group = groups[bounded];
-  const cards = group.type === 'superset'
-    ? `<div class="superset-wrap"><div class="superset-label">⇄ SUPERSET · ${group.items.length} EXERCICES</div>
-        <div class="client-swipe-exercises">${group.items.map(item => renderClientMobileExercise(item.ex, item.idx)).join('')}</div></div>`
-    : renderClientMobileExercise(group.ex, group.idx);
+  let cards;
+  if (group.type === 'superset') {
+    const carouselIndex = Math.max(0, Math.min(group.items.length - 1, Number(_clientSwipeWorkout.carouselIndex || 0)));
+    const item = group.items[carouselIndex];
+    const directionClass = _clientSwipeWorkout.carouselDirection ? `client-carousel-${_clientSwipeWorkout.carouselDirection}` : '';
+    cards = `<section class="client-superset-carousel" aria-label="Carrousel du superset">
+      <header><span>SUPERSET · ${group.items.length} EXERCICES</span><strong>${carouselIndex + 1} / ${group.items.length}</strong></header>
+      <div class="client-superset-carousel-item ${directionClass}">${renderClientMobileExercise(item.ex, item.idx, true)}</div>
+      <div class="client-carousel-controls">
+        <button type="button" class="btn btn-ghost btn-sm" ${carouselIndex === 0 ? 'disabled' : ''} onclick="clientMobileStepCarousel(-1)" aria-label="Exercice précédent">←</button>
+        <span>Glisse à gauche ou à droite</span>
+        <button type="button" class="btn btn-ghost btn-sm" ${carouselIndex === group.items.length - 1 ? 'disabled' : ''} onclick="clientMobileStepCarousel(1)" aria-label="Exercice suivant">→</button>
+      </div>
+      <div class="client-carousel-dots" aria-hidden="true">${group.items.map((_, i) => `<i class="${i === carouselIndex ? 'is-active' : ''}"></i>`).join('')}</div>
+    </section>`;
+    _clientSwipeWorkout.carouselDirection = '';
+  } else {
+    cards = renderClientMobileExercise(group.ex, group.idx, false);
+  }
   const restEx = group.type === 'superset' ? group.items[group.items.length - 1]?.ex?.restEx : group.ex?.restEx;
   list.innerHTML = `${progress}<section class="client-swipe-stage ${animate ? 'client-page-enter' : ''}" data-swipe-stage data-swipe-index="${bounded}" data-swipe-direction="${direction}">
     <div class="client-swipe-stage-head"><strong>${group.type === 'superset' ? 'Superset' : 'Exercice'} ${bounded + 1} / ${groups.length}</strong>
@@ -431,11 +602,11 @@ function renderClientSwipeSlide(index, direction = 'next', animate = true) {
     ${cards}
     ${restEx ? `<p class="client-swipe-rest">Repos avant la suite · ${h(restEx)}</p>` : ''}
     <div class="client-swipe-controls">
-      <button type="button" class="btn btn-ghost btn-sm" ${bounded === 0 ? 'disabled' : ''} onclick="transitionClientSwipeSlide(${bounded - 1},'previous')">↓ Précédent</button>
+      <button type="button" class="btn btn-ghost btn-sm" ${bounded === 0 ? 'disabled' : ''} onclick="transitionClientSwipeSlide(${bounded - 1},'previous')">↑ Retour</button>
       <button type="button" class="client-swipe-cue" onclick="transitionClientSwipeSlide(${bounded + 1},'next')">
-        <span>${bounded + 1 === groups.length ? 'GLISSE POUR TERMINER' : 'GLISSE VERS LE HAUT POUR CONTINUER'}</span><span class="client-swipe-arrows" aria-hidden="true">⌃<br>⌃<br>⌃</span>
+        <span>${bounded + 1 === groups.length ? 'GLISSE ↓' : 'SUIVANT ↓'}</span><span class="client-swipe-arrows" aria-hidden="true">⌄</span>
       </button>
-      <button type="button" class="btn btn-primary btn-sm" onclick="transitionClientSwipeSlide(${bounded + 1},'next')">${bounded + 1 === groups.length ? 'Terminer ↑' : 'Suivant ↑'}</button>
+      <button type="button" class="btn btn-primary btn-sm" onclick="transitionClientSwipeSlide(${bounded + 1},'next')">${bounded + 1 === groups.length ? 'Terminer ↓' : 'Suivant ↓'}</button>
     </div>
   </section>`;
   _scrollClientWorkoutToTop();
@@ -483,10 +654,13 @@ function _installClientMobileWrappers() {
     window._clientMobileSavePerfModal = window.savePerfModal;
     window.savePerfModal = function (...args) {
       const slideIndex = _clientSwipeWorkout?.index;
+      const exerciseIndex = _perfModalExIdx;
       const result = window._clientMobileSavePerfModal.apply(this, args);
       if (slideIndex != null && document.getElementById('modal-perf')?.classList.contains('hidden')) {
         window.setTimeout(() => {
           if (_clientSwipeWorkout && _clientSwipeWorkout.index === slideIndex) {
+            window._clientSetModes ||= {};
+            window._clientSetModes[exerciseIndex] = workoutData[exerciseIndex]?.type === 'individual' ? 'individual' : 'same';
             renderClientSwipeSlide(slideIndex, 'next', false);
           }
         }, 0);
@@ -661,7 +835,7 @@ function nutritionSelectCaptureMode(mode) {
   if (mode === 'barcode') {
     const details = document.getElementById('nutrition-capture-details');
     if (details) details.open = true;
-    document.getElementById('nutrition-barcode-photo')?.click();
+    if (typeof nutritionStartBarcodeScanner === 'function') nutritionStartBarcodeScanner();
     return;
   }
   if (mode === 'meal-photo') {

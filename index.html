@@ -7,7 +7,7 @@
 <link rel="icon" type="image/jpeg" href="Source%20de%20donne%CC%81es/LOGO%20DELTA%202023.jpg?v=523f951e41ee">
 <link rel="manifest" href="manifest.json?v=0c06a06c7f7a">
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=e71ccd590474">
-<link rel="stylesheet" href="client-mobile.css?v=b8c724d5b530">
+<link rel="stylesheet" href="client-mobile.css?v=54b401495803">
 <meta name="theme-color" content="#080c12">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -894,7 +894,7 @@ select.inp option{background:var(--surface);}
   <nav>
     <div class="nav-inner">
       <div class="nav-brand"><img class="nav-logo" src="Source%20de%20donne%CC%81es/LOGO%20DELTA%202023.jpg" alt="DELTA">DELTA <span>Performance</span></div>
-      <div style="display:flex;align-items:center;gap:.75rem">
+      <div id="nav-actions" style="display:flex;align-items:center;gap:.75rem">
         <span id="nav-badge" class="badge badge-client">—</span>
         <span id="nav-name" style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-style:italic;font-size:.9rem">—</span>
         <button id="btn-rugby-gateway" class="btn btn-ghost btn-sm hidden" onclick="openRugbyCompanion()" title="Ouvrir l’application Rugby dans une fenêtre séparée">🏉 SCApp Rugby</button>
@@ -902,7 +902,10 @@ select.inp option{background:var(--surface);}
         <button id="btn-refresh" class="btn btn-ghost btn-sm hidden" onclick="refreshData()">Actualiser</button>
         <button id="btn-change-pwd" class="btn btn-ghost btn-sm hidden" onclick="openModal('modal-change-password')">Mot de passe</button>
         <button id="btn-client-data" class="btn btn-ghost btn-sm hidden" onclick="openClientDataModal()">Mes données</button>
-        <button class="btn btn-ghost btn-sm" onclick="doLogout()">Déconnexion</button>
+        <button id="btn-logout" class="btn btn-ghost btn-sm" onclick="doLogout()">Déconnexion</button>
+        <button id="nav-mobile-settings" class="btn btn-ghost btn-sm hidden" type="button" onclick="switchClientTab('settings')" aria-label="Ouvrir les réglages">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/><path d="m19.4 15 .1.1 1.4 1.1-1.5 2.6-1.7-.6-.2.1a8 8 0 0 1-1.5.9l-.2.1-.3 1.8h-3l-.3-1.8-.2-.1a8 8 0 0 1-1.5-.9l-.2-.1-1.7.6-1.5-2.6 1.4-1.1.1-.2a8 8 0 0 1 0-1.8l-.1-.2-1.4-1.1 1.5-2.6 1.7.6.2-.1a8 8 0 0 1 1.5-.9l.2-.1.3-1.8h3l.3 1.8.2.1a8 8 0 0 1 1.5.9l.2.1 1.7-.6 1.5 2.6-1.4 1.1-.1.2a8 8 0 0 1 0 1.8Z"/></svg>
+        </button>
       </div>
     </div>
   </nav>
@@ -983,10 +986,25 @@ select.inp option{background:var(--surface);}
               <option value="dark">Sombre</option>
             </select>
           </section>
+          <section class="mobile-settings-card">
+            <span class="mobile-eyebrow">SÉANCE GUIDÉE</span>
+            <h3>Gestes et repères</h3>
+            <p>Le tutoriel explique les gestes verticaux et le carrousel des supersets au début des séances.</p>
+            <label class="mobile-setting-toggle" for="client-workout-tutorial-toggle">
+              <input id="client-workout-tutorial-toggle" type="checkbox" checked onchange="setClientWorkoutTutorialPreference(this.checked)">
+              <span>Afficher le tutoriel au début de chaque séance</span>
+            </label>
+          </section>
           <div id="client-equipment-panel"></div>
           <section class="mobile-settings-card">
             <span class="mobile-eyebrow">ESPACE CLIENT</span>
             <button class="btn btn-ghost" type="button" onclick="switchClientTab('documents')">Documents et profil <span aria-hidden="true">→</span></button>
+            <div class="client-settings-actions">
+              <button class="btn btn-ghost btn-sm" type="button" onclick="openClientDataModal()">Mes données</button>
+              <button class="btn btn-ghost btn-sm" type="button" onclick="refreshData()">Actualiser</button>
+              <button class="btn btn-ghost btn-sm" type="button" onclick="openModal('modal-change-password')">Mot de passe</button>
+              <button class="btn btn-danger btn-sm" type="button" onclick="doLogout()">Déconnexion</button>
+            </div>
             <a href="privacy.html">Confidentialité et gestion des données</a>
           </section>
         </div>
@@ -1011,7 +1029,7 @@ select.inp option{background:var(--surface);}
       <!-- DETAIL -->
       <div id="client-detail-view" class="hidden">
         <div class="client-workout-native-bar" aria-label="Mode séance">
-          <span class="client-workout-brandmark" aria-hidden="true">Δ</span>
+          <img class="client-workout-brandmark" src="Source%20de%20donne%CC%81es/LOGO%20DELTA%202023.jpg" alt="DELTA">
           <span class="client-workout-brandname">DELTA <strong>PERFORMANCE</strong><small>MODE SÉANCE</small></span>
           <span class="client-workout-live-dot" aria-hidden="true"></span>
         </div>
@@ -2171,7 +2189,7 @@ select.inp option{background:var(--surface);}
 <script src="client-equipment.js?v=940acb0dfb7d"></script>
 <script src="client-workout.js?v=2545abb0879c"></script>
 <script src="client-tracking.js?v=9cfe62dbe094"></script>
-<script src="coach-main.js?v=524115da6eec"></script>
+<script src="coach-main.js?v=e3a208643374"></script>
 <script src="coach-cycles.js?v=b764fc46c186"></script>
 <script src="coach-cycles-hierarchy.js?v=99d5ee9acad8"></script>
 <script src="coach-planning.js?v=213f3cbd2ee6"></script>
@@ -2182,7 +2200,7 @@ select.inp option{background:var(--surface);}
 <script src="coach-visu.js?v=e404773e4b43"></script>
 <script src="coach-profiles.js?v=8397ab4d6fc7"></script>
 <script src="coach-extras.js?v=b19388cb54cf"></script>
-<script src="nutrition.js?v=2c11ab61c629"></script>
+<script src="nutrition.js?v=7e799602a6c2"></script>
 <script src="coach-database.js?v=4004e82875dd"></script>
 <!-- Modal add base program -->
 <div id="modal-add-baseprogram" class="modal-bg hidden">
@@ -2232,6 +2250,6 @@ select.inp option{background:var(--surface);}
 </div>
 
 <script src="pwa.js?v=ecd794cc9afa"></script>
-<script src="client-mobile.js?v=4fedf64176f2"></script>
+<script src="client-mobile.js?v=2dd8b5e00f22"></script>
 </body>
 </html>

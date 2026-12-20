@@ -12,6 +12,11 @@ let _nutritionFoodItems = null;
 let _nutritionFoodItemsPromise = null;
 let _nutritionSegmenter = null;
 let _nutritionSegmenterPromise = null;
+let _nutritionBarcodeStream = null;
+let _nutritionBarcodeFrame = 0;
+let _nutritionBarcodeDetector = null;
+let _nutritionBarcodeLoopBusy = false;
+let _nutritionBarcodeLastScanAt = 0;
 let _nutritionMealPhotoUrl = '';
 window._nutritionPhotoSuggestions = [];
 
@@ -586,17 +591,144 @@ async function nutritionLookupBarcode() {
   }
 }
 
+function _nutritionBarcodeScannerUi() {
+  let scanner = document.getElementById('nutrition-live-barcode-scanner');
+  if (scanner) return scanner;
+  scanner = document.createElement('div');
+  scanner.id = 'nutrition-live-barcode-scanner';
+  scanner.className = 'nutrition-live-barcode-scanner hidden';
+  scanner.setAttribute('role', 'dialog');
+  scanner.setAttribute('aria-modal', 'true');
+  scanner.setAttribute('aria-labelledby', 'nutrition-live-barcode-title');
+  scanner.innerHTML = `<section class="nutrition-live-barcode-panel">
+    <header><div><span class="mobile-eyebrow">SCAN PRODUIT</span><h2 id="nutrition-live-barcode-title">Code-barres</h2></div>
+      <button type="button" class="nutrition-capture-close" onclick="nutritionCloseBarcodeScanner()" aria-label="Fermer le scanner">×</button></header>
+    <div class="nutrition-live-camera"><video id="nutrition-barcode-video" autoplay muted playsinline></video><div class="nutrition-live-scan-frame" aria-hidden="true"></div></div>
+    <p id="nutrition-barcode-scan-status" role="status" aria-live="polite">Place le code au centre de l’image.</p>
+    <div class="nutrition-live-barcode-actions">
+      <button type="button" class="btn btn-ghost btn-sm" onclick="nutritionUseBarcodePhotoFallback()">Prendre une photo</button>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="nutritionManualBarcodeEntry()">Saisie manuelle</button>
+    </div>
+  </section>`;
+  scanner.addEventListener('click', event => {
+    if (event.target === scanner) nutritionCloseBarcodeScanner();
+  });
+  document.body.appendChild(scanner);
+  return scanner;
+}
+
+async function nutritionStartBarcodeScanner() {
+  const details = document.getElementById('nutrition-capture-details');
+  if (details) details.open = true;
+  const scanner = _nutritionBarcodeScannerUi();
+  scanner.classList.remove('hidden');
+  document.body.classList.add('nutrition-barcode-scanning');
+  const status = document.getElementById('nutrition-barcode-scan-status');
+  const video = document.getElementById('nutrition-barcode-video');
+  if (!window.BarcodeDetector || !navigator.mediaDevices?.getUserMedia || !window.isSecureContext) {
+    if (status) status.textContent = 'Le scan en direct n’est pas disponible dans ce navigateur. Prends une photo du code ou saisis-le.';
+    return;
+  }
+  try {
+    const supported = await window.BarcodeDetector.getSupportedFormats?.();
+    const formats = ['ean_13', 'ean_8', 'upc_a', 'upc_e'].filter(format => !supported || supported.includes(format));
+    if (!formats.length) throw new Error('Aucun format de code-barres compatible.');
+    _nutritionBarcodeDetector = new window.BarcodeDetector({ formats });
+    _nutritionBarcodeStream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }
+    });
+    video.srcObject = _nutritionBarcodeStream;
+    await video.play();
+    if (status) status.textContent = 'Caméra active · centre le code dans le cadre.';
+    _nutritionBarcodeLoopBusy = false;
+    _nutritionScanBarcodeFrame();
+  } catch (error) {
+    console.warn('Ouverture du scanner code-barres impossible', error);
+    if (status) status.textContent = 'La caméra n’a pas pu démarrer. Autorise son accès, prends une photo ou saisis le code.';
+    nutritionStopBarcodeCamera();
+  }
+}
+
+async function _nutritionScanBarcodeFrame() {
+  if (!_nutritionBarcodeStream || !_nutritionBarcodeDetector) return;
+  const video = document.getElementById('nutrition-barcode-video');
+  const now = performance.now();
+  if (!_nutritionBarcodeLoopBusy && now - _nutritionBarcodeLastScanAt > 150 && video?.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+    _nutritionBarcodeLastScanAt = now;
+    _nutritionBarcodeLoopBusy = true;
+    try {
+      const codes = await _nutritionBarcodeDetector.detect(video);
+      if (codes.length) {
+        await nutritionUseDetectedBarcode(codes[0].rawValue);
+        return;
+      }
+    } catch (error) {
+      console.warn('Lecture de la caméra impossible', error);
+    } finally {
+      _nutritionBarcodeLoopBusy = false;
+    }
+  }
+  _nutritionBarcodeFrame = window.requestAnimationFrame(_nutritionScanBarcodeFrame);
+}
+
+async function nutritionUseDetectedBarcode(value) {
+  const barcode = String(value || '').replace(/\D/g, '');
+  if (!/^\d{8,14}$/.test(barcode)) return;
+  nutritionCloseBarcodeScanner();
+  const input = document.getElementById('nutrition-barcode');
+  if (input) input.value = barcode;
+  await nutritionLookupBarcode();
+}
+
+function nutritionStopBarcodeCamera() {
+  if (_nutritionBarcodeFrame) window.cancelAnimationFrame(_nutritionBarcodeFrame);
+  _nutritionBarcodeFrame = 0;
+  _nutritionBarcodeStream?.getTracks().forEach(track => track.stop());
+  _nutritionBarcodeStream = null;
+  _nutritionBarcodeDetector = null;
+  _nutritionBarcodeLoopBusy = false;
+  const video = document.getElementById('nutrition-barcode-video');
+  if (video) video.srcObject = null;
+}
+
+function nutritionCloseBarcodeScanner() {
+  nutritionStopBarcodeCamera();
+  document.getElementById('nutrition-live-barcode-scanner')?.classList.add('hidden');
+  document.body.classList.remove('nutrition-barcode-scanning');
+}
+
+function nutritionManualBarcodeEntry() {
+  nutritionCloseBarcodeScanner();
+  const input = document.getElementById('nutrition-barcode');
+  input?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  input?.focus({ preventScroll: true });
+}
+
+window.addEventListener('pagehide', nutritionStopBarcodeCamera);
+
+function nutritionUseBarcodePhotoFallback() {
+  nutritionCloseBarcodeScanner();
+  const details = document.getElementById('nutrition-capture-details');
+  if (details) details.open = true;
+  const input = document.getElementById('nutrition-barcode-photo');
+  if (input) {
+    input.value = '';
+    input.click();
+  }
+}
+
 async function nutritionDecodeBarcodePhoto(file) {
   if (!file) return;
   if (!('BarcodeDetector' in window) || !('createImageBitmap' in window)) {
     toast('Lecture photo non prise en charge sur ce navigateur. Saisis le code manuellement.', 'w');
     return;
   }
+  let bitmap;
   try {
-    const bitmap = await createImageBitmap(file);
+    bitmap = await createImageBitmap(file);
     const detector = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e'] });
     const codes = await detector.detect(bitmap);
-    bitmap.close();
     if (!codes.length) {
       toast('Code non détecté. Essaie avec plus de lumière ou saisis-le manuellement.', 'w');
       return;
@@ -606,6 +738,8 @@ async function nutritionDecodeBarcodePhoto(file) {
   } catch (error) {
     console.warn('Décodage photo du code-barres impossible', error);
     toast('Impossible de lire cette photo. Tu peux saisir le code manuellement.', 'w');
+  } finally {
+    bitmap?.close();
   }
 }
 
@@ -618,7 +752,10 @@ function nutritionLoadScriptOnce(id, src) {
       script.dataset.loaded = 'true';
       resolve();
     };
-    const onError = () => reject(new Error('La bibliothèque de reconnaissance ne peut pas être chargée.'));
+    const onError = () => {
+      script.remove();
+      reject(new Error('La bibliothèque de reconnaissance ne peut pas être chargée.'));
+    };
     script.addEventListener('load', onLoad, { once: true });
     script.addEventListener('error', onError, { once: true });
     if (!existing) {
@@ -720,8 +857,8 @@ function nutritionPreviewMealPhoto(file) {
     preview.innerHTML = '';
     return;
   }
-  if (!file.type.startsWith('image/') || file.size > 8 * 1024 * 1024) {
-    preview.innerHTML = '<p style="color:var(--orange);font-size:.7rem">Choisis une image de moins de 8 Mo.</p>';
+  if (!file.type.startsWith('image/') || file.size > 20 * 1024 * 1024) {
+    preview.innerHTML = '<p style="color:var(--orange);font-size:.7rem">Choisis une image valide de moins de 20 Mo.</p>';
     document.getElementById('nutrition-meal-photo').value = '';
     return;
   }
@@ -747,7 +884,7 @@ async function nutritionSegmentMealPhoto(file) {
   bitmap.close();
 
   // The bundled TFLite export expects RGB UINT8 pixels in the 0..255 range.
-  const input = window.tf.browser.fromPixels(canvas).expandDims(0);
+  const input = window.tf.expandDims(window.tf.browser.fromPixels(canvas), 0);
   let output;
   try {
     output = await model.predict(input);
@@ -964,7 +1101,7 @@ async function nutritionAnalyzeMealPhoto() {
     toast('Prends ou sélectionne une photo du repas.', 'w');
     return;
   }
-  if (!currentUser || currentUser.isCoach) {
+  if (!currentUser || (currentUser.isCoach && !window._clientAppPreviewMode)) {
     toast('Connecte-toi à ton espace client pour analyser un repas.', 'w');
     return;
   }

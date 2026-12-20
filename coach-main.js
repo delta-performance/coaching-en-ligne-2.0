@@ -1070,6 +1070,15 @@ function guardClientAppPreviewEvent(event) {
   const target = event.target?.closest?.('button,a,input,textarea,select,[onclick],.accordion-header-macro,.accordion-header-meso');
   if (!target) return;
   const action = target.getAttribute('onclick') || '';
+  const localNutritionFile = ['nutrition-barcode-photo', 'nutrition-meal-photo'].includes(target.id);
+  const localNutritionEdit = target.id === 'nutrition-barcode'
+    || target.id === 'nutrition-photo-confirmed'
+    || /^nutrition-photo-(food|grams)-\d+$/.test(target.id || '');
+  const localNutritionAction = localNutritionFile
+    || localNutritionEdit
+    || /nutrition(SelectCaptureMode|StartBarcodeScanner|CloseBarcodeScanner|ManualBarcodeEntry|UseBarcodePhotoFallback|DecodeBarcodePhoto|LookupBarcode|AnalyzeMealPhoto|PhotoAddSuggestion|PhotoRemoveSuggestion|PhotoSelectFood|PhotoUpdateFood|PhotoUpdateGrams|PhotoUpdateSummary)/.test(action)
+    || /setClientWorkoutTutorialPreference/.test(action);
+  if (localNutritionAction && (!target.matches('input,textarea,select') || event.type !== 'submit')) return;
   const allowed = target.id?.startsWith('ctab-') ||
     target.classList.contains('cycle-sess-btn') ||
     target.classList.contains('accordion-header-macro') ||
@@ -1138,6 +1147,7 @@ function closeClientAppPreview() {
   const view = document.getElementById('view-client');
   if (!overlay || !mount || !view || overlay.classList.contains('hidden')) return;
   if (typeof nutritionCloseCaptureSheet === 'function') nutritionCloseCaptureSheet();
+  if (typeof nutritionCloseBarcodeScanner === 'function') nutritionCloseBarcodeScanner();
   if (typeof closeClientExercisePhoto === 'function') closeClientExercisePhoto();
   if (typeof closeDetail === 'function') closeDetail();
   const parent = window._clientAppPreviewParent;

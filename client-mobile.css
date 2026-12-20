@@ -6,6 +6,62 @@
 .client-bottom-nav { display: none; }
 .client-bottom-icon { display: grid; place-items: center; }
 .client-bottom-icon svg { width: 1.3rem; height: 1.3rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+body.client-mode { overflow-x: clip; }
+body.client-app-preview-mode { max-width: 100vw; overflow-x: clip; }
+body.client-app-preview-mode #screen-app { max-width: 100vw; overflow-x: clip; }
+body.client-app-preview-mode #nav-actions { display: none!important; }
+body.client-app-preview-mode nav, body.client-app-preview-mode .nav-inner { max-width: 100vw; overflow-x: clip; }
+body.client-mode nav { width: 100%; max-width: 100vw; overflow-x: clip; padding: .65rem 1rem; }
+body.client-mode .nav-inner { width: 100%; max-width: 1400px; min-width: 0; gap: .5rem; }
+body.client-mode .nav-brand { display: flex; align-items: center; min-width: 0; white-space: nowrap; font-size: 1.2rem; }
+body.client-mode .nav-logo { flex: 0 0 auto; width: 1.8rem; height: 1.8rem; margin-right: .25rem; }
+body.client-mode #nav-actions { min-width: 0; gap: .35rem!important; }
+body.client-mode #nav-actions #btn-rugby-gateway,
+body.client-mode #nav-actions #btn-theme,
+body.client-mode #nav-actions #btn-refresh,
+body.client-mode #nav-actions #btn-change-pwd,
+body.client-mode #nav-actions #btn-client-data,
+body.client-mode #nav-actions #btn-logout { display: none!important; }
+body.client-mode #nav-actions #nav-mobile-settings { display: grid!important; place-items: center; width: 2.35rem; height: 2.35rem; padding: .4rem; }
+body.client-mode #nav-mobile-settings svg { width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+body.client-mode #nav-name { max-width: 12ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.client-mode .main { width: 100%; max-width: 1400px; min-width: 0; padding-bottom: calc(var(--mobile-nav-height) + 2rem); }
+body.client-mode #view-client, body.client-mode #client-grid-view { width: 100%; max-width: 900px; min-width: 0; margin-inline: auto; overflow-x: clip; }
+body.client-mode #client-desktop-tabs { display: none!important; }
+body.client-mode #client-grid-view>div[style*="display:flex"][style*="border-bottom"] { max-width: 100%; overflow-x: clip!important; flex-wrap: wrap!important; }
+body.client-mode #client-grid-view>div[style*="display:flex"][style*="border-bottom"] button { min-width: 0; white-space: normal!important; }
+body.client-mode #client-bottom-nav {
+  position: fixed!important;
+  top: auto!important;
+  z-index: 1000;
+  bottom: 1rem;
+  left: 50%;
+  display: grid;
+  grid-template-columns: repeat(5,minmax(0,1fr));
+  gap: .1rem;
+  width: min(34rem,calc(100vw - 2rem));
+  height: var(--mobile-nav-height);
+  padding: .35rem .45rem;
+  transform: translateX(-50%);
+  border: 1px solid rgba(127,143,166,.2);
+  border-radius: 1.45rem;
+  background: color-mix(in srgb,var(--surface) 88%,transparent);
+  box-shadow: 0 12px 35px rgba(0,0,0,.24);
+  backdrop-filter: blur(22px);
+}
+body.client-mode #client-bottom-nav button { display: grid; align-content: center; justify-items: center; gap: .1rem; min-width: 0; height: 100%; border: 0; border-radius: 1rem; background: transparent; color: var(--muted); font: 700 .67rem 'Barlow Condensed',sans-serif; }
+body.client-mode #client-bottom-nav button[aria-current="page"] { background: color-mix(in srgb,var(--gold) 14%,transparent); color: var(--gold); }
+body.client-mode #client-detail-view.swipe-active { position: fixed; z-index: 900; inset: 4.15rem 0 0; overflow: hidden; padding: 1rem 1.5rem calc(var(--mobile-nav-height) + 2rem); background: var(--bg); overscroll-behavior: contain; }
+body.client-mode #client-detail-view.swipe-active.client-workout-finished { overflow-y: auto; }
+body.client-mode #client-detail-view.swipe-active #exercise-list { width: min(100%,760px); margin: 0 auto; }
+body.client-mode #client-detail-view.swipe-active .client-swipe-stage { min-height: 0; max-height: calc(100dvh - 8rem); overflow: hidden; }
+body.client-mode #client-detail-view.swipe-active>.client-workout-native-bar { position: sticky; z-index: 6; top: 0; display: flex; align-items: center; gap: .6rem; min-height: 3rem; margin: -.3rem -.2rem .25rem; padding: .25rem .35rem; border-bottom: 1px solid var(--border); background: color-mix(in srgb,var(--bg) 90%,transparent); backdrop-filter: blur(16px); }
+body.client-mode #client-detail-view.swipe-active .client-swipe-controls { position: fixed; z-index: 920; bottom: calc(var(--mobile-nav-height) + env(safe-area-inset-bottom) + .8rem); left: 50%; width: min(760px,calc(100vw - 1.4rem)); margin: 0; padding: .35rem; transform: translateX(-50%); border: 1px solid var(--border); border-radius: 1rem; background: color-mix(in srgb,var(--bg) 92%,transparent); backdrop-filter: blur(16px); }
+body.client-mode #client-detail-view.swipe-active .client-swipe-controls>.btn,
+body.client-mode #client-detail-view.swipe-active .client-swipe-cue { min-height: 2rem; height: 2rem; padding: .2rem; font-size: .52rem; line-height: 1; }
+body.client-mode #client-detail-view.swipe-active .client-swipe-arrows { font-size: .72rem; line-height: .7; animation: none; }
+body.client-mode #client-detail-view.swipe-active .client-mobile-exercise-media>.client-exercise-photo,
+body.client-mode #client-detail-view.swipe-active .client-mobile-exercise-media>.client-exercise-photo-placeholder { min-height: 8rem; max-height: 22vh; }
 .mobile-next-session {
   position: relative;
   isolation: isolate;
@@ -58,13 +114,15 @@
 .mobile-settings-card h3 { margin: 0; }
 .mobile-settings-card label { color: var(--muted); font-size: .72rem; }
 .mobile-settings-card a { color: var(--gold); font-size: .8rem; }
+.client-settings-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .4rem; }
+.client-settings-actions .btn { min-width: 0; padding-inline: .45rem; white-space: normal; }
 .mobile-link-button { margin: .8rem 0 0; padding: 0; border: 0; background: transparent; color: var(--gold); font-size: .72rem; font-weight: 800; cursor: pointer; }
 .client-detail-card { overflow: hidden; }
 .client-swipe-progress { display: flex; gap: .25rem; margin: 0 0 1rem; }
 .client-swipe-progress span { height: 3px; flex: 1; border-radius: 9px; background: var(--border); }
 .client-swipe-progress span.is-done { background: var(--gold); }
 .client-swipe-progress span.is-current { background: var(--text); }
-.client-swipe-stage { min-height: 45vh; touch-action: pan-y; }
+.client-swipe-stage { min-height: 45vh; touch-action: none; }
 .client-swipe-stage-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: .25rem 0 .75rem; }
 .client-swipe-stage-head strong { font: 900 .72rem 'Barlow Condensed', sans-serif; letter-spacing: .1em; text-transform: uppercase; }
 .client-swipe-exercises { display: grid; gap: .9rem; }
@@ -73,6 +131,35 @@
 .client-swipe-controls { display: grid; grid-template-columns: auto minmax(5rem,1fr) auto; align-items: center; gap: .5rem; margin-top: 1rem; }
 .client-swipe-hint { color: var(--muted); font-size: .64rem; text-align: center; }
 .client-swipe-finish { padding: 1.25rem; border: 1px solid rgba(16,185,129,.26); border-radius: var(--mobile-radius); background: rgba(16,185,129,.08); }
+.client-gesture-tutorial { padding: .75rem; border: 1px solid rgba(240,165,0,.24); border-radius: 1rem; background: color-mix(in srgb,var(--gold) 7%,var(--surface)); }
+.client-gesture-tutorial>strong { color: var(--gold); font: 900 .66rem 'Barlow Condensed',sans-serif; letter-spacing: .12em; }
+.client-gesture-tutorial p { margin: .4rem 0; color: var(--muted); font-size: .7rem; }
+.client-gesture-tutorial p b { color: var(--text); }
+.client-gesture-tutorial label, .mobile-setting-toggle { display: flex; align-items: center; gap: .55rem; color: var(--muted); font-size: .68rem; }
+.client-gesture-tutorial input, .mobile-setting-toggle input { width: 1rem; height: 1rem; accent-color: var(--gold); }
+.client-set-mode { display: grid; grid-template-columns: 1fr 1fr; gap: .3rem; padding: .3rem; }
+.client-set-mode button { min-width: 0; padding: .55rem .35rem; border: 1px solid var(--border); border-radius: .7rem; background: transparent; color: var(--muted); font-size: .62rem; font-weight: 750; }
+.client-set-mode button.is-active { border-color: rgba(240,165,0,.42); background: rgba(240,165,0,.12); color: var(--gold); }
+.client-same-set-fields { display: grid; grid-template-columns: 1fr 1fr; gap: .55rem; padding: .55rem .7rem; }
+.client-same-set-fields label { display: grid; gap: .25rem; color: var(--muted); font-size: .6rem; }
+.client-same-set-fields input { min-width: 0; width: 100%; padding: .7rem .45rem; border: 1px solid var(--border); border-radius: .7rem; background: var(--surface); color: var(--text); font: 800 1.1rem 'Barlow Condensed',sans-serif; text-align: center; }
+.client-set-mode-note { margin: 0; padding: 0 .7rem .6rem; color: var(--muted); font-size: .58rem; }
+.client-individual-set-grid { display: grid; grid-template-columns: minmax(2.35rem,auto) repeat(var(--set-count),minmax(0,1fr)); gap: .15rem; align-items: center; padding: .2rem .45rem; }
+.client-individual-set-grid>strong { color: var(--muted); font: 800 .55rem 'Barlow Condensed',sans-serif; text-align: center; }
+.client-individual-set-grid>strong:first-of-type { color: var(--gold); }
+.client-individual-set-grid input { width: 100%; min-width: 0; height: 2rem; padding: .25rem .05rem; border: 1px solid var(--border); border-radius: .55rem; background: var(--surface); color: var(--text); font: 800 .78rem 'Barlow Condensed',sans-serif; text-align: center; }
+.client-superset-carousel { display: grid; gap: .55rem; }
+.client-superset-carousel>header { display: flex; align-items: center; justify-content: space-between; color: var(--gold); font: 900 .68rem 'Barlow Condensed',sans-serif; letter-spacing: .1em; }
+.client-carousel-controls { display: grid; grid-template-columns: 2.5rem minmax(0,1fr) 2.5rem; align-items: center; gap: .4rem; }
+.client-carousel-controls>span { color: var(--muted); font: 800 .62rem 'Barlow Condensed',sans-serif; text-align: center; }
+.client-carousel-controls button { min-height: 2.3rem; padding: .3rem; }
+.client-carousel-dots { display: flex; justify-content: center; gap: .35rem; }
+.client-carousel-dots i { width: .35rem; height: .35rem; border-radius: 50%; background: var(--border); }
+.client-carousel-dots i.is-active { background: var(--gold); }
+.client-carousel-from-right { animation: client-carousel-from-right .22s ease-out both; }
+.client-carousel-from-left { animation: client-carousel-from-left .22s ease-out both; }
+.client-carousel-from-right { --carousel-offset: 12%; }
+.client-carousel-from-left { --carousel-offset: -12%; }
 .client-workout-intro { display: flex; min-height: 68vh; flex-direction: column; gap: .8rem; padding: .75rem; }
 .client-workout-intro-heading h2 { margin: .35rem 0; font: 900 clamp(1.6rem,7vw,2.4rem)/.95 'Barlow Condensed',sans-serif; font-style: italic; text-transform: uppercase; }
 .client-workout-intro-heading p { color: var(--muted); font-size: .72rem; }
@@ -124,7 +211,7 @@
 .client-exercise-photo-viewer img { max-width: 100%; max-height: 88dvh; object-fit: contain; border-radius: 1rem; }
 .client-photo-viewer-close { position: absolute; top: max(1rem,env(safe-area-inset-top)); right: 1rem; display: grid; place-items: center; width: 2.7rem; height: 2.7rem; border: 1px solid rgba(255,255,255,.2); border-radius: 50%; background: rgba(255,255,255,.1); color: white; font-size: 1.6rem; }
 .client-workout-native-bar { display: none; }
-.client-workout-brandmark { display: grid; place-items: center; width: 2.2rem; height: 2.2rem; border: 1px solid rgba(240,165,0,.45); border-radius: .75rem; background: rgba(240,165,0,.12); color: var(--gold); font: 900 1.3rem 'Barlow Condensed',sans-serif; }
+.client-workout-brandmark { display: block; width: 2.2rem; height: 2.2rem; border: 1px solid rgba(240,165,0,.45); border-radius: .6rem; object-fit: cover; }
 .client-workout-brandname { display: grid; gap: .08rem; font: 900 .66rem 'Barlow Condensed',sans-serif; letter-spacing: .08em; }
 .client-workout-brandname strong { color: var(--gold); }
 .client-workout-brandname small { color: var(--muted); font-size: .5rem; letter-spacing: .16em; }
@@ -143,6 +230,17 @@
 .nutrition-capture-choice strong { display: block; font-size: .78rem; }
 .nutrition-capture-choice small { display: block; margin-top: .2rem; color: var(--muted); font-size: .62rem; line-height: 1.35; }
 .nutrition-capture-manual { width: 100%; margin-top: .85rem; padding: .75rem; border: 0; background: transparent; color: var(--gold); font-size: .7rem; font-weight: 800; }
+.nutrition-live-barcode-scanner { position: fixed; z-index: 1500; inset: 0; display: grid; place-items: center; padding: 1rem; background: rgba(3,8,15,.88); backdrop-filter: blur(14px); }
+.nutrition-live-barcode-scanner.hidden { display: none!important; }
+.nutrition-live-barcode-panel { display: grid; gap: .8rem; width: min(100%,32rem); padding: 1rem; border: 1px solid var(--border); border-radius: 1.5rem; background: var(--surface); }
+.nutrition-live-barcode-panel>header { display: flex; align-items: center; justify-content: space-between; gap: .7rem; }
+.nutrition-live-barcode-panel h2 { margin: .2rem 0; font: 900 1.4rem 'Barlow Condensed',sans-serif; text-transform: uppercase; }
+.nutrition-live-camera { position: relative; overflow: hidden; min-height: 14rem; aspect-ratio: 4/3; border-radius: 1rem; background: #03070c; }
+.nutrition-live-camera video { width: 100%; height: 100%; object-fit: cover; }
+.nutrition-live-scan-frame { position: absolute; inset: 27% 10%; border: 2px solid var(--gold); border-radius: .8rem; box-shadow: 0 0 0 999px rgba(0,0,0,.2); pointer-events: none; }
+.nutrition-live-barcode-panel [role="status"] { color: var(--muted); font-size: .72rem; }
+.nutrition-live-barcode-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
+body.nutrition-barcode-scanning { overflow: hidden; }
 @keyframes client-swipe-pulse { 0%,100% { transform: translateY(4px); opacity: .55; } 50% { transform: translateY(-3px); opacity: 1; } }
 @keyframes client-sheet-in { from { opacity: 0; transform: translateY(1.5rem) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
 .nutrition-mobile-header { display: flex; align-items: flex-start; justify-content: space-between; gap: .75rem; }
@@ -223,6 +321,7 @@
 
 @media (max-width: 760px) {
   body.client-mode .main { padding: .85rem .85rem calc(var(--mobile-nav-height) + env(safe-area-inset-bottom) + 1.25rem); }
+  body.client-mode nav .nav-inner { flex-wrap: nowrap; }
   body.client-mode #client-greeting { font-size: 1.65rem!important; }
   body.client-mode #client-grid-view>header { padding: .4rem 0 .9rem!important; }
   body.client-mode #client-desktop-tabs { display: none!important; }
@@ -233,6 +332,8 @@
     right: .6rem;
     bottom: calc(.45rem + env(safe-area-inset-bottom));
     left: .6rem;
+    width: auto;
+    transform: none;
     display: grid;
     grid-template-columns: repeat(5,minmax(0,1fr));
     gap: .1rem;
@@ -273,6 +374,7 @@
     background: var(--bg);
     overscroll-behavior: contain;
   }
+  body.client-mode #client-detail-view.swipe-active { inset: 0; padding-inline: .65rem; padding-top: max(.6rem,env(safe-area-inset-top)); }
   #client-detail-view.swipe-active>.client-workout-native-bar { position: sticky; z-index: 6; top: 0; display: flex; align-items: center; gap: .6rem; min-height: 3rem; margin: -.3rem -.2rem .25rem; padding: .25rem .35rem; border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--bg) 90%, transparent); backdrop-filter: blur(16px); }
   #client-detail-view.swipe-active>.btn { position: sticky; z-index: 5; top: 0; margin: 0 0 .5rem!important; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(10px); }
   #client-detail-view.swipe-active>.btn { top: 3rem; }
@@ -287,6 +389,14 @@
   #client-detail-view.swipe-active:not(.client-workout-finished) #rapport-form { display: none!important; }
   #client-detail-view.swipe-active.client-workout-finished #rapport-form { display: block!important; }
   #client-detail-view.swipe-active .client-swipe-stage { min-height: calc(100dvh - var(--mobile-nav-height) - env(safe-area-inset-bottom) - 4rem); }
+  body.client-mode #client-detail-view.swipe-active .client-swipe-stage { min-height: 0; max-height: calc(100dvh - var(--mobile-nav-height) - env(safe-area-inset-bottom) - 5rem); overflow: hidden; }
+  body.client-mode #client-detail-view.swipe-active .client-swipe-controls { bottom: calc(var(--mobile-nav-height) + env(safe-area-inset-bottom) + .7rem); }
+  body.client-mode #client-detail-view.swipe-active .client-mobile-exercise-body { gap: .45rem; padding: .55rem; }
+  body.client-mode #client-detail-view.swipe-active .client-mobile-exercise-media>.client-exercise-photo,
+  body.client-mode #client-detail-view.swipe-active .client-mobile-exercise-media>.client-exercise-photo-placeholder { min-height: 5rem; max-height: 12vh; }
+  body.client-mode #client-detail-view.swipe-active .client-advanced-entry { padding: .3rem .55rem; font-size: .56rem; }
+  body.client-mode #client-detail-view.swipe-active .client-same-set-fields { gap: .35rem; padding: .35rem .55rem; }
+  body.client-mode #client-detail-view.swipe-active .client-workout-preview-list { max-height: 28vh; }
   #client-detail-view.swipe-active .client-workout-preview-list { max-height: 42vh; }
   .client-swipe-controls { grid-template-columns: minmax(3.7rem,auto) minmax(5rem,1fr) minmax(3.8rem,auto); }
   .client-swipe-controls>.btn { padding: .55rem .45rem; font-size: .58rem; }
@@ -300,20 +410,30 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .mobile-next-session, .nutrition-overview, .nutrition-meals-card { animation: client-mobile-enter .38s cubic-bezier(.2,.75,.25,1) both; }
-  .client-page-enter[data-swipe-direction="next"] { animation: client-page-in-up .36s cubic-bezier(.18,.8,.22,1) both; }
-  .client-page-enter[data-swipe-direction="previous"] { animation: client-page-in-down .36s cubic-bezier(.18,.8,.22,1) both; }
+  .client-page-enter[data-swipe-direction="next"] { animation: client-page-in-down .36s cubic-bezier(.18,.8,.22,1) both; }
+  .client-page-enter[data-swipe-direction="previous"] { animation: client-page-in-up .36s cubic-bezier(.18,.8,.22,1) both; }
   .client-page-leave-up { animation: client-page-out-up .15s ease-in both; }
   .client-page-leave-down { animation: client-page-out-down .15s ease-in both; }
+  .client-carousel-from-right { animation: client-carousel-in-right .22s ease-out both; }
+  .client-carousel-from-left { animation: client-carousel-in-left .22s ease-out both; }
   @keyframes client-mobile-enter { from { opacity: .65; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
   @keyframes client-page-in-up { from { opacity: 0; transform: translate3d(0,10%,0) scale(.985); } to { opacity: 1; transform: translate3d(0,0,0) scale(1); } }
   @keyframes client-page-in-down { from { opacity: 0; transform: translate3d(0,-10%,0) scale(.985); } to { opacity: 1; transform: translate3d(0,0,0) scale(1); } }
   @keyframes client-page-out-up { to { opacity: 0; transform: translate3d(0,-6%,0) scale(.985); } }
   @keyframes client-page-out-down { to { opacity: 0; transform: translate3d(0,6%,0) scale(.985); } }
+  @keyframes client-carousel-in-right { from { opacity: 0; transform: translateX(var(--carousel-offset,12%)); } to { opacity: 1; transform: translateX(0); } }
+  @keyframes client-carousel-in-left { from { opacity: 0; transform: translateX(var(--carousel-offset,-12%)); } to { opacity: 1; transform: translateX(0); } }
 }
 
 #client-app-preview-mount #client-desktop-tabs { display: none!important; }
-#client-app-preview-mount { position: relative!important; flex: 1 1 auto!important; min-height: 0!important; overflow: hidden!important; }
-#client-app-preview-mount #view-client { height: 100%; overflow: auto!important; padding-bottom: calc(var(--mobile-nav-height) + 1rem); }
+#client-app-preview-mount { position: relative!important; flex: 1 1 auto!important; min-height: 0!important; overflow-x: clip!important; overflow-y: hidden!important; }
+#client-app-preview-mount #view-client { width: 100%; max-width: 100%; min-width: 0; height: 100%; overflow-x: clip!important; overflow-y: auto!important; padding-bottom: calc(var(--mobile-nav-height) + 1rem); }
+#client-app-preview-mount #client-grid-view { width: 100%; max-width: 100%; min-width: 0; overflow-x: clip; }
+#client-app-preview-mount #client-grid-view>div[style*="display:flex"][style*="border-bottom"] { max-width: 100%; overflow-x: clip!important; flex-wrap: wrap!important; }
+#client-app-preview-mount #client-grid-view>div[style*="display:flex"][style*="border-bottom"] button { min-width: 0; white-space: normal!important; }
+.client-app-preview-window { width: min(430px,calc(100vw - 1rem))!important; }
+#client-app-preview-overlay { overflow: hidden; }
+#client-app-preview-mount, #client-app-preview-mount * { max-width: 100%; }
 #client-app-preview-mount #client-bottom-nav {
   position: absolute;
   top: auto !important;
@@ -358,6 +478,15 @@
   background: var(--bg);
   overscroll-behavior: contain;
 }
+#client-app-preview-mount #client-detail-view.swipe-active.client-workout-finished { overflow-y: auto; }
+#client-app-preview-mount #client-detail-view.swipe-active .client-swipe-controls { position: absolute; z-index: 920; right: .7rem; bottom: calc(var(--mobile-nav-height) + .7rem); left: .7rem; margin: 0; padding: .35rem; border: 1px solid var(--border); border-radius: 1rem; background: color-mix(in srgb,var(--bg) 92%,transparent); backdrop-filter: blur(16px); }
+#client-app-preview-mount #client-detail-view.swipe-active .client-swipe-controls>.btn,
+#client-app-preview-mount #client-detail-view.swipe-active .client-swipe-cue { min-height: 2rem; height: 2rem; padding: .2rem; font-size: .52rem; line-height: 1; }
+#client-app-preview-mount #client-detail-view.swipe-active .client-swipe-arrows { font-size: .72rem; line-height: .7; animation: none; }
+#client-app-preview-mount #client-detail-view.swipe-active .client-mobile-exercise-media>.client-exercise-photo,
+#client-app-preview-mount #client-detail-view.swipe-active .client-mobile-exercise-media>.client-exercise-photo-placeholder { min-height: 5rem; max-height: 12vh; }
+#client-app-preview-mount #client-detail-view.swipe-active .client-advanced-entry { padding: .3rem .55rem; font-size: .56rem; }
+#client-app-preview-mount #client-detail-view.swipe-active .client-same-set-fields { gap: .35rem; padding: .35rem .55rem; }
 #client-app-preview-mount #client-detail-view.swipe-active>.client-workout-native-bar {
   position: sticky;
   z-index: 6;
@@ -378,5 +507,14 @@
 #client-app-preview-mount #client-detail-view.swipe-active #exercise-list { min-height: 50vh; margin-bottom: 1rem!important; }
 #client-app-preview-mount #client-detail-view.swipe-active:not(.client-workout-finished) #rapport-form { display: none!important; }
 #client-app-preview-mount #client-detail-view.swipe-active.client-workout-finished #rapport-form { display: block!important; }
-#client-app-preview-mount #client-detail-view.swipe-active .client-swipe-stage { min-height: 68vh; }
+#client-app-preview-mount #client-detail-view.swipe-active .client-swipe-stage { min-height: 0; max-height: calc(100dvh - var(--mobile-nav-height) - 5rem); overflow: hidden; padding-bottom: 5.5rem; }
 #client-app-preview-mount .nutrition-capture-sheet { z-index: 1300; }
+@media(max-width:400px) {
+  body.client-mode nav { padding: .55rem .6rem; }
+  body.client-mode .nav-brand { font-size: 1rem; }
+  body.client-mode .nav-logo { width: 1.6rem; height: 1.6rem; }
+  body.client-mode .nav-brand span { display: none; }
+  body.client-mode #nav-badge { display: none; }
+  body.client-mode #nav-name { max-width: 8ch; font-size: .72rem!important; }
+  body.client-mode #nav-actions { gap: .2rem!important; }
+}
