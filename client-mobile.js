@@ -47,7 +47,7 @@ function setClientWorkoutTutorialPreference(enabled) {
 function clientWorkoutTutorialGesture(axis, direction) {
   const progress = _clientGestureTutorialProgress;
   if (!progress || progress.complete) return;
-  if (progress.step === 'vertical' && axis === 'vertical' && direction === 'down') {
+  if (progress.step === 'vertical' && axis === 'vertical' && direction === 'up') {
     progress.step = progress.hasSuperset ? 'horizontal' : 'complete';
     if (!progress.hasSuperset) progress.complete = true;
   } else if (progress.step === 'horizontal' && axis === 'horizontal') {
@@ -56,7 +56,7 @@ function clientWorkoutTutorialGesture(axis, direction) {
   } else {
     const status = document.getElementById('client-tutorial-status');
     if (status) status.textContent = progress.step === 'vertical'
-      ? 'Essaie un geste vers le bas.'
+      ? 'Essaie un geste vers le haut.'
       : 'Essaie un geste vers la gauche ou la droite.';
     return;
   }
@@ -259,10 +259,10 @@ function _installClientWorkoutKeyboard() {
   document.addEventListener('keydown', event => {
     if (!_clientSwipeWorkout || event.target?.closest?.('input,textarea,select,button,a')) return;
     const index = Number.isInteger(_clientSwipeWorkout.index) ? _clientSwipeWorkout.index : -1;
-    if (event.key === 'ArrowDown') {
+    if (event.key === 'ArrowUp') {
       event.preventDefault();
       transitionClientSwipeSlide(index + 1, 'next');
-    } else if (event.key === 'ArrowUp') {
+    } else if (event.key === 'ArrowDown') {
       event.preventDefault();
       transitionClientSwipeSlide(index - 1, 'previous');
     } else if (event.key === 'ArrowLeft' && _clientSwipeWorkout.groups[index]?.type === 'superset') {
@@ -325,7 +325,7 @@ function renderClientWorkoutIntro(direction = 'next', animate = true) {
   const tutorialText = !tutorialProgress || tutorialProgress.complete
     ? 'Gestes validés. Tu peux commencer.'
     : tutorialProgress.step === 'vertical'
-      ? 'Étape 1 · Glisse vers le bas pour passer à la suite.'
+      ? 'Étape 1 · Glisse vers le haut pour passer à la suite.'
       : 'Étape 2 · Glisse à gauche ou à droite pour choisir un exercice du superset.';
   const overview = groups.map(group => {
     const items = group.type === 'superset' ? group.items : [{ ex: group.ex, idx: group.idx }];
@@ -340,12 +340,16 @@ function renderClientWorkoutIntro(direction = 'next', animate = true) {
       <h2>${h(String(session?.focus || _clientSwipeWorkout.focus || `Cycle ${cycleId}`))}</h2>
       <p>${groups.length} page${groups.length === 1 ? '' : 's'} · ${groups.reduce((count, group) => count + (group.type === 'superset' ? group.items.length : 1), 0)} exercices · séance ${h(String(type))}</p>
     </header>
-    <div class="client-workout-preview-list">${overview}</div>
     ${showTutorial ? `<aside class="client-gesture-tutorial ${tutorialProgress?.complete ? 'is-complete' : ''}">
       <strong>APPRENTISSAGE DES GESTES</strong>
-      <div id="client-tutorial-pad" class="client-tutorial-pad" role="group" tabindex="0" aria-label="Zone de test des gestes">
-        <span class="client-tutorial-motion ${tutorialProgress?.step === 'horizontal' ? 'is-horizontal' : ''}" aria-hidden="true">${tutorialProgress?.step === 'horizontal' ? '↔' : '↓'}</span>
-        <span>${tutorialProgress?.complete ? '✓' : 'Glisse ici'}</span>
+      <div id="client-tutorial-pad" class="client-tutorial-pad ${tutorialProgress?.step === 'horizontal' ? 'is-horizontal' : ''}" role="group" tabindex="0" aria-label="Écran d’exercice fictif : teste le geste demandé">
+        <div class="client-tutorial-phone-top"><span>DELTA · SÉANCE</span><b>01 / ${String(groups.length).padStart(2, '0')}</b></div>
+        <div class="client-tutorial-fake-exercise"><span>EXERCICE D’EXEMPLE</span><strong>${tutorialProgress?.step === 'horizontal' ? 'SUPERSET · A + B' : 'SQUAT GOBLET'}</strong><small>${tutorialProgress?.step === 'horizontal' ? 'A · Squat goblet　 B · Fente' : '3 séries · 8 répétitions'}</small></div>
+        <div class="client-tutorial-fake-fields"><i>CHARGE <b>24 kg</b></i><i>RÉPÉTITIONS <b>8</b></i></div>
+        <div class="client-tutorial-glass" aria-hidden="true">
+          <span class="client-tutorial-motion">${tutorialProgress?.step === 'horizontal' ? '↔' : '↑'}</span>
+          <span>${tutorialProgress?.complete ? '✓ GESTE VALIDÉ' : tutorialProgress?.step === 'horizontal' ? 'GLISSE LATÉRALEMENT' : 'GLISSE VERS LE HAUT'}</span>
+        </div>
       </div>
       <p id="client-tutorial-status" role="status" aria-live="polite">${tutorialText}</p>
       <div class="client-tutorial-actions">
@@ -353,10 +357,8 @@ function renderClientWorkoutIntro(direction = 'next', animate = true) {
         ${!tutorialProgress?.complete ? '<button type="button" class="mobile-link-button" onclick="clientWorkoutTutorialSkip()">Passer pour cette séance</button>' : ''}
       </div>
     </aside>` : ''}
-    <button type="button" class="client-swipe-cue" ${showTutorial && !tutorialProgress?.complete ? 'disabled' : ''} onclick="transitionClientSwipeSlide(0,'next')">
-      <span>GLISSE VERS LE BAS POUR COMMENCER</span><span class="client-swipe-arrows" aria-hidden="true">⌄<br>⌄<br>⌄</span>
-    </button>
-    <button type="button" class="btn btn-primary client-workout-start" ${showTutorial && !tutorialProgress?.complete ? 'disabled' : ''} onclick="transitionClientSwipeSlide(0,'next')">${showTutorial && !tutorialProgress?.complete ? 'Teste les gestes pour continuer' : 'Commencer la séance'} <span aria-hidden="true">↓</span></button>
+    <div class="client-workout-preview-list">${overview}</div>
+    <button type="button" class="btn btn-primary client-workout-start" ${showTutorial && !tutorialProgress?.complete ? 'disabled' : ''} onclick="transitionClientSwipeSlide(0,'next')">${showTutorial && !tutorialProgress?.complete ? 'Teste les gestes pour continuer' : 'Commencer la séance'}</button>
   </section>`;
   _scrollClientWorkoutToTop();
   _attachClientSwipeGestures(list.querySelector('[data-swipe-stage]'), -1);
@@ -585,16 +587,30 @@ function closeClientExercisePhoto() {
 function _attachClientSwipeGestures(stage, currentIndex) {
   if (!stage) return;
   stage.addEventListener('touchstart', event => {
-    if (event.target.closest('input,a,textarea,select,button:not(.client-exercise-photo):not(.client-swipe-cue)')) {
+    if (event.target.closest('input,a,textarea,select,button:not(.client-exercise-photo)')) {
       _clientSwipeTouchStart = null;
       return;
     }
     const touch = event.changedTouches[0];
     _clientSwipeTouchStart = {
       x: touch.clientX,
-      y: touch.clientY,
-      force: Boolean(event.target.closest('.client-swipe-cue'))
+      y: touch.clientY
     };
+  }, { passive: true });
+  stage.addEventListener('touchmove', event => {
+    if (!_clientSwipeTouchStart || currentIndex < 0) return;
+    const touch = event.changedTouches[0];
+    const dx = touch.clientX - _clientSwipeTouchStart.x;
+    const dy = touch.clientY - _clientSwipeTouchStart.y;
+    if (dy >= 0 || Math.abs(dx) > Math.abs(dy) * .8) {
+      _clearClientSwipeDrag(stage);
+      return;
+    }
+    stage.classList.add('is-dragging-next');
+    const progress = Math.min(1, Math.abs(dy) / 150);
+    stage.style.setProperty('--client-swipe-progress', progress.toFixed(3));
+    stage.style.setProperty('--client-swipe-offset', `${-Math.min(42, Math.abs(dy) * .28)}px`);
+    stage.style.setProperty('--client-swipe-peek-offset', `${(1 - progress) * 19}px`);
   }, { passive: true });
   stage.addEventListener('touchend', event => {
     if (!_clientSwipeTouchStart) return;
@@ -603,6 +619,7 @@ function _attachClientSwipeGestures(stage, currentIndex) {
     const dx = touch.clientX - start.x;
     const dy = touch.clientY - start.y;
     _clientSwipeTouchStart = null;
+    _clearClientSwipeDrag(stage);
     if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.15) {
       if (currentIndex < 0) return;
       const group = _clientSwipeWorkout?.groups?.[currentIndex];
@@ -610,16 +627,17 @@ function _attachClientSwipeGestures(stage, currentIndex) {
       return;
     }
     if (Math.abs(dy) < 60 || Math.abs(dx) > Math.abs(dy) * .8) return;
-    if (dy > 0 && currentIndex < _clientSwipeWorkout.groups.length) {
+    if (dy < 0 && currentIndex < _clientSwipeWorkout.groups.length) {
       window._clientSwipeGestureMoved = true;
       window.setTimeout(() => { window._clientSwipeGestureMoved = false; }, 250);
       transitionClientSwipeSlide(currentIndex + 1, 'next');
-    } else if (dy < 0 && currentIndex > -1) {
+    } else if (dy > 0 && currentIndex > -1) {
       window._clientSwipeGestureMoved = true;
       window.setTimeout(() => { window._clientSwipeGestureMoved = false; }, 250);
       transitionClientSwipeSlide(currentIndex - 1, 'previous');
     }
   }, { passive: true });
+  stage.addEventListener('touchcancel', () => _clearClientSwipeDrag(stage), { passive: true });
   stage.addEventListener('wheel', event => {
     if (event.target?.closest?.('input,textarea,select')) return;
     if (Math.abs(event.deltaX) > 35 && Math.abs(event.deltaX) > Math.abs(event.deltaY) * 1.15) {
@@ -634,8 +652,15 @@ function _attachClientSwipeGestures(stage, currentIndex) {
     const now = Date.now();
     if (now - (window._clientSwipeWheelAt || 0) < 420) return;
     window._clientSwipeWheelAt = now;
-    transitionClientSwipeSlide(currentIndex + (event.deltaY > 0 ? 1 : -1), event.deltaY > 0 ? 'next' : 'previous');
+    transitionClientSwipeSlide(currentIndex + (event.deltaY < 0 ? 1 : -1), event.deltaY < 0 ? 'next' : 'previous');
   }, { passive: false });
+}
+
+function _clearClientSwipeDrag(stage) {
+  stage?.classList.remove('is-dragging-next');
+  stage?.style.removeProperty('--client-swipe-progress');
+  stage?.style.removeProperty('--client-swipe-offset');
+  stage?.style.removeProperty('--client-swipe-peek-offset');
 }
 
 function transitionClientSwipeSlide(index, direction = 'next') {
@@ -658,7 +683,8 @@ function transitionClientSwipeSlide(index, direction = 'next') {
     return;
   }
   _clientSwipeAnimating = true;
-  stage.classList.add(direction === 'next' ? 'client-page-leave-down' : 'client-page-leave-up');
+  _clearClientSwipeDrag(stage);
+  stage.classList.add(direction === 'next' ? 'client-page-leave-up' : 'client-page-leave-down');
   window.setTimeout(() => {
     _clientSwipeAnimating = false;
     renderClientSwipeSlide(target, direction, true);
@@ -678,8 +704,11 @@ function renderClientSwipeSlide(index, direction = 'next', animate = true) {
   if (bounded !== previousIndex) _clientSwipeWorkout.carouselIndex = 0;
   document.getElementById('client-detail-view')?.classList.toggle('client-workout-finished', bounded === groups.length);
   _clientSwipeWorkout.index = bounded;
-  const progress = `<div class="client-swipe-progress" aria-label="Progression de la séance">
-    ${groups.map((_, i) => `<span class="${i < bounded ? 'is-done' : i === bounded ? 'is-current' : ''}"></span>`).join('')}
+  const progressValue = Math.round(Math.min(groups.length, bounded + 1) / groups.length * 100);
+  const progress = `<div class="client-swipe-progress" role="progressbar" aria-label="Progression de la séance"
+      aria-valuemin="0" aria-valuemax="${groups.length}" aria-valuenow="${Math.min(groups.length, bounded + 1)}">
+    <div class="client-swipe-progress-track"><span style="width:${progressValue}%"></span></div>
+    <small>${String(Math.min(groups.length, bounded + 1)).padStart(2, '0')} / ${String(groups.length).padStart(2, '0')}</small>
   </div>`;
   if (bounded === groups.length) {
     list.innerHTML = `${progress}<section class="client-swipe-stage client-swipe-finish ${animate ? 'client-page-enter' : ''}" data-swipe-stage data-swipe-index="${bounded}" data-swipe-direction="${direction}">
@@ -695,6 +724,20 @@ function renderClientSwipeSlide(index, direction = 'next', animate = true) {
     return;
   }
   const group = groups[bounded];
+  const nextGroup = groups[bounded + 1];
+  const nextItems = nextGroup?.type === 'superset' ? nextGroup.items : nextGroup ? [{ ex: nextGroup.ex }] : [];
+  const nextTitle = nextItems.length
+    ? nextItems.map(item => item.ex?.name || 'Exercice').join(' + ')
+    : 'Rapport de séance · RPE et commentaire';
+  const nextPhoto = nextItems.length ? _clientExerciseMedia(nextItems[0].ex).photo : '';
+  const nextMeta = nextItems.length
+    ? [nextItems.length > 1 ? 'Superset' : '', nextItems[0].ex?.sets ? `${nextItems[0].ex.sets} séries` : '', nextItems[0].ex?.reps ? `${nextItems[0].ex.reps} reps` : ''].filter(Boolean).join(' · ')
+    : 'RPE · commentaire · validation';
+  const nextPeek = `<aside class="client-swipe-next-peek" aria-hidden="true">
+    <span class="client-swipe-peek-media">${nextPhoto ? `<img src="${h(String(nextPhoto))}" alt="">` : '↑'}</span>
+    <span class="client-swipe-peek-copy"><em>${nextItems.length ? `À SUIVRE · ${String(bounded + 2).padStart(2, '0')} / ${String(groups.length).padStart(2, '0')}` : 'FIN DE SÉANCE'}</em>
+      <strong>${h(String(nextTitle))}</strong><small>${h(nextMeta)} · Relâche pour afficher ↑</small></span>
+  </aside>`;
   let cards;
   if (group.type === 'superset') {
     const carouselIndex = Math.max(0, Math.min(group.items.length - 1, Number(_clientSwipeWorkout.carouselIndex || 0)));
@@ -721,12 +764,11 @@ function renderClientSwipeSlide(index, direction = 'next', animate = true) {
     ${cards}
     ${restEx ? `<p class="client-swipe-rest">Repos avant la suite · ${h(restEx)}</p>` : ''}
     <div class="client-swipe-controls">
-      <button type="button" class="btn btn-ghost btn-sm" ${bounded === 0 ? 'disabled' : ''} onclick="transitionClientSwipeSlide(${bounded - 1},'previous')">↑ Retour</button>
-      <button type="button" class="client-swipe-cue" onclick="transitionClientSwipeSlide(${bounded + 1},'next')">
-        <span>${bounded + 1 === groups.length ? 'GLISSE ↓' : 'SUIVANT ↓'}</span><span class="client-swipe-arrows" aria-hidden="true">⌄</span>
-      </button>
-      <button type="button" class="btn btn-primary btn-sm" onclick="transitionClientSwipeSlide(${bounded + 1},'next')">${bounded + 1 === groups.length ? 'Terminer ↓' : 'Suivant ↓'}</button>
+      <button type="button" class="btn btn-ghost btn-sm" ${bounded === 0 ? 'disabled' : ''} onclick="transitionClientSwipeSlide(${bounded - 1},'previous')">Précédent</button>
+      <span class="client-swipe-hint">${bounded + 1 === groups.length ? 'Rapport ensuite' : 'Suite'}</span>
+      <button type="button" class="btn btn-primary btn-sm" onclick="transitionClientSwipeSlide(${bounded + 1},'next')">${bounded + 1 === groups.length ? 'Rapport' : 'Continuer'}</button>
     </div>
+    ${nextPeek}
   </section>`;
   _scrollClientWorkoutToTop();
   const stage = list.querySelector('[data-swipe-stage]');
