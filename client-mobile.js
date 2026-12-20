@@ -46,28 +46,55 @@ function setClientWorkoutTutorialPreference(enabled) {
 
 function clientWorkoutTutorialGesture(axis, direction) {
   const progress = _clientGestureTutorialProgress;
-  if (!progress || progress.complete) return;
+  if (!progress || progress.phase !== 'gesture' || progress.complete) return;
   if (progress.step === 'vertical' && axis === 'vertical' && direction === 'up') {
     progress.step = progress.hasSuperset ? 'horizontal' : 'complete';
-    if (!progress.hasSuperset) progress.complete = true;
-  } else if (progress.step === 'horizontal' && axis === 'horizontal') {
+    progress.demoCarouselIndex = 0;
+    if (!progress.hasSuperset) {
+      progress.complete = true;
+      progress.phase = 'confirm';
+    }
+  } else if (progress.step === 'horizontal' && axis === 'horizontal' && direction === 'left') {
+    progress.demoCarouselIndex = 1;
     progress.step = 'complete';
     progress.complete = true;
+    progress.phase = 'confirm';
   } else {
     const status = document.getElementById('client-tutorial-status');
     if (status) status.textContent = progress.step === 'vertical'
-      ? 'Essaie un geste vers le haut.'
-      : 'Essaie un geste vers la gauche ou la droite.';
+      ? 'Pour passer à la page suivante, glisse vers le haut.'
+      : 'Tu es sur l’exercice A : glisse vers la gauche pour afficher l’exercice B.';
     return;
   }
-  renderClientWorkoutIntro('next', false);
+  renderClientWorkoutIntro('next', true);
 }
 
 function clientWorkoutTutorialSkip() {
   if (!_clientGestureTutorialProgress) return;
   _clientGestureTutorialProgress.complete = true;
   _clientGestureTutorialProgress.step = 'complete';
-  renderClientWorkoutIntro('next', false);
+  _clientGestureTutorialProgress.phase = 'confirm';
+  renderClientWorkoutIntro('next', true);
+}
+
+function clientWorkoutTutorialReplay() {
+  if (!_clientGestureTutorialProgress) return;
+  Object.assign(_clientGestureTutorialProgress, {
+    step: 'vertical',
+    phase: 'gesture',
+    demoCarouselIndex: 0,
+    complete: false
+  });
+  renderClientWorkoutIntro('next', true);
+}
+
+function clientWorkoutTutorialConfirm() {
+  const progress = _clientGestureTutorialProgress;
+  if (!progress?.complete || progress.phase !== 'confirm') return;
+  const showAgain = document.getElementById('client-tutorial-show-every-session')?.checked !== false;
+  setClientWorkoutTutorialPreference(showAgain);
+  progress.phase = 'done';
+  transitionClientSwipeSlide(0, 'next');
 }
 
 function _attachClientWorkoutTutorialPad(pad) {
@@ -259,6 +286,16 @@ function _installClientWorkoutKeyboard() {
   document.addEventListener('keydown', event => {
     if (!_clientSwipeWorkout || event.target?.closest?.('input,textarea,select,button,a')) return;
     const index = Number.isInteger(_clientSwipeWorkout.index) ? _clientSwipeWorkout.index : -1;
+    if (index === -1 && _clientGestureTutorialProgress?.phase === 'gesture') {
+      if (event.key === 'ArrowUp' && _clientGestureTutorialProgress.step === 'vertical') {
+        event.preventDefault();
+        clientWorkoutTutorialGesture('vertical', 'up');
+      } else if (event.key === 'ArrowLeft' && _clientGestureTutorialProgress.step === 'horizontal') {
+        event.preventDefault();
+        clientWorkoutTutorialGesture('horizontal', 'left');
+      }
+      return;
+    }
     if (event.key === 'ArrowUp') {
       event.preventDefault();
       transitionClientSwipeSlide(index + 1, 'next');
@@ -309,6 +346,89 @@ function _clientWorkoutPreviewRow(exercise, index) {
   </article>`;
 }
 
+function _renderClientWorkoutTutorial(direction = 'next', animate = true) {
+  const list = document.getElementById('exercise-list');
+  const progress = _clientGestureTutorialProgress;
+  if (!list || !progress) return;
+  const onSupersetStep = progress.step === 'horizontal';
+  const activeIndex = Math.min(1, Number(progress.demoCarouselIndex) || 0);
+  const demoName = onSupersetStep && activeIndex === 1 ? 'Fente arrière' : 'Squat goblet';
+  const photo = _clientExerciseMedia({ name: demoName }).photo;
+  const totalSteps = progress.hasSuperset ? 2 : 1;
+  const stageNumber = `${onSupersetStep ? '02' : '01'} / ${String(totalSteps).padStart(2, '0')}`;
+  const instruction = onSupersetStep
+    ? 'Glisse vers la gauche pour passer de A à B.'
+    : 'Glisse vers le haut pour découvrir la page suivante.';
+  const mockRail = onSupersetStep ? `<div class="client-tutorial-demo-rail" aria-label="Superset fictif">
+    <span class="${activeIndex === 0 ? 'is-active' : ''}"><b>A</b><strong>Squat goblet</strong><small>3 × 8 · 24 kg</small></span>
+    <span class="${activeIndex === 1 ? 'is-active' : ''}"><b>B</b><strong>Fente arrière</strong><small>3 × 10 · 12 kg</small></span>
+  </div>` : '';
+  const currentSet = activeIndex === 1 ? '12 kg' : '24 kg';
+  const currentReps = activeIndex === 1 ? '10' : '8';
+  const mockScreen = `<div id="client-tutorial-pad" class="client-tutorial-live-screen ${onSupersetStep ? 'is-horizontal' : ''}" role="group" tabindex="0" aria-label="Séance de démonstration fictive. Effectue le geste indiqué.">
+    <div class="client-tutorial-screen-top"><span>DELTA · SÉANCE DÉMO</span><b>${stageNumber}</b></div>
+    ${mockRail}
+    <article class="client-tutorial-demo-card">
+      <div class="client-tutorial-demo-media">
+        ${photo ? `<img src="${h(String(photo))}" alt="" aria-hidden="true">` : '<span class="client-tutorial-demo-figure" aria-hidden="true">✦</span>'}
+        <div><small>EXERCICE ${onSupersetStep ? (activeIndex === 0 ? 'A' : 'B') : '01'} · DÉMO</small><strong>${demoName}</strong></div>
+      </div>
+      <div class="client-tutorial-demo-body">
+        <div class="client-tutorial-demo-prescription"><span>3 séries</span><span>${activeIndex === 1 ? '10 répétitions' : '8 répétitions'}</span><span>Repos 1 min</span></div>
+        <div class="client-tutorial-demo-entry">
+          <strong>${onSupersetStep ? `SAISIE · EXERCICE ${activeIndex === 0 ? 'A' : 'B'}` : 'SAISIE DES SÉRIES'}</strong>
+          <div><span>CHARGE <b>${currentSet}</b></span><span>RÉPÉTITIONS <b>${currentReps}</b></span></div>
+        </div>
+        <small class="client-tutorial-demo-note">Exemple fictif · rien n’est enregistré</small>
+      </div>
+      <div class="client-tutorial-glass" aria-hidden="true">
+        <span class="client-tutorial-motion">${onSupersetStep ? '←' : '↑'}</span>
+        <strong>${onSupersetStep ? 'GLISSE LATÉRALEMENT' : 'GLISSE VERS LE HAUT'}</strong>
+        <small>${instruction}</small>
+      </div>
+    </article>
+  </div>`;
+  list.innerHTML = `<section class="client-tutorial-full-page client-swipe-stage ${animate ? 'client-page-enter' : ''}" data-swipe-stage data-swipe-index="-1" data-swipe-direction="${direction}">
+    <header class="client-tutorial-page-heading">
+      <div><span class="mobile-eyebrow">TUTORIEL INTERACTIF · ÉTAPE ${onSupersetStep ? '2' : '1'}/${totalSteps}</span>
+        <button type="button" class="client-tutorial-skip" onclick="clientWorkoutTutorialSkip()">Passer</button></div>
+      <h2>Teste les gestes sur une séance fictive</h2>
+      <p>${onSupersetStep
+        ? 'Les deux exercices restent visibles. Le geste latéral change uniquement le panneau de saisie.'
+        : 'La page défile comme pendant une vraie séance, mais aucune performance ne sera enregistrée.'}</p>
+    </header>
+    ${mockScreen}
+    <p id="client-tutorial-status" class="client-tutorial-live-status" role="status" aria-live="polite">${instruction}</p>
+    <div class="client-tutorial-page-progress" aria-hidden="true"><i class="${onSupersetStep ? 'is-done' : 'is-active'}"></i>${progress.hasSuperset ? `<i class="${onSupersetStep ? 'is-active' : ''}"></i>` : ''}</div>
+  </section>`;
+  _attachClientWorkoutTutorialPad(list.querySelector('#client-tutorial-pad'));
+}
+
+function _renderClientWorkoutTutorialConfirmation(direction = 'next', animate = true) {
+  const list = document.getElementById('exercise-list');
+  if (!list) return;
+  list.innerHTML = `<section class="client-tutorial-full-page client-tutorial-confirmation client-swipe-stage ${animate ? 'client-page-enter' : ''}" data-swipe-stage data-swipe-index="-1" data-swipe-direction="${direction}">
+    <header class="client-tutorial-page-heading">
+      <span class="mobile-eyebrow">TUTORIEL TERMINÉ</span>
+      <h2>Tu as compris les gestes ?</h2>
+      <p>La démonstration était fictive. Tes séries réelles commenceront seulement après confirmation.</p>
+    </header>
+    <div class="client-tutorial-confirm-card">
+      <span aria-hidden="true">✓</span>
+      <div><strong>Page suivante</strong><small>Glisse du bas vers le haut</small></div>
+      ${_clientGestureTutorialProgress?.hasSuperset ? `<div class="client-tutorial-confirm-superset"><strong>Après le swipe gauche</strong><b>Fente arrière · B</b><small>Le panneau B est maintenant sélectionné.</small></div>` : ''}
+    </div>
+    <label class="client-tutorial-repeat-toggle">
+      <input id="client-tutorial-show-every-session" type="checkbox" ${getClientWorkoutTutorialPreference() ? 'checked' : ''}>
+      <span>Me reproposer le tutoriel au début de chaque séance</span>
+    </label>
+    <div class="client-tutorial-confirm-actions">
+      <button type="button" class="btn btn-primary" onclick="clientWorkoutTutorialConfirm()">Oui, j’ai compris · commencer</button>
+      <button type="button" class="btn btn-ghost" onclick="clientWorkoutTutorialReplay()">Pas encore · refaire le tutoriel</button>
+    </div>
+  </section>`;
+}
+
 function renderClientWorkoutIntro(direction = 'next', animate = true) {
   const list = document.getElementById('exercise-list');
   if (!list || !_clientSwipeWorkout) return;
@@ -318,15 +438,18 @@ function renderClientWorkoutIntro(direction = 'next', animate = true) {
   const showTutorial = getClientWorkoutTutorialPreference();
   const hasSuperset = groups.some(group => group.type === 'superset');
   if (showTutorial && !_clientGestureTutorialProgress) {
-    _clientGestureTutorialProgress = { step: 'vertical', complete: false, hasSuperset };
+    _clientGestureTutorialProgress = { step: 'vertical', phase: 'gesture', demoCarouselIndex: 0, complete: false, hasSuperset };
   }
   if (_clientGestureTutorialProgress) _clientGestureTutorialProgress.hasSuperset = hasSuperset;
   const tutorialProgress = _clientGestureTutorialProgress;
-  const tutorialText = !tutorialProgress || tutorialProgress.complete
-    ? 'Gestes validés. Tu peux commencer.'
-    : tutorialProgress.step === 'vertical'
-      ? 'Étape 1 · Glisse vers le haut pour passer à la suite.'
-      : 'Étape 2 · Glisse à gauche ou à droite pour choisir un exercice du superset.';
+  if (showTutorial && tutorialProgress?.phase === 'confirm') {
+    _renderClientWorkoutTutorialConfirmation(direction, animate);
+    return;
+  }
+  if (showTutorial && tutorialProgress && tutorialProgress.phase !== 'done') {
+    _renderClientWorkoutTutorial(direction, animate);
+    return;
+  }
   const overview = groups.map(group => {
     const items = group.type === 'superset' ? group.items : [{ ex: group.ex, idx: group.idx }];
     return `<div class="client-workout-preview-group">
@@ -340,29 +463,11 @@ function renderClientWorkoutIntro(direction = 'next', animate = true) {
       <h2>${h(String(session?.focus || _clientSwipeWorkout.focus || `Cycle ${cycleId}`))}</h2>
       <p>${groups.length} page${groups.length === 1 ? '' : 's'} · ${groups.reduce((count, group) => count + (group.type === 'superset' ? group.items.length : 1), 0)} exercices · séance ${h(String(type))}</p>
     </header>
-    ${showTutorial ? `<aside class="client-gesture-tutorial ${tutorialProgress?.complete ? 'is-complete' : ''}">
-      <strong>APPRENTISSAGE DES GESTES</strong>
-      <div id="client-tutorial-pad" class="client-tutorial-pad ${tutorialProgress?.step === 'horizontal' ? 'is-horizontal' : ''}" role="group" tabindex="0" aria-label="Écran d’exercice fictif : teste le geste demandé">
-        <div class="client-tutorial-phone-top"><span>DELTA · SÉANCE</span><b>01 / ${String(groups.length).padStart(2, '0')}</b></div>
-        <div class="client-tutorial-fake-exercise"><span>EXERCICE D’EXEMPLE</span><strong>${tutorialProgress?.step === 'horizontal' ? 'SUPERSET · A + B' : 'SQUAT GOBLET'}</strong><small>${tutorialProgress?.step === 'horizontal' ? 'A · Squat goblet　 B · Fente' : '3 séries · 8 répétitions'}</small></div>
-        <div class="client-tutorial-fake-fields"><i>CHARGE <b>24 kg</b></i><i>RÉPÉTITIONS <b>8</b></i></div>
-        <div class="client-tutorial-glass" aria-hidden="true">
-          <span class="client-tutorial-motion">${tutorialProgress?.step === 'horizontal' ? '↔' : '↑'}</span>
-          <span>${tutorialProgress?.complete ? '✓ GESTE VALIDÉ' : tutorialProgress?.step === 'horizontal' ? 'GLISSE LATÉRALEMENT' : 'GLISSE VERS LE HAUT'}</span>
-        </div>
-      </div>
-      <p id="client-tutorial-status" role="status" aria-live="polite">${tutorialText}</p>
-      <div class="client-tutorial-actions">
-        <label><input type="checkbox" ${getClientWorkoutTutorialPreference() ? 'checked' : ''} onchange="setClientWorkoutTutorialPreference(this.checked)"> Afficher à chaque séance</label>
-        ${!tutorialProgress?.complete ? '<button type="button" class="mobile-link-button" onclick="clientWorkoutTutorialSkip()">Passer pour cette séance</button>' : ''}
-      </div>
-    </aside>` : ''}
     <div class="client-workout-preview-list">${overview}</div>
-    <button type="button" class="btn btn-primary client-workout-start" ${showTutorial && !tutorialProgress?.complete ? 'disabled' : ''} onclick="transitionClientSwipeSlide(0,'next')">${showTutorial && !tutorialProgress?.complete ? 'Teste les gestes pour continuer' : 'Commencer la séance'}</button>
+    <button type="button" class="btn btn-primary client-workout-start" onclick="transitionClientSwipeSlide(0,'next')">Commencer la séance</button>
   </section>`;
   _scrollClientWorkoutToTop();
   _attachClientSwipeGestures(list.querySelector('[data-swipe-stage]'), -1);
-  _attachClientWorkoutTutorialPad(list.querySelector('#client-tutorial-pad'));
 }
 
 function _scrollClientWorkoutToTop() {
@@ -763,11 +868,6 @@ function renderClientSwipeSlide(index, direction = 'next', animate = true) {
       <span class="badge">${h(String(_clientSwipeWorkout.cycleId))} · ${h(type)}</span></div>
     ${cards}
     ${restEx ? `<p class="client-swipe-rest">Repos avant la suite · ${h(restEx)}</p>` : ''}
-    <div class="client-swipe-controls">
-      <button type="button" class="btn btn-ghost btn-sm" ${bounded === 0 ? 'disabled' : ''} onclick="transitionClientSwipeSlide(${bounded - 1},'previous')">Précédent</button>
-      <span class="client-swipe-hint">${bounded + 1 === groups.length ? 'Rapport ensuite' : 'Suite'}</span>
-      <button type="button" class="btn btn-primary btn-sm" onclick="transitionClientSwipeSlide(${bounded + 1},'next')">${bounded + 1 === groups.length ? 'Rapport' : 'Continuer'}</button>
-    </div>
     ${nextPeek}
   </section>`;
   _scrollClientWorkoutToTop();
