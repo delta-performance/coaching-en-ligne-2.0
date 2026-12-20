@@ -1074,7 +1074,7 @@ function guardClientAppPreviewEvent(event) {
     target.classList.contains('cycle-sess-btn') ||
     target.classList.contains('accordion-header-macro') ||
     target.classList.contains('accordion-header-meso') ||
-    /switchClientTab|handleSess|closeDetail|toggleArchive\(|openDocument|renderClientSwipeSlide|switchNutritionMobileView|nutritionSetMobileDate|nutritionSelectMobileMeal/.test(action);
+    /switchClientTab|handleSess|closeDetail|toggleArchive\(|openDocument|renderClientSwipeSlide|transitionClientSwipeSlide|switchNutritionMobileView|nutritionSetMobileDate|nutritionSelectMobileMeal|nutritionOpenCaptureSheet|nutritionCloseCaptureSheet|openClientExercisePhoto|closeClientExercisePhoto/.test(action);
   if (target.matches('input,textarea,select') || !allowed) {
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -1137,6 +1137,8 @@ function closeClientAppPreview() {
   const mount = document.getElementById('client-app-preview-mount');
   const view = document.getElementById('view-client');
   if (!overlay || !mount || !view || overlay.classList.contains('hidden')) return;
+  if (typeof nutritionCloseCaptureSheet === 'function') nutritionCloseCaptureSheet();
+  if (typeof closeClientExercisePhoto === 'function') closeClientExercisePhoto();
   if (typeof closeDetail === 'function') closeDetail();
   const parent = window._clientAppPreviewParent;
   if (parent) {

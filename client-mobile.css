@@ -1,9 +1,11 @@
 :root {
-  --mobile-nav-height: 4.5rem;
+  --mobile-nav-height: 4.75rem;
   --mobile-radius: 1.35rem;
 }
 
 .client-bottom-nav { display: none; }
+.client-bottom-icon { display: grid; place-items: center; }
+.client-bottom-icon svg { width: 1.3rem; height: 1.3rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .mobile-next-session {
   position: relative;
   isolation: isolate;
@@ -65,12 +67,84 @@
 .client-swipe-stage { min-height: 45vh; touch-action: pan-y; }
 .client-swipe-stage-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: .25rem 0 .75rem; }
 .client-swipe-stage-head strong { font: 900 .72rem 'Barlow Condensed', sans-serif; letter-spacing: .1em; text-transform: uppercase; }
-.client-swipe-exercises { display: grid; gap: .7rem; }
+.client-swipe-exercises { display: grid; gap: .9rem; }
 .client-swipe-exercises .superset-wrap { padding: .65rem; }
 .client-swipe-exercises .superset-wrap>div { grid-template-columns: 1fr!important; }
-.client-swipe-controls { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-top: 1rem; }
+.client-swipe-controls { display: grid; grid-template-columns: auto minmax(5rem,1fr) auto; align-items: center; gap: .5rem; margin-top: 1rem; }
 .client-swipe-hint { color: var(--muted); font-size: .64rem; text-align: center; }
 .client-swipe-finish { padding: 1.25rem; border: 1px solid rgba(16,185,129,.26); border-radius: var(--mobile-radius); background: rgba(16,185,129,.08); }
+.client-workout-intro { display: flex; min-height: 68vh; flex-direction: column; gap: .8rem; padding: .75rem; }
+.client-workout-intro-heading h2 { margin: .35rem 0; font: 900 clamp(1.6rem,7vw,2.4rem)/.95 'Barlow Condensed',sans-serif; font-style: italic; text-transform: uppercase; }
+.client-workout-intro-heading p { color: var(--muted); font-size: .72rem; }
+.client-workout-preview-list { display: grid; align-content: start; gap: .55rem; max-height: 42vh; overflow: auto; overscroll-behavior: contain; padding-right: .15rem; }
+.client-workout-preview-group { display: grid; gap: .45rem; }
+.client-superset-pill { width: fit-content; padding: .25rem .5rem; border-radius: 99px; background: rgba(240,165,0,.13); color: var(--gold); font: 900 .58rem 'Barlow Condensed',sans-serif; letter-spacing: .08em; }
+.client-workout-preview-row { display: grid; grid-template-columns: 4rem minmax(0,1fr); align-items: center; gap: .7rem; min-height: 4rem; padding: .4rem; border: 1px solid var(--border); border-radius: 1rem; background: var(--surface); }
+.client-workout-preview-row>div { display: grid; gap: .2rem; min-width: 0; }
+.client-workout-preview-row strong { overflow: hidden; font: 900 .95rem 'Barlow Condensed',sans-serif; text-overflow: ellipsis; text-transform: uppercase; }
+.client-workout-preview-row span, .client-workout-preview-row a { color: var(--muted); font-size: .62rem; }
+.client-workout-preview-row a { color: var(--gold); text-decoration: none; }
+.client-exercise-photo, .client-exercise-photo-placeholder { position: relative; display: grid; place-items: center; width: 100%; min-width: 0; aspect-ratio: 16/10; overflow: hidden; padding: 0; border: 0; border-radius: 1.15rem; background: linear-gradient(135deg,#20304c,#101a2b); color: white; }
+.client-exercise-photo { cursor: zoom-in; }
+.client-exercise-photo img { width: 100%; height: 100%; object-fit: cover; }
+.client-exercise-photo>span { position: absolute; right: .55rem; bottom: .55rem; padding: .3rem .5rem; border: 1px solid rgba(255,255,255,.18); border-radius: 99px; background: rgba(7,12,20,.65); color: white; font-size: .57rem; backdrop-filter: blur(10px); }
+.client-exercise-photo.is-compact, .client-exercise-photo-placeholder.is-compact { aspect-ratio: 1; border-radius: .75rem; }
+.client-exercise-photo-placeholder { align-content: center; gap: .5rem; padding: .7rem; border: 1px dashed rgba(240,165,0,.35); color: var(--muted); text-align: center; }
+.client-exercise-photo-placeholder>span { color: var(--gold); font-size: 1.7rem; }
+.client-exercise-photo-placeholder small { max-width: 18ch; font-size: .65rem; line-height: 1.3; }
+.client-mobile-exercise-card { overflow: hidden; border: 1px solid var(--border); border-radius: 1.35rem; background: var(--surface); box-shadow: 0 16px 35px rgba(0,0,0,.12); }
+.client-mobile-exercise-media { position: relative; display: grid; min-height: 10rem; }
+.client-mobile-exercise-media>.client-exercise-photo, .client-mobile-exercise-media>.client-exercise-photo-placeholder { min-height: 10rem; max-height: 30vh; aspect-ratio: 16/9; border-radius: 0; }
+.client-mobile-exercise-label { position: absolute; inset: auto 0 0; display: grid; gap: .2rem; padding: 2.7rem .9rem .8rem; background: linear-gradient(transparent,rgba(5,10,18,.9)); color: white; pointer-events: none; }
+.client-mobile-exercise-label span { color: #ffd16e; font: 900 .58rem 'Barlow Condensed',sans-serif; letter-spacing: .12em; }
+.client-mobile-exercise-label strong { font: 900 clamp(1.15rem,6vw,1.75rem)/.95 'Barlow Condensed',sans-serif; font-style: italic; text-transform: uppercase; }
+.client-mobile-exercise-body { display: grid; gap: .7rem; padding: .85rem; }
+.client-exercise-prescription { display: flex; flex-wrap: wrap; gap: .35rem; }
+.client-exercise-prescription span { padding: .35rem .55rem; border: 1px solid var(--border); border-radius: 99px; color: var(--muted); font-size: .63rem; }
+.client-exercise-coach-note { margin: 0; color: var(--muted); font-size: .72rem; line-height: 1.45; }
+.client-exercise-video, .client-advanced-entry { display: flex; justify-content: space-between; width: 100%; padding: .7rem .8rem; border: 1px solid var(--border); border-radius: .9rem; background: var(--card); color: var(--gold); font-size: .72rem; font-weight: 800; text-decoration: none; }
+.client-quick-set-card { overflow: hidden; border: 1px solid var(--border); border-radius: 1rem; background: var(--card); }
+.client-quick-set-heading { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; padding: .7rem .75rem .45rem; }
+.client-quick-set-heading strong { font: 900 .72rem 'Barlow Condensed',sans-serif; letter-spacing: .1em; }
+.client-quick-set-heading span { color: var(--gold); font-size: .6rem; text-align: right; }
+.client-quick-set-columns, .client-quick-set-row { display: grid; grid-template-columns: 2.25rem minmax(0,1fr) minmax(0,1fr); align-items: center; gap: .4rem; }
+.client-quick-set-columns { padding: .35rem .65rem; color: var(--muted); font-size: .55rem; text-transform: uppercase; }
+.client-quick-set-row { padding: .35rem .65rem; border-top: 1px solid var(--border); }
+.client-quick-set-row>strong { color: var(--gold); font: 900 .78rem 'Barlow Condensed',sans-serif; }
+.client-quick-set-row label { display: grid; gap: .22rem; min-width: 0; }
+.client-quick-set-row label>span { color: var(--muted); font-size: .52rem; }
+.client-quick-set-row input { width: 100%; min-width: 0; height: 2.5rem; padding: .35rem .5rem; border: 1px solid var(--border); border-radius: .7rem; background: var(--surface); color: var(--text); font: 800 .9rem 'Barlow Condensed',sans-serif; }
+.client-advanced-entry { border: 0; border-top: 1px solid var(--border); border-radius: 0; background: transparent; color: var(--muted); }
+.client-workout-start { width: 100%; min-height: 3rem; }
+.client-swipe-cue { display: grid; justify-items: center; gap: .2rem; min-width: 0; padding: .2rem; border: 0; background: transparent; color: var(--muted); font: 800 .62rem 'Barlow Condensed',sans-serif; letter-spacing: .05em; text-align: center; cursor: pointer; }
+.client-swipe-arrows { color: var(--gold); font: 900 1rem/.5 'Barlow Condensed',sans-serif; animation: client-swipe-pulse 1.1s ease-in-out infinite; }
+.client-exercise-photo-viewer { position: fixed; z-index: 1400; inset: 0; display: none; place-items: center; padding: max(1rem,env(safe-area-inset-top)) 1rem max(1rem,env(safe-area-inset-bottom)); background: rgba(4,8,14,.94); }
+.client-exercise-photo-viewer.is-open { display: grid; }
+.client-photo-viewer-open, .nutrition-capture-open { overflow: hidden; }
+.client-exercise-photo-viewer img { max-width: 100%; max-height: 88dvh; object-fit: contain; border-radius: 1rem; }
+.client-photo-viewer-close { position: absolute; top: max(1rem,env(safe-area-inset-top)); right: 1rem; display: grid; place-items: center; width: 2.7rem; height: 2.7rem; border: 1px solid rgba(255,255,255,.2); border-radius: 50%; background: rgba(255,255,255,.1); color: white; font-size: 1.6rem; }
+.client-workout-native-bar { display: none; }
+.client-workout-brandmark { display: grid; place-items: center; width: 2.2rem; height: 2.2rem; border: 1px solid rgba(240,165,0,.45); border-radius: .75rem; background: rgba(240,165,0,.12); color: var(--gold); font: 900 1.3rem 'Barlow Condensed',sans-serif; }
+.client-workout-brandname { display: grid; gap: .08rem; font: 900 .66rem 'Barlow Condensed',sans-serif; letter-spacing: .08em; }
+.client-workout-brandname strong { color: var(--gold); }
+.client-workout-brandname small { color: var(--muted); font-size: .5rem; letter-spacing: .16em; }
+.client-workout-live-dot { width: .48rem; height: .48rem; margin-left: auto; border-radius: 50%; background: #79cf9c; box-shadow: 0 0 0 .3rem rgba(121,207,156,.12); }
+.nutrition-capture-sheet { position: fixed; z-index: 1300; inset: 0; display: none; align-items: end; justify-items: center; padding: 1rem .7rem max(.75rem,env(safe-area-inset-bottom)); background: rgba(3,8,15,.56); backdrop-filter: blur(12px); }
+.nutrition-capture-sheet:not(.hidden) { display: grid; }
+.nutrition-capture-panel { width: min(100%,32rem); padding: 1.1rem; border: 1px solid var(--border); border-radius: 1.7rem; background: var(--surface); box-shadow: 0 24px 80px rgba(0,0,0,.35); animation: client-sheet-in .28s cubic-bezier(.2,.8,.2,1) both; }
+.nutrition-capture-grabber { width: 2.7rem; height: .25rem; margin: 0 auto 1rem; border-radius: 99px; background: var(--muted); opacity: .5; }
+.nutrition-capture-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: .8rem; margin-bottom: 1rem; }
+.nutrition-capture-heading h2 { margin: .2rem 0; font: 900 1.55rem/.95 'Barlow Condensed',sans-serif; font-style: italic; text-transform: uppercase; }
+.nutrition-capture-heading p { margin: .3rem 0 0; color: var(--muted); font-size: .7rem; }
+.nutrition-capture-close { display: grid; place-items: center; width: 2.2rem; height: 2.2rem; border: 1px solid var(--border); border-radius: 50%; background: var(--card); color: var(--text); font-size: 1.2rem; }
+.nutrition-capture-choice { display: grid; grid-template-columns: 3rem minmax(0,1fr) 1.3rem; align-items: center; gap: .75rem; width: 100%; min-height: 4.25rem; margin-top: .55rem; padding: .65rem; border: 1px solid var(--border); border-radius: 1.05rem; background: var(--card); color: var(--text); text-align: left; }
+.nutrition-capture-choice-icon { display: grid; place-items: center; width: 2.85rem; height: 2.85rem; border-radius: .9rem; background: rgba(240,165,0,.14); color: var(--gold); }
+.nutrition-capture-choice-icon svg { width: 1.4rem; height: 1.4rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.nutrition-capture-choice strong { display: block; font-size: .78rem; }
+.nutrition-capture-choice small { display: block; margin-top: .2rem; color: var(--muted); font-size: .62rem; line-height: 1.35; }
+.nutrition-capture-manual { width: 100%; margin-top: .85rem; padding: .75rem; border: 0; background: transparent; color: var(--gold); font-size: .7rem; font-weight: 800; }
+@keyframes client-swipe-pulse { 0%,100% { transform: translateY(4px); opacity: .55; } 50% { transform: translateY(-3px); opacity: 1; } }
+@keyframes client-sheet-in { from { opacity: 0; transform: translateY(1.5rem) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
 .nutrition-mobile-header { display: flex; align-items: flex-start; justify-content: space-between; gap: .75rem; }
 .nutrition-mobile-header h2 { margin: 0; font: 900 1.8rem/.95 'Barlow Condensed', sans-serif; font-style: italic; text-transform: uppercase; }
 .nutrition-week-strip { display: grid; grid-template-columns: repeat(7, minmax(0,1fr)); gap: .25rem; margin: .8rem 0; }
@@ -154,9 +228,10 @@
   body.client-mode #client-desktop-tabs { display: none!important; }
   body.client-mode #client-bottom-nav {
     position: fixed !important;
+    top: auto !important;
     z-index: 1000;
     right: .6rem;
-    bottom: max(.55rem, env(safe-area-inset-bottom));
+    bottom: calc(.45rem + env(safe-area-inset-bottom));
     left: .6rem;
     display: grid;
     grid-template-columns: repeat(5,minmax(0,1fr));
@@ -164,7 +239,7 @@
     height: var(--mobile-nav-height) !important;
     min-height: var(--mobile-nav-height);
     max-height: var(--mobile-nav-height);
-    padding: .35rem;
+    padding: .35rem .45rem;
     border: 1px solid rgba(127,143,166,.2);
     border-radius: 1.45rem;
     background: color-mix(in srgb, var(--surface) 88%, transparent);
@@ -187,7 +262,6 @@
   }
   body.client-mode #client-bottom-nav button[aria-current="page"] { background: color-mix(in srgb, var(--gold) 14%, transparent); color: var(--gold); }
   .client-bottom-icon { font-size: 1.2rem; line-height: 1.1; }
-  body.client-mode #view-client.client-workout-active #client-bottom-nav { display: none; }
   .mobile-home-secondary { grid-template-columns: 1fr; }
   .mobile-next-session { min-height: 18rem; }
   #client-detail-view.swipe-active {
@@ -195,17 +269,30 @@
     z-index: 900;
     inset: 0;
     overflow-y: auto;
-    padding: max(.6rem, env(safe-area-inset-top)) .7rem calc(1rem + env(safe-area-inset-bottom));
+    padding: max(.6rem, env(safe-area-inset-top)) .7rem calc(var(--mobile-nav-height) + env(safe-area-inset-bottom) + 1.2rem);
     background: var(--bg);
     overscroll-behavior: contain;
   }
+  #client-detail-view.swipe-active>.client-workout-native-bar { position: sticky; z-index: 6; top: 0; display: flex; align-items: center; gap: .6rem; min-height: 3rem; margin: -.3rem -.2rem .25rem; padding: .25rem .35rem; border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--bg) 90%, transparent); backdrop-filter: blur(16px); }
   #client-detail-view.swipe-active>.btn { position: sticky; z-index: 5; top: 0; margin: 0 0 .5rem!important; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(10px); }
+  #client-detail-view.swipe-active>.btn { top: 3rem; }
   #client-detail-view.swipe-active .client-detail-card>div[style*="padding:2.5rem"] { padding: .85rem!important; }
   #client-detail-view.swipe-active .client-detail-card .detail-heading { gap: .65rem!important; padding-bottom: .8rem!important; margin-bottom: .8rem!important; }
+  #client-detail-view.swipe-active .client-detail-card #detail-bar,
+  #client-detail-view.swipe-active .client-detail-card .detail-heading { display: none!important; }
   #client-detail-view.swipe-active #detail-title { font-size: 1.65rem!important; }
   #client-detail-view.swipe-active #detail-stats .card { min-width: 65px!important; padding: .65rem!important; }
-  #client-detail-view.swipe-active #exercise-list { min-height: 48vh; margin-bottom: .8rem!important; }
+  #client-detail-view.swipe-active #exercise-list { min-height: 48vh; margin-bottom: 1rem!important; }
   #client-detail-view.swipe-active #rapport-form { padding: 1rem!important; }
+  #client-detail-view.swipe-active:not(.client-workout-finished) #rapport-form { display: none!important; }
+  #client-detail-view.swipe-active.client-workout-finished #rapport-form { display: block!important; }
+  #client-detail-view.swipe-active .client-swipe-stage { min-height: calc(100dvh - var(--mobile-nav-height) - env(safe-area-inset-bottom) - 4rem); }
+  #client-detail-view.swipe-active .client-workout-preview-list { max-height: 42vh; }
+  .client-swipe-controls { grid-template-columns: minmax(3.7rem,auto) minmax(5rem,1fr) minmax(3.8rem,auto); }
+  .client-swipe-controls>.btn { padding: .55rem .45rem; font-size: .58rem; }
+  #client-detail-view.swipe-active .client-swipe-controls { position: sticky; z-index: 8; bottom: calc(var(--mobile-nav-height) + env(safe-area-inset-bottom) + .25rem); padding: .35rem; border: 1px solid var(--border); border-radius: 1rem; background: color-mix(in srgb, var(--bg) 90%, transparent); backdrop-filter: blur(16px); }
+  .client-workout-intro { min-height: calc(100dvh - var(--mobile-nav-height) - env(safe-area-inset-bottom) - 4rem); }
+  .nutrition-capture-sheet { z-index: 1200; }
   .nutrition-overview { padding: .85rem .4rem; }
   .nutrition-kcal-side span { font-size: .6rem; }
   .nutrition-ring { width: min(35vw, 9rem); }
@@ -213,21 +300,37 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .mobile-next-session, .nutrition-overview, .nutrition-meals-card { animation: client-mobile-enter .38s cubic-bezier(.2,.75,.25,1) both; }
+  .client-page-enter[data-swipe-direction="next"] { animation: client-page-in-up .36s cubic-bezier(.18,.8,.22,1) both; }
+  .client-page-enter[data-swipe-direction="previous"] { animation: client-page-in-down .36s cubic-bezier(.18,.8,.22,1) both; }
+  .client-page-leave-up { animation: client-page-out-up .15s ease-in both; }
+  .client-page-leave-down { animation: client-page-out-down .15s ease-in both; }
   @keyframes client-mobile-enter { from { opacity: .65; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes client-page-in-up { from { opacity: 0; transform: translate3d(0,10%,0) scale(.985); } to { opacity: 1; transform: translate3d(0,0,0) scale(1); } }
+  @keyframes client-page-in-down { from { opacity: 0; transform: translate3d(0,-10%,0) scale(.985); } to { opacity: 1; transform: translate3d(0,0,0) scale(1); } }
+  @keyframes client-page-out-up { to { opacity: 0; transform: translate3d(0,-6%,0) scale(.985); } }
+  @keyframes client-page-out-down { to { opacity: 0; transform: translate3d(0,6%,0) scale(.985); } }
 }
 
 #client-app-preview-mount #client-desktop-tabs { display: none!important; }
+#client-app-preview-mount { position: relative!important; flex: 1 1 auto!important; min-height: 0!important; overflow: hidden!important; }
+#client-app-preview-mount #view-client { height: 100%; overflow: auto!important; padding-bottom: calc(var(--mobile-nav-height) + 1rem); }
 #client-app-preview-mount #client-bottom-nav {
-  position: sticky;
-  z-index: 20;
-  bottom: 0;
+  position: absolute;
+  top: auto !important;
+  z-index: 1000;
+  right: .6rem;
+  bottom: .55rem;
+  left: .6rem;
   display: grid;
   grid-template-columns: repeat(5,minmax(0,1fr));
   gap: .1rem;
   min-height: var(--mobile-nav-height);
-  padding: .35rem;
-  border-top: 1px solid var(--border);
-  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  height: var(--mobile-nav-height);
+  padding: .35rem .45rem;
+  border: 1px solid rgba(127,143,166,.2);
+  border-radius: 1.45rem;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  box-shadow: 0 12px 35px rgba(0,0,0,.22);
   backdrop-filter: blur(18px);
 }
 #client-app-preview-mount #client-bottom-nav button {
@@ -246,4 +349,34 @@
   background: color-mix(in srgb, var(--gold) 14%, transparent);
   color: var(--gold);
 }
-#client-app-preview-mount #view-client.client-workout-active #client-bottom-nav { display: none; }
+#client-app-preview-mount #client-detail-view.swipe-active {
+  position: absolute;
+  z-index: 900;
+  inset: 0;
+  overflow: auto;
+  padding: .4rem .7rem calc(var(--mobile-nav-height) + 1rem);
+  background: var(--bg);
+  overscroll-behavior: contain;
+}
+#client-app-preview-mount #client-detail-view.swipe-active>.client-workout-native-bar {
+  position: sticky;
+  z-index: 6;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  min-height: 3rem;
+  margin: -.3rem -.2rem .25rem;
+  padding: .25rem .35rem;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg) 90%, transparent);
+  backdrop-filter: blur(16px);
+}
+#client-app-preview-mount #client-detail-view.swipe-active>.btn { position: sticky; z-index: 5; top: 3rem; margin: 0 0 .5rem!important; }
+#client-app-preview-mount #client-detail-view.swipe-active .client-detail-card #detail-bar,
+#client-app-preview-mount #client-detail-view.swipe-active .client-detail-card .detail-heading { display: none!important; }
+#client-app-preview-mount #client-detail-view.swipe-active #exercise-list { min-height: 50vh; margin-bottom: 1rem!important; }
+#client-app-preview-mount #client-detail-view.swipe-active:not(.client-workout-finished) #rapport-form { display: none!important; }
+#client-app-preview-mount #client-detail-view.swipe-active.client-workout-finished #rapport-form { display: block!important; }
+#client-app-preview-mount #client-detail-view.swipe-active .client-swipe-stage { min-height: 68vh; }
+#client-app-preview-mount .nutrition-capture-sheet { z-index: 1300; }

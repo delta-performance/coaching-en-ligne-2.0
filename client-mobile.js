@@ -1,6 +1,7 @@
 const CLIENT_MOBILE_TABS = ['home', 'programme', 'documents', 'tracking', 'nutrition', 'settings'];
 let _clientSwipeWorkout = null;
 let _clientSwipeTouchStart = null;
+let _clientSwipeAnimating = false;
 
 function setThemeMode(mode) {
   const next = ['light', 'dark', 'auto'].includes(mode) ? mode : 'auto';
@@ -30,6 +31,10 @@ function _clientMobileTabKey(tab) {
 function switchClientMobileTab(tab) {
   const normalized = tab === 'planning' ? 'programme' : tab === 'today' ? 'home' : tab;
   if (!CLIENT_MOBILE_TABS.includes(normalized)) return;
+  if (document.getElementById('view-client')?.classList.contains('client-workout-active') && normalized !== 'home') {
+    if (typeof toast === 'function') toast('Ta séance est en cours. Termine-la ou quitte-la avant de changer d’onglet.', 'w');
+    return;
+  }
   ['home', 'settings'].forEach(key => document.getElementById(`client-tab-${key}`)?.classList.add('hidden'));
   if (normalized === 'home' || normalized === 'settings') {
     ['programme', 'documents', 'tracking', 'nutrition'].forEach(key => {
@@ -137,64 +142,305 @@ function renderClientSwipeWorkout(sessionParams, exercises) {
   if (clientSessionLog(cycle, prefix, type)) return false;
   const groups = groupExercises(exercises);
   if (!groups.length) return false;
-  _clientSwipeWorkout = { groups, exercises, color: getSessColor(type), type, cycleId };
+  const originTab = document.querySelector('[data-client-bottom-tab][aria-current="page"]')?.dataset.clientBottomTab || 'home';
+  _clientSwipeWorkout = { groups, exercises, color: getSessColor(type), type, cycleId, session: sessionParams, focus: cycle?.focus || '', originTab };
   document.getElementById('view-client')?.classList.add('client-workout-active');
   document.getElementById('client-detail-view')?.classList.add('swipe-active');
-  renderClientSwipeSlide(0);
+  document.querySelectorAll('[data-client-bottom-tab]').forEach(button => {
+    if (button.dataset.clientBottomTab === 'home') button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
+  });
+  renderClientSwipeSlide(-1, 'next');
   return true;
 }
 
-function renderClientSwipeSlide(index) {
+function _clientExerciseMedia(exercise) {
+  const dbExercise = (Array.isArray(exerciseDb) ? exerciseDb : []).find(item => item.name === exercise?.name);
+  return {
+    photo: exercise?.photo || dbExercise?.photo || '',
+    video: exercise?.video || dbExercise?.video || ''
+  };
+}
+
+function _clientExercisePhotoMarkup(exercise, index, compact = false) {
+  const { photo } = _clientExerciseMedia(exercise);
+  if (!photo) {
+    return `<div class="client-exercise-photo-placeholder ${compact ? 'is-compact' : ''}">
+      <span aria-hidden="true">◉</span><small>${compact ? 'Photo' : 'Photo de démonstration non fournie'}</small>
+    </div>`;
+  }
+  return `<button type="button" class="client-exercise-photo ${compact ? 'is-compact' : ''}" onclick="openClientExercisePhoto(${index})" aria-label="Agrandir la photo de ${h(String(exercise?.name || 'l’exercice'))}">
+    <img src="${h(String(photo))}" alt="Démonstration : ${h(String(exercise?.name || 'exercice'))}" loading="lazy" onerror="this.closest('button').replaceWith(Object.assign(document.createElement('div'),{className:'client-exercise-photo-placeholder',textContent:'Photo indisponible'}))">
+    <span>Voir la photo</span>
+  </button>`;
+}
+
+function _clientWorkoutPreviewRow(exercise, index) {
+  const { video } = _clientExerciseMedia(exercise);
+  const reps = exercise?.reps ? `${h(String(exercise.reps))} reps` : 'Répétitions libres';
+  const sets = exercise?.sets ? `${h(String(exercise.sets))} séries` : '';
+  return `<article class="client-workout-preview-row">
+    ${_clientExercisePhotoMarkup(exercise, index, true)}
+    <div><strong>${h(String(exercise?.name || 'Exercice'))}</strong>
+      <span>${[sets, reps].filter(Boolean).join(' · ')}</span>
+      ${video ? `<a href="${h(String(video))}" target="_blank" rel="noopener">Voir la démo vidéo ↗</a>` : ''}
+    </div>
+  </article>`;
+}
+
+function renderClientWorkoutIntro(direction = 'next', animate = true) {
   const list = document.getElementById('exercise-list');
   if (!list || !_clientSwipeWorkout) return;
-  const { groups, color, type } = _clientSwipeWorkout;
-  const bounded = Math.max(0, Math.min(index, groups.length));
+  document.getElementById('client-detail-view')?.classList.remove('client-workout-finished');
+  _clientSwipeWorkout.index = -1;
+  const { groups, type, cycleId, session } = _clientSwipeWorkout;
+  const overview = groups.map(group => {
+    const items = group.type === 'superset' ? group.items : [{ ex: group.ex, idx: group.idx }];
+    return `<div class="client-workout-preview-group">
+      ${group.type === 'superset' ? '<span class="client-superset-pill">SUPERSET · PAGE COMMUNE</span>' : ''}
+      ${items.map(item => _clientWorkoutPreviewRow(item.ex, item.idx)).join('')}
+    </div>`;
+  }).join('');
+  list.innerHTML = `<section class="client-workout-intro client-swipe-stage ${animate ? 'client-page-enter' : ''}" data-swipe-stage data-swipe-index="-1" data-swipe-direction="${direction}">
+    <header class="client-workout-intro-heading">
+      <span class="mobile-eyebrow">APERÇU DE LA SÉANCE</span>
+      <h2>${h(String(session?.focus || _clientSwipeWorkout.focus || `Cycle ${cycleId}`))}</h2>
+      <p>${groups.length} page${groups.length === 1 ? '' : 's'} · ${groups.reduce((count, group) => count + (group.type === 'superset' ? group.items.length : 1), 0)} exercices · séance ${h(String(type))}</p>
+    </header>
+    <div class="client-workout-preview-list">${overview}</div>
+    <button type="button" class="client-swipe-cue" onclick="transitionClientSwipeSlide(0,'next')">
+      <span>GLISSE VERS LE HAUT POUR COMMENCER</span><span class="client-swipe-arrows" aria-hidden="true">⌃<br>⌃<br>⌃</span>
+    </button>
+    <button type="button" class="btn btn-primary client-workout-start" onclick="transitionClientSwipeSlide(0,'next')">Commencer la séance <span aria-hidden="true">↑</span></button>
+  </section>`;
+  _scrollClientWorkoutToTop();
+  _attachClientSwipeGestures(list.querySelector('[data-swipe-stage]'), -1);
+}
+
+function _scrollClientWorkoutToTop() {
+  const detail = document.getElementById('client-detail-view');
+  if (detail?.scrollTop) detail.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function _clientQuickSetGrid(exercise, index) {
+  const count = Math.max(1, Number.parseInt(exercise?.sets, 10) || 3);
+  const saved = workoutData?.[index];
+  const savedSets = saved?.type === 'individual'
+    ? saved.sets
+    : saved?.type === 'same' ? Array(count).fill(saved.sets?.[0] || {}) : [];
+  const targetMode = { percent: '% 1RM', kg: 'kg', rpe: 'RPE', rir: 'RIR' }[exercise?.loadMode] || '';
+  const target = exercise?.loadValue && targetMode ? `${exercise.loadValue} ${targetMode}` : '';
+  const rows = Array.from({ length: count }, (_, rowIndex) => {
+    const existing = savedSets[rowIndex] || {};
+    const prescribedReps = exercise?.variableSeries
+      ? exercise.seriesData?.[rowIndex]?.reps ?? exercise.reps
+      : exercise?.reps;
+    return `<div class="client-quick-set-row" data-client-quick-ex="${index}">
+      <strong>S${rowIndex + 1}</strong>
+      <label><span>Charge · kg</span><input type="number" min="0" step="0.5" inputmode="decimal" value="${existing.weight || ''}" placeholder="${target ? `Cible ${h(String(target))}` : 'kg'}" aria-label="Charge de la série ${rowIndex + 1}" oninput="clientMobileSaveQuickSets(${index})"></label>
+      <label><span>Répétitions</span><input type="number" min="0" step="1" inputmode="numeric" value="${existing.reps || ''}" placeholder="${h(String(prescribedReps || '—'))}" aria-label="Répétitions de la série ${rowIndex + 1}" oninput="clientMobileSaveQuickSets(${index})"></label>
+    </div>`;
+  }).join('');
+  return `<div class="client-quick-set-card">
+    <div class="client-quick-set-heading"><strong>TES SÉRIES</strong><span>${target ? `Cible · ${h(String(target))}` : `${count} séries prévues`}</span></div>
+    <div class="client-quick-set-columns" aria-hidden="true"><span>Série</span><span>Charge</span><span>Répétitions</span></div>
+    ${rows}
+    <button type="button" class="client-advanced-entry" onclick="clientMobileOpenDetailedPerf(${index})">RPE, séries spéciales et détails <span aria-hidden="true">↗</span></button>
+  </div>`;
+}
+
+function renderClientMobileExercise(exercise, index) {
+  if (exercise?.exType === 'energetique') {
+    return `<div class="client-mobile-exercise-card">${exCard(exercise, index, _clientSwipeWorkout.type, _clientSwipeWorkout.color, false)}</div>`;
+  }
+  const { photo, video } = _clientExerciseMedia(exercise);
+  const rest = exercise?.restSet || exercise?.restEx || '';
+  const prescription = [
+    exercise?.sets ? `${String(exercise.sets)} séries` : '',
+    exercise?.reps ? `${String(exercise.reps)} répétitions` : '',
+    rest ? `Repos ${String(rest)}` : '',
+    exercise?.rpeTarget ? `RPE cible ${String(exercise.rpeTarget)}` : ''
+  ].filter(Boolean).map(value => `<span>${h(value)}</span>`).join('');
+  return `<article class="client-mobile-exercise-card">
+    <div class="client-mobile-exercise-media">
+      ${photo
+        ? `<button type="button" class="client-exercise-photo" onclick="openClientExercisePhoto(${index})" aria-label="Voir la photo de ${h(String(exercise?.name || 'l’exercice'))}">
+            <img src="${h(String(photo))}" alt="Démonstration : ${h(String(exercise?.name || 'exercice'))}" onerror="this.closest('button').classList.add('is-missing');this.remove()">
+            <span>Voir la photo</span>
+          </button>`
+        : `<div class="client-exercise-photo-placeholder"><span aria-hidden="true">◉</span><small>Pas de photo de démonstration pour cet exercice</small></div>`}
+      <div class="client-mobile-exercise-label"><span>${exercise?.superset ? 'SUPERSET' : `EXERCICE ${String(index + 1).padStart(2, '0')}`}</span><strong>${h(String(exercise?.name || 'Exercice'))}</strong></div>
+    </div>
+    <div class="client-mobile-exercise-body">
+      <div class="client-exercise-prescription">${prescription}</div>
+      ${exercise?.desc ? `<p class="client-exercise-coach-note">${h(String(exercise.desc))}</p>` : ''}
+      ${video ? `<a class="client-exercise-video" href="${h(String(video))}" target="_blank" rel="noopener">▶ Voir la démo vidéo</a>` : ''}
+      ${_clientQuickSetGrid(exercise, index)}
+    </div>
+  </article>`;
+}
+
+function clientMobileSaveQuickSets(index) {
+  if (!window.workoutData) window.workoutData = {};
+  const rows = [...document.querySelectorAll(`#exercise-list [data-client-quick-ex="${index}"]`)];
+  const sets = rows.map((row, rowIndex) => {
+    const inputs = row.querySelectorAll('input');
+    return {
+      weight: Number.parseFloat(inputs[0]?.value) || 0,
+      reps: Number.parseInt(inputs[1]?.value, 10) || 0,
+      kind: `Série ${rowIndex + 1}`
+    };
+  }).filter(set => set.weight > 0 || set.reps > 0);
+  if (sets.length) workoutData[index] = { type: 'individual', sets };
+  else delete workoutData[index];
+  if (typeof updateTonnageDisplay === 'function') updateTonnageDisplay();
+}
+
+function clientMobileOpenDetailedPerf(index) {
+  const exercise = _clientSwipeWorkout?.exercises?.[index];
+  if (!exercise || typeof openPerfModal !== 'function') return;
+  openPerfModal(index, String(exercise.name || 'Exercice'), Number.parseInt(exercise.sets, 10) || 3, String(exercise.reps || ''), exercise.exType || 'musculaire');
+}
+
+function openClientExercisePhoto(index) {
+  if (window._clientSwipeGestureMoved) {
+    window._clientSwipeGestureMoved = false;
+    return;
+  }
+  const exercise = _clientSwipeWorkout?.exercises?.[index];
+  const { photo } = _clientExerciseMedia(exercise);
+  if (!photo) return;
+  let viewer = document.getElementById('client-exercise-photo-viewer');
+  if (!viewer) {
+    viewer = document.createElement('div');
+    viewer.id = 'client-exercise-photo-viewer';
+    viewer.className = 'client-exercise-photo-viewer';
+    viewer.setAttribute('role', 'dialog');
+    viewer.setAttribute('aria-modal', 'true');
+    viewer.setAttribute('aria-label', 'Photo de démonstration');
+    viewer.addEventListener('click', event => {
+      if (event.target === viewer) closeClientExercisePhoto();
+    });
+    document.body.appendChild(viewer);
+  }
+  viewer.innerHTML = `<button type="button" class="client-photo-viewer-close" onclick="closeClientExercisePhoto()" aria-label="Fermer">×</button>
+    <img src="${h(String(photo))}" alt="Démonstration : ${h(String(exercise?.name || 'exercice'))}">`;
+  viewer.classList.add('is-open');
+  document.body.classList.add('client-photo-viewer-open');
+}
+
+function closeClientExercisePhoto() {
+  document.getElementById('client-exercise-photo-viewer')?.classList.remove('is-open');
+  document.body.classList.remove('client-photo-viewer-open');
+}
+
+function _attachClientSwipeGestures(stage, currentIndex) {
+  if (!stage) return;
+  stage.addEventListener('touchstart', event => {
+    if (event.target.closest('input,a,textarea,select,button:not(.client-exercise-photo):not(.client-swipe-cue)')) {
+      _clientSwipeTouchStart = null;
+      return;
+    }
+    const touch = event.changedTouches[0];
+    _clientSwipeTouchStart = {
+      x: touch.clientX,
+      y: touch.clientY,
+      force: Boolean(event.target.closest('.client-swipe-cue'))
+    };
+  }, { passive: true });
+  stage.addEventListener('touchend', event => {
+    if (!_clientSwipeTouchStart) return;
+    const start = _clientSwipeTouchStart;
+    const touch = event.changedTouches[0];
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    _clientSwipeTouchStart = null;
+    if (Math.abs(dy) < 60 || Math.abs(dx) > Math.abs(dy) * .8) return;
+    const scrollArea = event.target.closest('.client-workout-preview-list') || document.getElementById('client-detail-view');
+    if (!start.force && dy < 0 && scrollArea && scrollArea.scrollTop + scrollArea.clientHeight < scrollArea.scrollHeight - 16) return;
+    if (!start.force && dy > 0 && scrollArea && scrollArea.scrollTop > 16) return;
+    if (dy < 0 && currentIndex < _clientSwipeWorkout.groups.length) {
+      window._clientSwipeGestureMoved = true;
+      window.setTimeout(() => { window._clientSwipeGestureMoved = false; }, 250);
+      transitionClientSwipeSlide(currentIndex + 1, 'next');
+    } else if (dy > 0 && currentIndex > -1) {
+      window._clientSwipeGestureMoved = true;
+      window.setTimeout(() => { window._clientSwipeGestureMoved = false; }, 250);
+      transitionClientSwipeSlide(currentIndex - 1, 'previous');
+    }
+  }, { passive: true });
+}
+
+function transitionClientSwipeSlide(index, direction = 'next') {
+  if (!_clientSwipeWorkout || _clientSwipeAnimating) return;
+  const list = document.getElementById('exercise-list');
+  const stage = list?.querySelector('[data-swipe-stage]');
+  if (!stage) {
+    renderClientSwipeSlide(index, direction);
+    return;
+  }
+  const target = Math.max(-1, Math.min(index, _clientSwipeWorkout.groups.length));
+  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+  if (reducedMotion) {
+    renderClientSwipeSlide(target, direction, false);
+    return;
+  }
+  _clientSwipeAnimating = true;
+  stage.classList.add(direction === 'next' ? 'client-page-leave-up' : 'client-page-leave-down');
+  window.setTimeout(() => {
+    _clientSwipeAnimating = false;
+    renderClientSwipeSlide(target, direction, true);
+  }, 150);
+}
+
+function renderClientSwipeSlide(index, direction = 'next', animate = true) {
+  const list = document.getElementById('exercise-list');
+  if (!list || !_clientSwipeWorkout) return;
+  const { groups, type } = _clientSwipeWorkout;
+  const bounded = Math.max(-1, Math.min(index, groups.length));
+  if (bounded === -1) {
+    renderClientWorkoutIntro(direction, animate);
+    return;
+  }
+  document.getElementById('client-detail-view')?.classList.toggle('client-workout-finished', bounded === groups.length);
   _clientSwipeWorkout.index = bounded;
   const progress = `<div class="client-swipe-progress" aria-label="Progression de la séance">
     ${groups.map((_, i) => `<span class="${i < bounded ? 'is-done' : i === bounded ? 'is-current' : ''}"></span>`).join('')}
   </div>`;
   if (bounded === groups.length) {
-    list.innerHTML = `${progress}<section class="client-swipe-stage client-swipe-finish">
+    list.innerHTML = `${progress}<section class="client-swipe-stage client-swipe-finish ${animate ? 'client-page-enter' : ''}" data-swipe-stage data-swipe-index="${bounded}" data-swipe-direction="${direction}">
       <span class="mobile-eyebrow">MOUVEMENTS TERMINÉS</span>
       <h3>Bien joué. Termine ton rapport.</h3>
       <p>Ajoute ton RPE et tes notes dans le formulaire juste en dessous, puis valide la séance.</p>
-      <button type="button" class="btn btn-ghost btn-sm" onclick="renderClientSwipeSlide(${groups.length - 1})">Revoir le dernier exercice</button>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="transitionClientSwipeSlide(${groups.length - 1},'previous')">Revoir le dernier exercice</button>
       <button type="button" class="btn btn-primary btn-sm" onclick="document.getElementById('rapport-form')?.scrollIntoView({behavior:'smooth',block:'center'})">Aller au rapport</button>
     </section>`;
+    _scrollClientWorkoutToTop();
+    _attachClientSwipeGestures(list.querySelector('[data-swipe-stage]'), bounded);
     return;
   }
   const group = groups[bounded];
   const cards = group.type === 'superset'
     ? `<div class="superset-wrap"><div class="superset-label">⇄ SUPERSET · ${group.items.length} EXERCICES</div>
-        <div class="client-swipe-exercises">${group.items.map(item => exCard(item.ex, item.idx, type, color, false)).join('')}</div></div>`
-    : exCard(group.ex, group.idx, type, color, false);
+        <div class="client-swipe-exercises">${group.items.map(item => renderClientMobileExercise(item.ex, item.idx)).join('')}</div></div>`
+    : renderClientMobileExercise(group.ex, group.idx);
   const restEx = group.type === 'superset' ? group.items[group.items.length - 1]?.ex?.restEx : group.ex?.restEx;
-  list.innerHTML = `${progress}<section class="client-swipe-stage" data-swipe-stage>
+  list.innerHTML = `${progress}<section class="client-swipe-stage ${animate ? 'client-page-enter' : ''}" data-swipe-stage data-swipe-index="${bounded}" data-swipe-direction="${direction}">
     <div class="client-swipe-stage-head"><strong>${group.type === 'superset' ? 'Superset' : 'Exercice'} ${bounded + 1} / ${groups.length}</strong>
       <span class="badge">${h(String(_clientSwipeWorkout.cycleId))} · ${h(type)}</span></div>
     ${cards}
     ${restEx ? `<p class="client-swipe-rest">Repos avant la suite · ${h(restEx)}</p>` : ''}
     <div class="client-swipe-controls">
-      <button type="button" class="btn btn-ghost btn-sm" ${bounded === 0 ? 'disabled' : ''} onclick="renderClientSwipeSlide(${bounded - 1})">← Précédent</button>
-      <span class="client-swipe-hint">Glisse vers le bas pour continuer</span>
-      <button type="button" class="btn btn-primary btn-sm" onclick="renderClientSwipeSlide(${bounded + 1})">${bounded + 1 === groups.length ? 'Terminer' : 'Suivant ↓'}</button>
+      <button type="button" class="btn btn-ghost btn-sm" ${bounded === 0 ? 'disabled' : ''} onclick="transitionClientSwipeSlide(${bounded - 1},'previous')">↓ Précédent</button>
+      <button type="button" class="client-swipe-cue" onclick="transitionClientSwipeSlide(${bounded + 1},'next')">
+        <span>${bounded + 1 === groups.length ? 'GLISSE POUR TERMINER' : 'GLISSE VERS LE HAUT POUR CONTINUER'}</span><span class="client-swipe-arrows" aria-hidden="true">⌃<br>⌃<br>⌃</span>
+      </button>
+      <button type="button" class="btn btn-primary btn-sm" onclick="transitionClientSwipeSlide(${bounded + 1},'next')">${bounded + 1 === groups.length ? 'Terminer ↑' : 'Suivant ↑'}</button>
     </div>
   </section>`;
+  _scrollClientWorkoutToTop();
   const stage = list.querySelector('[data-swipe-stage]');
-  if (!stage) return;
-  stage.addEventListener('touchstart', event => {
-    const touch = event.changedTouches[0];
-    _clientSwipeTouchStart = { x: touch.clientX, y: touch.clientY };
-  }, { passive: true });
-  stage.addEventListener('touchend', event => {
-    if (!_clientSwipeTouchStart) return;
-    const touch = event.changedTouches[0];
-    const dx = touch.clientX - _clientSwipeTouchStart.x;
-    const dy = touch.clientY - _clientSwipeTouchStart.y;
-    _clientSwipeTouchStart = null;
-    if (Math.abs(dy) < 65 || Math.abs(dx) > Math.abs(dy) * .8) return;
-    renderClientSwipeSlide(bounded + (dy > 0 ? 1 : -1));
-  }, { passive: true });
+  _attachClientSwipeGestures(stage, bounded);
 }
 
 function _installClientMobileWrappers() {
@@ -219,10 +465,32 @@ function _installClientMobileWrappers() {
   if (typeof window.closeDetail === 'function' && !window._clientMobileCloseDetail) {
     window._clientMobileCloseDetail = window.closeDetail;
     window.closeDetail = function (...args) {
+      const returnTab = _clientSwipeWorkout?.originTab || 'home';
       const result = window._clientMobileCloseDetail.apply(this, args);
       document.getElementById('view-client')?.classList.remove('client-workout-active');
-      document.getElementById('client-detail-view')?.classList.remove('swipe-active');
+      document.getElementById('client-detail-view')?.classList.remove('swipe-active', 'client-workout-finished');
+      closeClientExercisePhoto();
       _clientSwipeWorkout = null;
+      _clientSwipeAnimating = false;
+      document.querySelectorAll('[data-client-bottom-tab]').forEach(button => {
+        if (button.dataset.clientBottomTab === returnTab) button.setAttribute('aria-current', 'page');
+        else button.removeAttribute('aria-current');
+      });
+      return result;
+    };
+  }
+  if (typeof window.savePerfModal === 'function' && !window._clientMobileSavePerfModal) {
+    window._clientMobileSavePerfModal = window.savePerfModal;
+    window.savePerfModal = function (...args) {
+      const slideIndex = _clientSwipeWorkout?.index;
+      const result = window._clientMobileSavePerfModal.apply(this, args);
+      if (slideIndex != null && document.getElementById('modal-perf')?.classList.contains('hidden')) {
+        window.setTimeout(() => {
+          if (_clientSwipeWorkout && _clientSwipeWorkout.index === slideIndex) {
+            renderClientSwipeSlide(slideIndex, 'next', false);
+          }
+        }, 0);
+      }
       return result;
     };
   }
@@ -345,11 +613,70 @@ function nutritionSetMobileDate(value) {
 
 function nutritionSelectMobileMeal(meal) {
   const select = document.getElementById('nutrition-meal');
-  const details = document.getElementById('nutrition-capture-details');
   if (select) select.value = meal;
-  if (details) details.open = true;
-  document.getElementById('nutrition-food')?.focus({ preventScroll: true });
-  details?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  nutritionOpenCaptureSheet(meal);
+}
+
+function nutritionOpenCaptureSheet(meal = 'snack') {
+  const sheet = document.getElementById('nutrition-capture-sheet');
+  const select = document.getElementById('nutrition-meal');
+  if (!sheet) return;
+  window._nutritionCaptureOpener = document.activeElement;
+  if (select) select.value = meal;
+  sheet.dataset.meal = meal;
+  const label = NUTRITION_MEALS.find(([key]) => key === meal)?.[1] || 'Repas';
+  const title = sheet.querySelector('[data-capture-title]');
+  if (title) title.textContent = `Ajouter · ${label}`;
+  sheet.classList.remove('hidden');
+  sheet.setAttribute('aria-hidden', 'false');
+  document.body.classList.add('nutrition-capture-open');
+  sheet.querySelector('.nutrition-capture-close')?.focus();
+}
+
+function nutritionCloseCaptureSheet() {
+  const sheet = document.getElementById('nutrition-capture-sheet');
+  if (!sheet) return;
+  sheet.classList.add('hidden');
+  sheet.setAttribute('aria-hidden', 'true');
+  document.body.classList.remove('nutrition-capture-open');
+  const opener = window._nutritionCaptureOpener;
+  window._nutritionCaptureOpener = null;
+  if (opener?.isConnected && typeof opener.focus === 'function') opener.focus({ preventScroll: true });
+}
+
+function nutritionSelectCaptureMode(mode) {
+  const sheet = document.getElementById('nutrition-capture-sheet');
+  const meal = sheet?.dataset.meal || 'snack';
+  const select = document.getElementById('nutrition-meal');
+  if (select) select.value = meal;
+  nutritionCloseCaptureSheet();
+
+  if (mode === 'manual') {
+    const details = document.getElementById('nutrition-capture-details');
+    if (details) details.open = true;
+    details?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    document.getElementById('nutrition-food')?.focus({ preventScroll: true });
+    return;
+  }
+  if (mode === 'barcode') {
+    const details = document.getElementById('nutrition-capture-details');
+    if (details) details.open = true;
+    document.getElementById('nutrition-barcode-photo')?.click();
+    return;
+  }
+  if (mode === 'meal-photo') {
+    const details = document.getElementById('nutrition-photo-details');
+    if (details) details.open = true;
+    window._nutritionMobileAutoAnalyzeNextPhoto = true;
+    window.setTimeout(() => { window._nutritionMobileAutoAnalyzeNextPhoto = false; }, 60000);
+    document.getElementById('nutrition-meal-photo')?.click();
+  }
+}
+
+function nutritionAutoAnalyzeMobileMealPhoto() {
+  if (!window._nutritionMobileAutoAnalyzeNextPhoto) return;
+  window._nutritionMobileAutoAnalyzeNextPhoto = false;
+  window.setTimeout(() => nutritionAnalyzeMealPhoto(), 0);
 }
 
 function switchNutritionMobileView(view) {
@@ -471,12 +798,41 @@ function decorateClientNutrition() {
   captureDetails.innerHTML = '<summary>+ Ajouter un aliment</summary>';
   captureDetails.appendChild(formCard);
   const photoDetails = document.createElement('details');
+  photoDetails.id = 'nutrition-photo-details';
   photoDetails.className = 'nutrition-mobile-details';
-  photoDetails.innerHTML = '<summary>Scanner un code ou une photo</summary>';
+  photoDetails.innerHTML = '<summary>Photo du repas · analyse sur cet appareil</summary>';
   photoDetails.appendChild(photoCard);
   entriesCard.classList.add('nutrition-logged-meals');
   dayView.append(summary, meals, score, entriesCard, captureDetails, photoDetails);
-  outer.replaceChildren(nav, dayView, statsView, progressView, recipesView);
+  const captureSheet = document.createElement('div');
+  captureSheet.id = 'nutrition-capture-sheet';
+  captureSheet.className = 'nutrition-capture-sheet hidden';
+  captureSheet.setAttribute('role', 'dialog');
+  captureSheet.setAttribute('aria-modal', 'true');
+  captureSheet.setAttribute('aria-hidden', 'true');
+  captureSheet.setAttribute('aria-labelledby', 'nutrition-capture-title');
+  captureSheet.setAttribute('onclick', 'if(event.target===this)nutritionCloseCaptureSheet()');
+  captureSheet.addEventListener('keydown', event => {
+    if (event.key === 'Escape') nutritionCloseCaptureSheet();
+  });
+  captureSheet.innerHTML = `<div class="nutrition-capture-panel">
+    <div class="nutrition-capture-grabber" aria-hidden="true"></div>
+    <header class="nutrition-capture-heading">
+      <div><span class="mobile-eyebrow">AJOUT RAPIDE</span><h2 id="nutrition-capture-title" data-capture-title>Ajouter un repas</h2><p>Choisis une capture. Tu vérifieras les informations avant l’enregistrement.</p></div>
+      <button type="button" class="nutrition-capture-close" aria-label="Fermer" onclick="nutritionCloseCaptureSheet()">×</button>
+    </header>
+    <button type="button" class="nutrition-capture-choice" onclick="nutritionSelectCaptureMode('barcode')">
+      <span class="nutrition-capture-choice-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5v14M7 5v14m3-14v14m4-14v14m3-14v14m3-14v14"/></svg></span>
+      <span><strong>Scanner un code-barres</strong><small>Ouvre l’appareil photo pour lire l’étiquette du produit.</small></span><span aria-hidden="true">›</span>
+    </button>
+    <button type="button" class="nutrition-capture-choice" onclick="nutritionSelectCaptureMode('meal-photo')">
+      <span class="nutrition-capture-choice-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7.5h3l1.4-2h7.2l1.4 2h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></span>
+      <span><strong>Photographier mon repas</strong><small>L’analyse reste sur cet appareil. Vérifie les aliments et les portions.</small></span><span aria-hidden="true">›</span>
+    </button>
+    <button type="button" class="nutrition-capture-manual" onclick="nutritionSelectCaptureMode('manual')">Saisie manuelle</button>
+  </div>`;
+  outer.replaceChildren(nav, dayView, statsView, progressView, recipesView, captureSheet);
+  document.getElementById('nutrition-meal-photo')?.addEventListener('change', nutritionAutoAnalyzeMobileMealPhoto);
   renderNutritionMobileDashboard();
 }
 
