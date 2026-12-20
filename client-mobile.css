@@ -537,6 +537,7 @@ body.nutrition-barcode-scanning { overflow: hidden; }
 }
 
 #client-app-preview-mount #client-desktop-tabs { display: none!important; }
+#client-app-preview-mount #client-tutorial-settings-card { display: none!important; }
 #client-app-preview-mount { position: relative!important; flex: 1 1 auto!important; min-height: 0!important; overflow-x: clip!important; overflow-y: hidden!important; }
 #client-app-preview-mount #view-client { width: 100%; max-width: 100%; min-width: 0; height: 100%; overflow-x: clip!important; overflow-y: auto!important; padding-bottom: calc(var(--mobile-nav-height) + 1rem); }
 #client-app-preview-mount #client-grid-view { width: 100%; max-width: 100%; min-width: 0; overflow-x: clip; }

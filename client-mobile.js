@@ -435,7 +435,8 @@ function renderClientWorkoutIntro(direction = 'next', animate = true) {
   document.getElementById('client-detail-view')?.classList.remove('client-workout-finished');
   _clientSwipeWorkout.index = -1;
   const { groups, type, cycleId, session } = _clientSwipeWorkout;
-  const showTutorial = getClientWorkoutTutorialPreference();
+  const inCoachPreview = Boolean(currentUser?.isCoach && window._clientAppPreviewMode);
+  const showTutorial = !inCoachPreview && getClientWorkoutTutorialPreference();
   const hasSuperset = groups.some(group => group.type === 'superset');
   if (showTutorial && !_clientGestureTutorialProgress) {
     _clientGestureTutorialProgress = { step: 'vertical', phase: 'gesture', demoCarouselIndex: 0, complete: false, hasSuperset };
