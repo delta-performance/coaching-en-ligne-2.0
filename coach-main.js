@@ -597,7 +597,7 @@ async function renderAllMessages() {
 
 function switchCoachTab(tab) {
   console.log('>>> switchCoachTab called with:', tab);
-  if (tab === 'clients' && _editorDirty) {
+  if (['clients', 'tests'].includes(tab) && _editorDirty) {
     _confirmLeaveEditor(() => switchCoachTab(tab));
     return;
   }
@@ -609,7 +609,7 @@ function switchCoachTab(tab) {
   }
   
   console.log('>>> Step 2: Toggling tabs');
-  ['clients','fiche','groupes','transfer','database','coachs','baseprograms','crm','messages'].forEach(t => {
+  ['clients','tests','fiche','groupes','transfer','database','coachs','baseprograms','crm','messages'].forEach(t => {
     const el = document.getElementById('coach-'+t); 
     if (el) {
       el.classList.toggle('hidden', t!==tab);
@@ -643,6 +643,9 @@ function switchCoachTab(tab) {
   if (tab==='baseprograms' && typeof loadBasePrograms === 'function') {
     console.log('>>> Calling loadBasePrograms');
     loadBasePrograms();
+  }
+  if (tab==='tests' && typeof renderCoachTestsDashboard === 'function') {
+    renderCoachTestsDashboard();
   }
   
   // Cacher la bulle de chat quand on quitte la fiche client

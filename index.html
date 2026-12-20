@@ -1146,6 +1146,7 @@ select.inp option{background:var(--surface);}
       <!-- Coach tabs (style tab-pill = design fort) -->
       <div style="display:flex;gap:.75rem;flex-wrap:wrap;margin-bottom:1.5rem">
         <button class="tab-pill on"  id="ctab-clients"  onclick="switchCoachTab('clients')">Clients</button>
+        <button class="tab-pill off" id="ctab-tests" onclick="switchCoachTab('tests')">Tests physiques</button>
         <button class="tab-pill off" id="ctab-fiche"    onclick="switchCoachTab('fiche')" style="display:none">Fiche client</button>
         <button class="tab-pill off admin-only" id="ctab-coachs"   onclick="switchCoachTab('coachs')" style="display:none">Coachs</button>
         <button class="tab-pill off" id="ctab-groupes"  onclick="switchCoachTab('groupes')">Groupes</button>
@@ -1196,6 +1197,21 @@ select.inp option{background:var(--surface);}
           <button class="btn btn-primary btn-sm" onclick="openModal('modal-add-client')">+ NOUVEAU CLIENT</button>
         </div>
         <div id="clients-grid" class="grid-auto"></div>
+      </div>
+
+      <!-- TAB TESTS PHYSIQUES -->
+      <div id="coach-tests" class="hidden">
+        <section class="card" style="padding:1.5rem;margin-bottom:1rem">
+          <span class="mobile-eyebrow">SUIVI DE PERFORMANCE</span>
+          <h3 style="font-size:1.75rem;font-weight:900;font-style:italic;text-transform:uppercase;margin:.3rem 0">Tests physiques</h3>
+          <p style="max-width:65ch;color:var(--muted);font-size:.85rem;line-height:1.5">Retrouve les protocoles assignés et ouvre la fiche d’un client pour créer un test, lire ses consignes ou saisir un résultat.</p>
+          <div style="display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin-top:1rem">
+            <input id="coach-tests-search" class="inp" type="search" placeholder="Rechercher un client ou un test…" oninput="filterCoachTestsDashboard()" style="flex:1;min-width:220px">
+            <button class="btn btn-ghost btn-sm" type="button" onclick="renderCoachTestsDashboard()">Actualiser</button>
+          </div>
+          <p id="coach-tests-summary" style="margin:.8rem 0 0;color:var(--muted);font-size:.7rem" aria-live="polite"></p>
+        </section>
+        <div id="coach-tests-dashboard" class="grid-auto" aria-live="polite"></div>
       </div>
 
       <!-- TAB FICHE CLIENT -->
@@ -2204,7 +2220,7 @@ select.inp option{background:var(--surface);}
 <script src="client-equipment.js?v=940acb0dfb7d"></script>
 <script src="client-workout.js?v=2545abb0879c"></script>
 <script src="client-tracking.js?v=9cfe62dbe094"></script>
-<script src="coach-main.js?v=c2b5a1d20133"></script>
+<script src="coach-main.js?v=7d564fa186c8"></script>
 <script src="coach-cycles.js?v=b764fc46c186"></script>
 <script src="coach-cycles-hierarchy.js?v=99d5ee9acad8"></script>
 <script src="coach-planning.js?v=213f3cbd2ee6"></script>
@@ -2248,7 +2264,7 @@ select.inp option{background:var(--surface);}
 <script src="crm.js?v=0ba4a320ac1c"></script>
 <script src="transfer.js?v=cc62bccc0c89"></script>
 <script src="client-data.js?v=80415ea9159b"></script>
-<script src="client-assessments.js?v=b55840e5171e"></script>
+<script src="client-assessments.js?v=6a1e5c5523cc"></script>
 
 <!-- Modal assigner client à programme de base -->
 <div id="modal-assign-client-bp" class="modal-bg hidden">

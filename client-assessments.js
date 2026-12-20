@@ -80,6 +80,91 @@ function clientAssessmentSafeDate(value) {
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
+let _coachTestsDashboardRows = [];
+let _coachTestsDashboardToken = 0;
+
+async function renderCoachTestsDashboard() {
+  const root = document.getElementById('coach-tests-dashboard');
+  const summary = document.getElementById('coach-tests-summary');
+  if (!root || !currentUser?.isCoach) return;
+  const clients = (typeof getVisibleClients === 'function' ? getVisibleClients() : allClients || [])
+    .filter(client => !client.archived);
+  const token = ++_coachTestsDashboardToken;
+  _coachTestsDashboardRows = [];
+  if (!clients.length) {
+    if (summary) summary.textContent = 'Aucun client actif accessible.';
+    root.innerHTML = '<div class="card" style="padding:1rem;color:var(--muted)">Aucun client actif à suivre pour le moment.</div>';
+    return;
+  }
+  if (summary) summary.textContent = `Chargement des tests pour ${clients.length} client${clients.length > 1 ? 's' : ''}…`;
+  root.innerHTML = '<div class="card" style="padding:1rem;color:var(--muted)">Chargement des tests assignés…</div>';
+  const rows = await Promise.all(clients.map(async client => {
+    try {
+      const assignments = (await clientAssessmentReadTests(client.id)).filter(test => !test.archived);
+      return { client, assignments, error: false };
+    } catch (error) {
+      console.warn('Lecture du suivi de tests impossible pour un client', client.id, error);
+      return { client, assignments: [], error: true };
+    }
+  }));
+  if (token !== _coachTestsDashboardToken) return;
+  _coachTestsDashboardRows = rows;
+  filterCoachTestsDashboard();
+}
+
+function filterCoachTestsDashboard() {
+  const root = document.getElementById('coach-tests-dashboard');
+  const summary = document.getElementById('coach-tests-summary');
+  if (!root) return;
+  const normalize = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('fr');
+  const query = normalize(document.getElementById('coach-tests-search')?.value).trim();
+  const rows = _coachTestsDashboardRows.filter(({ client, assignments }) =>
+    !query || [client.name, client.code, client.email, client.group, ...assignments.map(test => test.name)]
+      .some(value => normalize(value).includes(query))
+  );
+  const testCount = rows.reduce((sum, row) => sum + row.assignments.length, 0);
+  if (summary) summary.textContent = `${rows.length} client${rows.length === 1 ? '' : 's'} affiché${rows.length === 1 ? '' : 's'} · ${testCount} test${testCount === 1 ? '' : 's'} assigné${testCount === 1 ? '' : 's'}`;
+  if (!rows.length) {
+    root.innerHTML = '<div class="card" style="padding:1rem;color:var(--muted)">Aucun client ne correspond à cette recherche.</div>';
+    return;
+  }
+  root.innerHTML = rows.map(({ client, assignments, error }) => `
+    <article class="card" style="padding:1rem;min-width:0">
+      <header style="display:flex;align-items:flex-start;justify-content:space-between;gap:.75rem">
+        <div style="min-width:0">
+          <h4 style="margin:0;font-size:1.1rem;font-weight:900;font-style:italic;text-transform:uppercase;overflow-wrap:anywhere">${h(client.name || client.code || 'Client')}</h4>
+          <p style="margin:.25rem 0;color:var(--muted);font-size:.68rem">${client.code ? `Code · ${h(client.code)}` : 'Client'}${client.group ? ` · ${h(client.group)}` : ''}</p>
+        </div>
+        <span class="badge">${error ? 'Indisponible' : `${assignments.length} test${assignments.length === 1 ? '' : 's'}`}</span>
+      </header>
+      ${error
+        ? '<p style="margin:.75rem 0;color:var(--danger);font-size:.72rem">Lecture impossible. Vérifie les droits d’accès aux données de ce client.</p>'
+        : assignments.length
+          ? `<ul style="display:grid;gap:.35rem;margin:.75rem 0;padding-left:1.1rem;color:var(--muted);font-size:.72rem">
+              ${assignments.map(test => `<li><strong style="color:var(--text)">${h(test.name)}</strong>${test.dueDate ? ` · échéance ${h(clientAssessmentSafeDate(test.dueDate))}` : ''}</li>`).join('')}
+            </ul>`
+          : '<p style="margin:.75rem 0;color:var(--muted);font-size:.72rem">Aucun test assigné.</p>'}
+      <button class="btn btn-primary btn-sm" type="button" data-client-id="${h(String(client.id))}" onclick="openCoachClientTests(this.dataset.clientId)">Assigner / voir les résultats</button>
+    </article>`).join('');
+}
+
+async function openCoachClientTests(clientId) {
+  const client = (allClients || []).find(item => String(item.id) === String(clientId));
+  if (!client || (typeof canManageClient === 'function' && !canManageClient(client))) {
+    toast('Ce client n’est pas accessible depuis ce compte.', 'w');
+    return;
+  }
+  const open = async () => {
+    await openClientFiche(client.id);
+    if (String(currentClient?.id) === String(client.id)) switchSubTab('tests');
+  };
+  if (typeof _editorDirty !== 'undefined' && _editorDirty) {
+    _confirmLeaveEditor(open);
+    return;
+  }
+  await open();
+}
+
 async function renderCoachPhysicalTests() {
   const root = document.getElementById('sub-tests');
   const clientId = currentClient?.id;
