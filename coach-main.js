@@ -773,7 +773,7 @@ function _doSwitchSubTab(tab) {
       !musculationView.classList.contains('hidden') && window._musculationClientId === currentClient?.id &&
       window._programDiscipline === programDiscipline) return;
   window._programDiscipline = programDiscipline;
-  ['musculation','muscu-suivi','profile','documents','nutrition','chat'].forEach(t => {
+  ['musculation','muscu-suivi','profile','tests','documents','nutrition','chat'].forEach(t => {
     const el = document.getElementById('sub-'+t); if (!el) return;
     el.classList.toggle('hidden', t === 'musculation' ? !['musculation','energetique'].includes(tab) : t !== tab);
     const btn = document.getElementById('stab-'+t);
@@ -873,6 +873,7 @@ function _doSwitchSubTab(tab) {
     saveMusculationWorkspaceState();
   }
   if (tab==='profile') renderClientProfile();
+  if (tab==='tests' && typeof renderCoachPhysicalTests === 'function') renderCoachPhysicalTests();
   if (tab==='documents') renderDocumentsTab();
   if (tab==='nutrition' && typeof renderCoachNutrition === 'function') renderCoachNutrition();
   if (tab==='chat') { /* Chat panel is handled separately via openCoachChat() */ }
@@ -1076,14 +1077,14 @@ function guardClientAppPreviewEvent(event) {
     || /^nutrition-photo-(food|grams)-\d+$/.test(target.id || '');
   const localNutritionAction = localNutritionFile
     || localNutritionEdit
-    || /nutrition(SelectCaptureMode|StartBarcodeScanner|CloseBarcodeScanner|ManualBarcodeEntry|UseBarcodePhotoFallback|DecodeBarcodePhoto|LookupBarcode|AnalyzeMealPhoto|PhotoAddSuggestion|PhotoRemoveSuggestion|PhotoSelectFood|PhotoUpdateFood|PhotoUpdateGrams|PhotoUpdateSummary)/.test(action)
+    || /nutrition(SelectCaptureMode|StartBarcodeScanner|CloseBarcodeScanner|ManualBarcodeEntry|UseBarcodePhotoFallback|DecodeBarcodePhoto|LookupBarcode|AnalyzeMealPhoto|ClearPhotoAnalysis|PhotoAddSuggestion|PhotoRemoveSuggestion|PhotoSelectFood|PhotoUpdateFood|PhotoUpdateGrams|PhotoUpdateSummary)/.test(action)
     || /setClientWorkoutTutorialPreference/.test(action);
   if (localNutritionAction && (!target.matches('input,textarea,select') || event.type !== 'submit')) return;
   const allowed = target.id?.startsWith('ctab-') ||
     target.classList.contains('cycle-sess-btn') ||
     target.classList.contains('accordion-header-macro') ||
     target.classList.contains('accordion-header-meso') ||
-    /switchClientTab|handleSess|closeDetail|toggleArchive\(|openDocument|renderClientSwipeSlide|transitionClientSwipeSlide|switchNutritionMobileView|nutritionSetMobileDate|nutritionSelectMobileMeal|nutritionOpenCaptureSheet|nutritionCloseCaptureSheet|openClientExercisePhoto|closeClientExercisePhoto/.test(action);
+    /switchClientTab|handleSess|closeDetail|toggleArchive\(|openDocument|renderClientSwipeSlide|transitionClientSwipeSlide|clientMobileStepCarousel|clientMobileSelectCarouselItem|clientWorkoutTutorialSkip|switchNutritionMobileView|nutritionSetMobileDate|nutritionSelectMobileMeal|nutritionOpenCaptureSheet|nutritionCloseCaptureSheet|openClientExercisePhoto|closeClientExercisePhoto/.test(action);
   if (target.matches('input,textarea,select') || !allowed) {
     event.preventDefault();
     event.stopImmediatePropagation();

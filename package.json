@@ -9,6 +9,7 @@
     "version-assets": "node scripts/version-assets.cjs",
     "check-asset-versions": "node scripts/version-assets.cjs --check",
     "verify:local": "node scripts/verify-local.cjs",
+    "test:firestore-rules": "node scripts/test-firestore-rules.cjs",
     "build:desktop": "electron-builder",
     "build": "node scripts/release.cjs",
     "pack": "npm run version-assets && electron-builder --dir",

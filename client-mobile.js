@@ -2,6 +2,8 @@ const CLIENT_MOBILE_TABS = ['home', 'programme', 'documents', 'tracking', 'nutri
 let _clientSwipeWorkout = null;
 let _clientSwipeTouchStart = null;
 let _clientSwipeAnimating = false;
+let _clientGestureTutorialProgress = null;
+let _clientTutorialGestureStart = null;
 
 function setThemeMode(mode) {
   const next = ['light', 'dark', 'auto'].includes(mode) ? mode : 'auto';
@@ -42,6 +44,70 @@ function setClientWorkoutTutorialPreference(enabled) {
   if (toggle) toggle.checked = value;
 }
 
+function clientWorkoutTutorialGesture(axis, direction) {
+  const progress = _clientGestureTutorialProgress;
+  if (!progress || progress.complete) return;
+  if (progress.step === 'vertical' && axis === 'vertical' && direction === 'down') {
+    progress.step = progress.hasSuperset ? 'horizontal' : 'complete';
+    if (!progress.hasSuperset) progress.complete = true;
+  } else if (progress.step === 'horizontal' && axis === 'horizontal') {
+    progress.step = 'complete';
+    progress.complete = true;
+  } else {
+    const status = document.getElementById('client-tutorial-status');
+    if (status) status.textContent = progress.step === 'vertical'
+      ? 'Essaie un geste vers le bas.'
+      : 'Essaie un geste vers la gauche ou la droite.';
+    return;
+  }
+  renderClientWorkoutIntro('next', false);
+}
+
+function clientWorkoutTutorialSkip() {
+  if (!_clientGestureTutorialProgress) return;
+  _clientGestureTutorialProgress.complete = true;
+  _clientGestureTutorialProgress.step = 'complete';
+  renderClientWorkoutIntro('next', false);
+}
+
+function _attachClientWorkoutTutorialPad(pad) {
+  if (!pad || pad.dataset.gestureBound) return;
+  pad.dataset.gestureBound = 'true';
+  const completeGesture = (dx, dy) => {
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 35) return;
+    if (Math.abs(dy) > Math.abs(dx) * 1.2) clientWorkoutTutorialGesture('vertical', dy > 0 ? 'down' : 'up');
+    else if (Math.abs(dx) > Math.abs(dy) * 1.2) clientWorkoutTutorialGesture('horizontal', dx > 0 ? 'right' : 'left');
+  };
+  pad.addEventListener('touchstart', event => {
+    event.stopPropagation();
+    const touch = event.changedTouches[0];
+    _clientTutorialGestureStart = touch ? { x: touch.clientX, y: touch.clientY } : null;
+  }, { passive: true });
+  pad.addEventListener('touchend', event => {
+    event.stopPropagation();
+    const touch = event.changedTouches[0];
+    if (_clientTutorialGestureStart && touch) completeGesture(touch.clientX - _clientTutorialGestureStart.x, touch.clientY - _clientTutorialGestureStart.y);
+    _clientTutorialGestureStart = null;
+  }, { passive: true });
+  pad.addEventListener('pointerdown', event => {
+    if (event.pointerType !== 'mouse') return;
+    _clientTutorialGestureStart = { x: event.clientX, y: event.clientY };
+    event.stopPropagation();
+  });
+  pad.addEventListener('pointerup', event => {
+    if (event.pointerType !== 'mouse' || !_clientTutorialGestureStart) return;
+    completeGesture(event.clientX - _clientTutorialGestureStart.x, event.clientY - _clientTutorialGestureStart.y);
+    _clientTutorialGestureStart = null;
+    event.stopPropagation();
+  });
+  pad.addEventListener('wheel', event => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) clientWorkoutTutorialGesture('vertical', event.deltaY > 0 ? 'down' : 'up');
+    else clientWorkoutTutorialGesture('horizontal', event.deltaX > 0 ? 'right' : 'left');
+  }, { passive: false });
+}
+
 function _clientMobileTabKey(tab) {
   return ({ today: 'home', planning: 'planning', programme: 'planning' })[tab] || tab;
 }
@@ -69,12 +135,22 @@ function switchClientMobileTab(tab) {
       if (select) select.value = getThemeMode();
       const tutorialToggle = document.getElementById('client-workout-tutorial-toggle');
       if (tutorialToggle) tutorialToggle.checked = getClientWorkoutTutorialPreference();
+      const wellnessToggle = document.getElementById('client-wellness-before-session-toggle');
+      if (wellnessToggle && typeof getClientWellnessPromptPreference === 'function') {
+        wellnessToggle.checked = getClientWellnessPromptPreference();
+        wellnessToggle.disabled = Boolean(currentUser?.isCodeLogin);
+      }
+      const wellnessNote = document.getElementById('client-wellness-setting-note');
+      if (wellnessNote && currentUser?.isCodeLogin) {
+        wellnessNote.textContent = 'La connexion par code ne permet pas de partager ces données. Connecte-toi avec le compte e-mail associé.';
+      }
     }
   } else {
     document.getElementById('client-tab-home')?.classList.add('hidden');
     document.getElementById('client-tab-settings')?.classList.add('hidden');
     const baseSwitch = window._clientMobileBaseSwitch;
     if (typeof baseSwitch === 'function') baseSwitch(normalized);
+    if (normalized === 'tracking' && typeof renderClientPhysicalTests === 'function') renderClientPhysicalTests();
   }
   document.querySelectorAll('#client-desktop-tabs button').forEach(button => {
     const active = button.id === `ctab-${normalized}`;
@@ -163,6 +239,7 @@ function renderClientSwipeWorkout(sessionParams, exercises) {
   const groups = groupExercises(exercises);
   if (!groups.length) return false;
   window._clientSetModes = {};
+  _clientGestureTutorialProgress = null;
   _installClientWorkoutKeyboard();
   const originTab = document.querySelector('[data-client-bottom-tab][aria-current="page"]')?.dataset.clientBottomTab || 'home';
   _clientSwipeWorkout = { groups, exercises, color: getSessColor(type), type, cycleId, session: sessionParams, focus: cycle?.focus || '', originTab, carouselIndex: 0 };
@@ -240,6 +317,16 @@ function renderClientWorkoutIntro(direction = 'next', animate = true) {
   const { groups, type, cycleId, session } = _clientSwipeWorkout;
   const showTutorial = getClientWorkoutTutorialPreference();
   const hasSuperset = groups.some(group => group.type === 'superset');
+  if (showTutorial && !_clientGestureTutorialProgress) {
+    _clientGestureTutorialProgress = { step: 'vertical', complete: false, hasSuperset };
+  }
+  if (_clientGestureTutorialProgress) _clientGestureTutorialProgress.hasSuperset = hasSuperset;
+  const tutorialProgress = _clientGestureTutorialProgress;
+  const tutorialText = !tutorialProgress || tutorialProgress.complete
+    ? 'Gestes validés. Tu peux commencer.'
+    : tutorialProgress.step === 'vertical'
+      ? 'Étape 1 · Glisse vers le bas pour passer à la suite.'
+      : 'Étape 2 · Glisse à gauche ou à droite pour choisir un exercice du superset.';
   const overview = groups.map(group => {
     const items = group.type === 'superset' ? group.items : [{ ex: group.ex, idx: group.idx }];
     return `<div class="client-workout-preview-group">
@@ -254,19 +341,26 @@ function renderClientWorkoutIntro(direction = 'next', animate = true) {
       <p>${groups.length} page${groups.length === 1 ? '' : 's'} · ${groups.reduce((count, group) => count + (group.type === 'superset' ? group.items.length : 1), 0)} exercices · séance ${h(String(type))}</p>
     </header>
     <div class="client-workout-preview-list">${overview}</div>
-    ${showTutorial ? `<aside class="client-gesture-tutorial">
-      <strong>LES GESTES DE TA SÉANCE</strong>
-      <p><b>↓ Glisse vers le bas</b> pour continuer ; glisse vers le haut pour revenir.</p>
-      ${hasSuperset ? '<p><b>↔ Dans un superset</b>, glisse à gauche ou à droite pour changer d’exercice.</p>' : ''}
-      <label><input type="checkbox" checked onchange="setClientWorkoutTutorialPreference(this.checked)"> Afficher ce tutoriel à chaque séance</label>
+    ${showTutorial ? `<aside class="client-gesture-tutorial ${tutorialProgress?.complete ? 'is-complete' : ''}">
+      <strong>APPRENTISSAGE DES GESTES</strong>
+      <div id="client-tutorial-pad" class="client-tutorial-pad" role="group" tabindex="0" aria-label="Zone de test des gestes">
+        <span class="client-tutorial-motion ${tutorialProgress?.step === 'horizontal' ? 'is-horizontal' : ''}" aria-hidden="true">${tutorialProgress?.step === 'horizontal' ? '↔' : '↓'}</span>
+        <span>${tutorialProgress?.complete ? '✓' : 'Glisse ici'}</span>
+      </div>
+      <p id="client-tutorial-status" role="status" aria-live="polite">${tutorialText}</p>
+      <div class="client-tutorial-actions">
+        <label><input type="checkbox" ${getClientWorkoutTutorialPreference() ? 'checked' : ''} onchange="setClientWorkoutTutorialPreference(this.checked)"> Afficher à chaque séance</label>
+        ${!tutorialProgress?.complete ? '<button type="button" class="mobile-link-button" onclick="clientWorkoutTutorialSkip()">Passer pour cette séance</button>' : ''}
+      </div>
     </aside>` : ''}
-    <button type="button" class="client-swipe-cue" onclick="transitionClientSwipeSlide(0,'next')">
+    <button type="button" class="client-swipe-cue" ${showTutorial && !tutorialProgress?.complete ? 'disabled' : ''} onclick="transitionClientSwipeSlide(0,'next')">
       <span>GLISSE VERS LE BAS POUR COMMENCER</span><span class="client-swipe-arrows" aria-hidden="true">⌄<br>⌄<br>⌄</span>
     </button>
-    <button type="button" class="btn btn-primary client-workout-start" onclick="transitionClientSwipeSlide(0,'next')">Commencer la séance <span aria-hidden="true">↓</span></button>
+    <button type="button" class="btn btn-primary client-workout-start" ${showTutorial && !tutorialProgress?.complete ? 'disabled' : ''} onclick="transitionClientSwipeSlide(0,'next')">${showTutorial && !tutorialProgress?.complete ? 'Teste les gestes pour continuer' : 'Commencer la séance'} <span aria-hidden="true">↓</span></button>
   </section>`;
   _scrollClientWorkoutToTop();
   _attachClientSwipeGestures(list.querySelector('[data-swipe-stage]'), -1);
+  _attachClientWorkoutTutorialPad(list.querySelector('#client-tutorial-pad'));
 }
 
 function _scrollClientWorkoutToTop() {
@@ -430,6 +524,26 @@ function clientMobileStepCarousel(delta) {
   renderClientSwipeSlide(groupIndex, 'next', false);
 }
 
+function clientMobileSelectCarouselItem(index) {
+  const current = Number(_clientSwipeWorkout?.carouselIndex || 0);
+  clientMobileStepCarousel(Number(index) - current);
+}
+
+function renderClientSupersetExerciseRail(items, activeIndex) {
+  return `<div class="client-superset-pair-rail" role="group" aria-label="Les exercices de ce superset">
+    <span class="client-superset-pair-heading">LES ${items.length} EXERCICES · TOUCHE POUR SAISIR</span>
+    <div>${items.map((item, position) => {
+      const { photo } = _clientExerciseMedia(item.ex);
+      const active = position === activeIndex;
+      const prescription = [item.ex?.sets ? `${item.ex.sets} séries` : '', item.ex?.reps ? `${item.ex.reps} reps` : ''].filter(Boolean).join(' · ');
+      return `<button type="button" class="client-superset-pair-item ${active ? 'is-active' : ''}" aria-pressed="${active}" onclick="clientMobileSelectCarouselItem(${position})">
+        <span class="client-superset-pair-thumb">${photo ? `<img src="${h(String(photo))}" alt="" loading="lazy">` : '<span aria-hidden="true">◉</span>'}</span>
+        <span class="client-superset-pair-copy"><strong>${h(String(item.ex?.name || 'Exercice'))}</strong><small>${h(prescription || 'Répétitions libres')}</small><em>${active ? 'À renseigner' : 'À suivre'}</em></span>
+      </button>`;
+    }).join('')}</div>
+  </div>`;
+}
+
 function clientMobileOpenDetailedPerf(index) {
   const exercise = _clientSwipeWorkout?.exercises?.[index];
   if (!exercise || typeof openPerfModal !== 'function') return;
@@ -526,6 +640,11 @@ function _attachClientSwipeGestures(stage, currentIndex) {
 
 function transitionClientSwipeSlide(index, direction = 'next') {
   if (!_clientSwipeWorkout || _clientSwipeAnimating) return;
+  if (_clientSwipeWorkout.index < 0 && index >= 0 && getClientWorkoutTutorialPreference() &&
+      _clientGestureTutorialProgress && !_clientGestureTutorialProgress.complete) {
+    if (typeof toast === 'function') toast('Teste les gestes dans le tutoriel, ou passe-le pour cette séance.', 'i');
+    return;
+  }
   const list = document.getElementById('exercise-list');
   const stage = list?.querySelector('[data-swipe-stage]');
   if (!stage) {
@@ -581,12 +700,12 @@ function renderClientSwipeSlide(index, direction = 'next', animate = true) {
     const carouselIndex = Math.max(0, Math.min(group.items.length - 1, Number(_clientSwipeWorkout.carouselIndex || 0)));
     const item = group.items[carouselIndex];
     const directionClass = _clientSwipeWorkout.carouselDirection ? `client-carousel-${_clientSwipeWorkout.carouselDirection}` : '';
-    cards = `<section class="client-superset-carousel" aria-label="Carrousel du superset">
+    cards = `${renderClientSupersetExerciseRail(group.items, carouselIndex)}<section class="client-superset-carousel" aria-label="Saisie du superset">
       <header><span>SUPERSET · ${group.items.length} EXERCICES</span><strong>${carouselIndex + 1} / ${group.items.length}</strong></header>
       <div class="client-superset-carousel-item ${directionClass}">${renderClientMobileExercise(item.ex, item.idx, true)}</div>
       <div class="client-carousel-controls">
         <button type="button" class="btn btn-ghost btn-sm" ${carouselIndex === 0 ? 'disabled' : ''} onclick="clientMobileStepCarousel(-1)" aria-label="Exercice précédent">←</button>
-        <span>Glisse à gauche ou à droite</span>
+        <span>Glisse latéralement pour saisir l’autre exo</span>
         <button type="button" class="btn btn-ghost btn-sm" ${carouselIndex === group.items.length - 1 ? 'disabled' : ''} onclick="clientMobileStepCarousel(1)" aria-label="Exercice suivant">→</button>
       </div>
       <div class="client-carousel-dots" aria-hidden="true">${group.items.map((_, i) => `<i class="${i === carouselIndex ? 'is-active' : ''}"></i>`).join('')}</div>
@@ -615,6 +734,19 @@ function renderClientSwipeSlide(index, direction = 'next', animate = true) {
 }
 
 function _installClientMobileWrappers() {
+  if (typeof window.handleSess === 'function' && !window._clientMobileHandleSession) {
+    window._clientMobileHandleSession = window.handleSess;
+    window.handleSess = function (...args) {
+      const start = () => window._clientMobileHandleSession.apply(this, args);
+      if (currentUser && !currentUser.isCoach && !window._clientAppPreviewMode &&
+          typeof getClientWellnessPromptPreference === 'function' && getClientWellnessPromptPreference() &&
+          typeof clientOpenPreWorkoutWellness === 'function') {
+        clientOpenPreWorkoutWellness(args, start);
+        return;
+      }
+      return start();
+    };
+  }
   if (typeof window.switchClientTab === 'function' && !window._clientMobileBaseSwitch) {
     window._clientMobileBaseSwitch = window.switchClientTab;
     window.switchClientTab = switchClientMobileTab;

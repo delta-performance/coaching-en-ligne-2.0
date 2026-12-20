@@ -107,6 +107,13 @@ async function main() {
   await seed(`${base}/clients/${clientId}/data`, 'weightHistory', { marker: 'seed' });
   await seed(`${base}/clients/${clientId}/data`, 'hierarchy', { marker: 'seed' });
   await seed(`${base}/clients/${clientId}/data`, 'documentReads', { reads: {} });
+  await seed(`${base}/clients/${clientId}/data`, 'physicalTests', {
+    assignments: [{
+      id: 'test_rules_cmj', name: 'Saut vertical', resultLabel: 'Hauteur', unit: 'cm',
+      instructions: 'Réalise trois essais après échauffement et note le meilleur résultat.',
+      assignedAt: new Date().toISOString(), archived: false
+    }]
+  });
   await seed(`${base}/clients/${clientId}/questionnaires`, 'q1', {
     title: 'Questionnaire test', description: '', dueDate: '', sensitive: false, version: 1,
     createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
@@ -140,6 +147,46 @@ async function main() {
   await expectStatus('client can save a document read receipt',
     await call('PATCH', `${base}/clients/${clientId}/data/documentReads`, client.idToken,
       fields({ reads: { doc_test: new Date().toISOString() } })), [200]);
+  await expectStatus('client can read assigned physical tests',
+    await call('GET', `${base}/clients/${clientId}/data/physicalTests`, client.idToken), [200]);
+  await expectStatus('client cannot change coach-controlled physical tests',
+    await call('PATCH', `${base}/clients/${clientId}/data/physicalTests`, client.idToken,
+      fields({ assignments: [] })), [403]);
+  await expectStatus('assigned coach can publish a physical test assignment',
+    await call('PATCH', `${base}/clients/${clientId}/data/physicalTests`, coach.idToken,
+      fields({ assignments: [{ id: 'test_rules_cmj', name: 'Saut vertical', unit: 'cm' }] })), [200]);
+  const wellnessAt = new Date().toISOString();
+  const wellnessPayload = {
+    entries: [{
+      id: `well_${Date.now()}`, date: wellnessAt.slice(0, 10), createdAt: wellnessAt,
+      session: { cycle: 1, type: 'A' }, scores: { sleep: 3, energy: 4, soreness: 2, stress: 2 },
+      sharedWithCoach: true, consentVersion: 'wellness-v1'
+    }],
+    updatedAt: wellnessAt
+  };
+  await expectStatus('client shares a valid pre-session wellness check-in',
+    await call('POST', `${base}/clients/${clientId}/data?documentId=wellnessCheckins`, client.idToken,
+      fields(wellnessPayload)), [200]);
+  await expectStatus('client cannot write wellness without explicit sharing consent',
+    await call('PATCH', `${base}/clients/${clientId}/data/wellnessCheckins`, client.idToken,
+      fields({ ...wellnessPayload, entries: [{ ...wellnessPayload.entries[0], sharedWithCoach: false }] })), [403]);
+  const testAssignmentId = 'test_rules_cmj';
+  const testResultAt = new Date().toISOString();
+  const testResultPayload = {
+    assignmentId: testAssignmentId,
+    entries: [{ value: 42, unit: 'cm', note: 'Test emulator', completedAt: testResultAt }],
+    sharedWithCoach: true,
+    updatedAt: testResultAt,
+    updatedBy: client.localId
+  };
+  await expectStatus('client submits a result for an assigned physical test',
+    await call('POST', `${base}/clients/${clientId}/data?documentId=physicalTestResult_${testAssignmentId}`, client.idToken,
+      fields(testResultPayload)), [200]);
+  await expectStatus('assigned coach reads the submitted test result',
+    await call('GET', `${base}/clients/${clientId}/data/physicalTestResult_${testAssignmentId}`, coach.idToken), [200]);
+  await expectStatus('client cannot forge a coach-entered physical test result',
+    await call('PATCH', `${base}/clients/${clientId}/data/physicalTestResult_${testAssignmentId}`, client.idToken,
+      fields({ ...testResultPayload, entries: [{ ...testResultPayload.entries[0], recordedBy: 'coach' }] })), [403]);
   await expectStatus('client reads own questionnaire',
     await call('GET', `${base}/clients/${clientId}/questionnaires/q1`, client.idToken), [200]);
   await expectStatus('client cannot read another client questionnaire',

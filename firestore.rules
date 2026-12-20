@@ -72,6 +72,74 @@ service cloud.firestore {
       return isAdmin(appId) || managesClient(appId, clientId);
     }
 
+    function validWellnessCheckins() {
+      let entries = request.resource.data.get('entries', []);
+      let latest = entries[entries.size() - 1];
+      let scores = latest.get('scores', {});
+      let session = latest.get('session', {});
+      return request.resource.data.keys().hasOnly(['entries', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['entries', 'updatedAt'])
+        && entries is list
+        && entries.size() > 0
+        && entries.size() <= 200
+        && request.resource.data.updatedAt is string
+        && request.resource.data.updatedAt.size() <= 40
+        && latest is map
+        && latest.keys().hasOnly(['id', 'date', 'createdAt', 'session', 'scores', 'sharedWithCoach', 'consentVersion'])
+        && latest.keys().hasAll(['id', 'date', 'createdAt', 'session', 'scores', 'sharedWithCoach', 'consentVersion'])
+        && latest.id is string
+        && latest.id.size() <= 80
+        && latest.date is string
+        && latest.date.size() == 10
+        && latest.createdAt is string
+        && latest.createdAt.size() <= 40
+        && session is map
+        && session.keys().hasOnly(['cycle', 'type'])
+        && session.get('type', '') is string
+        && session.get('type', '').size() <= 20
+        && scores is map
+        && scores.keys().hasOnly(['sleep', 'energy', 'soreness', 'stress'])
+        && scores.keys().hasAll(['sleep', 'energy', 'soreness', 'stress'])
+        && scores.sleep is int && scores.sleep >= 1 && scores.sleep <= 5
+        && scores.energy is int && scores.energy >= 1 && scores.energy <= 5
+        && scores.soreness is int && scores.soreness >= 1 && scores.soreness <= 5
+        && scores.stress is int && scores.stress >= 1 && scores.stress <= 5
+        && latest.sharedWithCoach == true
+        && latest.consentVersion == 'wellness-v1';
+    }
+
+    function validPhysicalTestResult(appId, clientId, dataId) {
+      let entries = request.resource.data.get('entries', []);
+      let latest = entries[entries.size() - 1];
+      let assignmentId = request.resource.data.get('assignmentId', '');
+      return request.resource.data.keys().hasOnly(['assignmentId', 'entries', 'sharedWithCoach', 'updatedAt', 'updatedBy'])
+        && request.resource.data.keys().hasAll(['assignmentId', 'entries', 'sharedWithCoach', 'updatedAt', 'updatedBy'])
+        && exists(/databases/$(database)/documents/apps/$(appId)/clients/$(clientId)/data/physicalTests)
+        && assignmentId is string
+        && assignmentId.matches('test_[A-Za-z0-9_-]{1,80}')
+        && dataId == 'physicalTestResult_' + assignmentId
+        && entries is list
+        && entries.size() > 0
+        && entries.size() <= 100
+        && request.resource.data.sharedWithCoach == true
+        && request.resource.data.updatedAt is string
+        && request.resource.data.updatedAt.size() <= 40
+        && request.resource.data.updatedBy == request.auth.uid
+        && latest is map
+        && latest.keys().hasOnly(['value', 'unit', 'note', 'completedAt'])
+        && latest.keys().hasAll(['value', 'unit', 'note', 'completedAt'])
+        && latest.value is number
+        && latest.value >= 0
+        && latest.value <= 1000000
+        && latest.unit is string
+        && latest.unit.size() > 0
+        && latest.unit.size() <= 12
+        && latest.note is string
+        && latest.note.size() <= 500
+        && latest.completedAt is string
+        && latest.completedAt.size() <= 40;
+    }
+
     function validQuestionnairePayload() {
       return request.resource.data.keys().hasOnly([
           'title', 'description', 'dueDate', 'sensitive', 'questions', 'version', 'createdAt', 'updatedAt'
@@ -210,6 +278,11 @@ service cloud.firestore {
             && (
               dataId in ['weightHistory', 'personalRecords', 'equipment', 'nutritionTargets']
               || dataId.matches('nutritionDailyGoals_.*')
+              || (dataId == 'wellnessCheckins' && validWellnessCheckins())
+              || (
+                dataId.matches('physicalTestResult_test_[A-Za-z0-9_-]{1,80}')
+                && validPhysicalTestResult(appId, clientId, dataId)
+              )
               || (
                 dataId == 'documentReads'
                 && request.resource.data.keys().hasOnly(['reads'])

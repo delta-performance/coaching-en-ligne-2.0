@@ -172,9 +172,12 @@ function nutritionClientPlanMarkup(plan, date) {
   const weekdayIndex = (new Date(`${date}T12:00:00`).getDay() + 6) % 7;
   const aiDay = plan?.aiMealSuggestions?.days?.[weekdayIndex];
   const hasGuidance = Object.values(guidance).some(value => String(value || '').trim());
-  if (!hasGuidance && !aiDay) return '';
+  const activity = plan?.activity;
+  const hasActivity = Boolean(activity?.neatLevel || activity?.sportHoursPerWeek);
+  if (!hasGuidance && !aiDay && !hasActivity) return '';
   return `<section class="card" style="padding:1rem;margin-top:.85rem">
     <h4 style="font-family:'Barlow Condensed',sans-serif;font-size:1rem;font-weight:900;text-transform:uppercase">Repères & idées pour aujourd’hui</h4>
+    ${hasActivity ? `<p style="font-size:.63rem;color:var(--muted);margin-top:.35rem">Repères estimés avec activité quotidienne (${h(activity.neatLevel || 'non renseignée')}), ${Number(activity.sportHoursPerWeek) || 0} h de sport / semaine${Number(activity.stepsPerDay) ? ` et environ ${nutritionFormat(activity.stepsPerDay)} pas / jour` : ''}. À ajuster avec ton coach.</p>` : ''}
     ${guidance.general ? `<p style="font-size:.7rem;color:var(--muted);margin-top:.35rem">${h(guidance.general).replace(/\n/g, '<br>')}</p>` : ''}
     ${NUTRITION_MEALS.map(([meal, label]) => {
       const advice = guidance[meal] || '';
@@ -351,10 +354,11 @@ function renderClientNutrition() {
 
     <div class="card" style="padding:1.25rem">
       <h4 style="font-family:'Barlow Condensed',sans-serif;font-size:1.1rem;font-weight:900;text-transform:uppercase">Photo du repas — analyse sur cet appareil</h4>
-      <p style="font-size:.7rem;color:var(--muted);margin:.35rem 0 .8rem">Le modèle repère de grandes familles d’aliments. Il ne connaît ni les ingrédients exacts ni le poids : vérifie chaque proposition, modifie les aliments et les grammes avant de confirmer. La photo n’est pas envoyée à un service d’analyse. La première utilisation télécharge le modèle local (environ 10 Mo) et ses outils.</p>
+      <p style="font-size:.7rem;color:var(--muted);margin:.35rem 0 .8rem">Le scan reste temporaire sur cet appareil : il n’ajoute rien au journal et n’enregistre pas la photo. Seul le bouton explicite « Confirmer et ajouter ce repas » transmet les aliments choisis. Le modèle repère de grandes familles, pas les ingrédients exacts ni les grammes; vérifie tout avant d’ajouter. La première utilisation télécharge le modèle local (environ 10 Mo).</p>
       <input id="nutrition-meal-photo" type="file" accept="image/*" capture="environment" onchange="nutritionPreviewMealPhoto(this.files?.[0])" style="max-width:100%">
       <div id="nutrition-photo-preview" style="margin-top:.65rem"></div>
       <button id="nutrition-photo-analyze-button" class="btn btn-ghost btn-sm" type="button" onclick="nutritionAnalyzeMealPhoto()" style="margin-top:.7rem">Repérer les aliments sur la photo</button>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="nutritionClearPhotoAnalysis()" style="margin-top:.7rem">Effacer le scan</button>
       <div id="nutrition-photo-status" role="status" aria-live="polite" style="font-size:.68rem;color:var(--muted);margin-top:.6rem"></div>
       <div id="nutrition-photo-suggestions" style="margin-top:.65rem"></div>
       <p style="font-size:.6rem;color:var(--muted);margin-top:.7rem">Les quantités proposées sont des portions types, pas une pesée par la caméra. Les valeurs nutritionnelles affichées proviennent de la table CIQUAL 2025 de l’ANSES.</p>
@@ -866,6 +870,20 @@ function nutritionPreviewMealPhoto(file) {
   preview.innerHTML = `<img src="${_nutritionMealPhotoUrl}" alt="Aperçu du repas" style="display:block;max-width:min(100%,360px);max-height:280px;object-fit:contain;border-radius:.75rem;border:1px solid var(--border)">`;
 }
 
+function nutritionClearPhotoAnalysis() {
+  if (_nutritionMealPhotoUrl) URL.revokeObjectURL(_nutritionMealPhotoUrl);
+  _nutritionMealPhotoUrl = '';
+  window._nutritionPhotoSuggestions = [];
+  const input = document.getElementById('nutrition-meal-photo');
+  const preview = document.getElementById('nutrition-photo-preview');
+  const suggestions = document.getElementById('nutrition-photo-suggestions');
+  const status = document.getElementById('nutrition-photo-status');
+  if (input) input.value = '';
+  if (preview) preview.innerHTML = '';
+  if (suggestions) suggestions.innerHTML = '';
+  if (status) status.textContent = 'Scan effacé · rien n’a été ajouté au journal.';
+}
+
 async function nutritionSegmentMealPhoto(file) {
   const [model] = await Promise.all([nutritionLoadSegmenter(), nutritionLoadFoodDatabase()]);
   const bitmap = await createImageBitmap(file);
@@ -1168,10 +1186,7 @@ async function nutritionSavePhotoSuggestions() {
       protein: Math.round(food.protein * ratio * 10) / 10,
       carbs: Math.round(food.carbs * ratio * 10) / 10,
       fat: Math.round(food.fat * ratio * 10) / 10,
-      source: 'photo-estimate',
-      photoGroup: item.groupLabel || 'Ajout manuel depuis photo',
-      photoScore: Number.isFinite(item.confidence) ? item.confidence : null,
-      photoAreaPercent: Number(item.areaPercent) || 0,
+      source: 'manual',
       ciqualCode: food.code,
       updatedAt,
       createdAt: updatedAt,
@@ -1181,6 +1196,12 @@ async function nutritionSavePhotoSuggestions() {
   try {
     await batch.commit();
     window._nutritionPhotoSuggestions = [];
+    if (_nutritionMealPhotoUrl) URL.revokeObjectURL(_nutritionMealPhotoUrl);
+    _nutritionMealPhotoUrl = '';
+    const photoInput = document.getElementById('nutrition-meal-photo');
+    const photoPreview = document.getElementById('nutrition-photo-preview');
+    if (photoInput) photoInput.value = '';
+    if (photoPreview) photoPreview.innerHTML = '';
     const confirmation = document.getElementById('nutrition-photo-confirmed');
     if (confirmation) confirmation.checked = false;
     const target = document.getElementById('nutrition-photo-suggestions');
@@ -1208,33 +1229,73 @@ function nutritionGoalLabel(goal) {
   })[goal] || 'Personnalisé';
 }
 
-function nutritionEstimateTargets(goal, weight) {
+function nutritionActivityValues(plan = _coachNutritionPlan || {}) {
+  const saved = plan.activity || {};
+  return {
+    neatLevel: document.getElementById('coach-nutrition-neat')?.value || saved.neatLevel || 'moderate',
+    stepsPerDay: Number(document.getElementById('coach-nutrition-steps')?.value ?? saved.stepsPerDay) || 0,
+    sportHoursPerWeek: Number(document.getElementById('coach-nutrition-sport-hours')?.value ?? saved.sportHoursPerWeek) || 0,
+    sportMet: Number(document.getElementById('coach-nutrition-sport-met')?.value ?? saved.sportMet) || 6
+  };
+}
+
+function nutritionActivityValid(activity) {
+  return ['sedentary','light','moderate','active','veryActive'].includes(activity.neatLevel)
+    && Number.isFinite(activity.stepsPerDay) && activity.stepsPerDay >= 0 && activity.stepsPerDay <= 50000
+    && Number.isFinite(activity.sportHoursPerWeek) && activity.sportHoursPerWeek >= 0 && activity.sportHoursPerWeek <= 40
+    && Number.isFinite(activity.sportMet) && activity.sportMet >= 2 && activity.sportMet <= 12;
+}
+
+function nutritionEstimateTargets(goal, weight, activity = {}) {
   const weightKg = Number(weight);
   if (!(weightKg > 0) || weightKg > 400) return null;
   const settings = {
-    performance: { kcal: 33, protein: 1.8 },
-    fatLoss: { kcal: 26, protein: 2 },
-    fitness: { kcal: 30, protein: 1.8 },
-    muscleGain: { kcal: 35, protein: 1.8 }
-  }[goal] || { kcal: 30, protein: 1.8 };
-  const kcal = Math.round(weightKg * settings.kcal / 10) * 10;
+    performance: { adjustment: 0, protein: 1.8 },
+    fatLoss: { adjustment: -.15, protein: 2 },
+    fitness: { adjustment: -.05, protein: 1.8 },
+    muscleGain: { adjustment: .05, protein: 1.8 }
+  }[goal] || { adjustment: 0, protein: 1.8 };
+  const neatMultipliers = { sedentary: 1.2, light: 1.35, moderate: 1.5, active: 1.65, veryActive: 1.8 };
+  const neatLevel = Object.prototype.hasOwnProperty.call(neatMultipliers, activity.neatLevel) ? activity.neatLevel : 'moderate';
+  const multiplier = neatMultipliers[neatLevel];
+  const birthday = currentClient?.birthday ? new Date(currentClient.birthday) : null;
+  const age = birthday && !Number.isNaN(birthday.getTime())
+    ? Math.floor((Date.now() - birthday.getTime()) / 31557600000)
+    : null;
+  const heightCm = Number(currentClient?.height);
+  const sexConstant = currentClient?.gender === 'homme' ? 5 : currentClient?.gender === 'femme' ? -161 : null;
+  const hasProfile = Number.isFinite(age) && age > 0 && age < 110 && heightCm > 80 && heightCm < 250 && sexConstant != null;
+  const bmr = hasProfile
+    ? 10 * weightKg + 6.25 * heightCm - 5 * age + sexConstant
+    : weightKg * 23;
+  const sportHours = Math.max(0, Math.min(40, Number(activity.sportHoursPerWeek) || 0));
+  const sportMet = Math.max(2, Math.min(12, Number(activity.sportMet) || 6));
+  const sportKcalPerDay = sportHours * 60 * 3.5 * weightKg * Math.max(0, sportMet - 1) / 200 / 7;
+  const maintenance = Math.max(0, bmr * multiplier + sportKcalPerDay);
+  const kcal = Math.round(maintenance * (1 + settings.adjustment) / 10) * 10;
   const protein = Math.round(weightKg * settings.protein);
   const fat = Math.round(weightKg * 0.8);
-  return { kcal, protein, fat, carbs: Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4)) };
+  return {
+    kcal, protein, fat,
+    carbs: Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4)),
+    method: hasProfile ? 'Mifflin-St Jeor + NEAT + sport' : 'Poids + NEAT + sport (profil incomplet)'
+  };
 }
 
 function nutritionApplyEstimate() {
   const weight = document.getElementById('coach-nutrition-weight')?.value;
   const goal = document.getElementById('coach-nutrition-goal')?.value;
-  const estimate = nutritionEstimateTargets(goal, weight);
+  const estimate = nutritionEstimateTargets(goal, weight, nutritionActivityValues());
   if (!estimate) {
     toast('Renseigne un poids valide pour calculer une proposition.', 'w');
     return;
   }
-  Object.entries(estimate).forEach(([key, value]) => {
+  Object.entries(estimate).filter(([key]) => ['kcal','protein','carbs','fat'].includes(key)).forEach(([key, value]) => {
     const input = document.getElementById(`coach-nutrition-target-${key}`);
     if (input) input.value = value;
   });
+  const note = document.getElementById('coach-nutrition-estimate-note');
+  if (note) note.textContent = `Proposition indicative · ${estimate.method}. Les pas aident à choisir le NEAT; le sport est estimé séparément. À ajuster avec le suivi du client.`;
 }
 
 function nutritionAddCustomGoalRow(goal = {}) {
@@ -1342,8 +1403,30 @@ function renderCoachNutrition() {
           <input id="coach-nutrition-plan-weeks" class="inp" type="number" min="1" max="52" step="1" value="${weekCount}" style="margin-top:.25rem">
         </label>
       </div>
+      <section class="nutrition-activity-card">
+        <h5>Activité quotidienne · NEAT + sport</h5>
+        <div>
+          <label>Activité hors entraînement
+            <select id="coach-nutrition-neat" class="inp">
+              ${[['sedentary','Très sédentaire'],['light','Légère'],['moderate','Modérée'],['active','Active'],['veryActive','Très active']].map(([value,label]) => `<option value="${value}" ${(plan.activity?.neatLevel || 'moderate') === value ? 'selected' : ''}>${label}</option>`).join('')}
+            </select>
+          </label>
+          <label>Pas moyens / jour
+            <input id="coach-nutrition-steps" class="inp" type="number" min="0" max="50000" step="500" value="${Number(plan.activity?.stepsPerDay) || ''}" placeholder="Ex. 7500">
+          </label>
+          <label>Sport structuré (h / semaine)
+            <input id="coach-nutrition-sport-hours" class="inp" type="number" min="0" max="40" step=".5" value="${Number(plan.activity?.sportHoursPerWeek) || 0}">
+          </label>
+          <label>Intensité moyenne
+            <select id="coach-nutrition-sport-met" class="inp">
+              ${[[3,'Légère'],[5,'Modérée'],[6,'Soutenue'],[7,'Intense'],[9,'Très intense']].map(([value,label]) => `<option value="${value}" ${Number(plan.activity?.sportMet || 6) === value ? 'selected' : ''}>${label}</option>`).join('')}
+            </select>
+          </label>
+        </div>
+        <p>Les pas servent de repère pour choisir le NEAT et ne sont pas ajoutés une deuxième fois. Le sport est estimé séparément à partir des heures et de l’intensité.</p>
+      </section>
       <button type="button" class="btn btn-ghost btn-sm" onclick="nutritionApplyEstimate()" style="margin-top:.65rem">Calculer une proposition macros & calories</button>
-      <p style="font-size:.61rem;color:var(--muted);margin-top:.35rem">Estimation indicative basée sur le poids (26–35 kcal/kg, protéines 1,8–2 g/kg, lipides 0,8 g/kg); ajuste-la selon le contexte et le suivi.</p>
+      <p id="coach-nutrition-estimate-note" style="font-size:.61rem;color:var(--muted);margin-top:.35rem">La proposition utilise Mifflin–St Jeor si âge, taille et genre sont renseignés, puis le NEAT et le sport estimé. Sinon, le calcul repose sur le poids. Estimation indicative à ajuster selon le suivi.</p>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:.6rem;margin-top:.75rem">
         <label style="font-size:.62rem;color:var(--muted)">Calories (kcal)<input id="coach-nutrition-target-kcal" class="inp" type="number" min="0" max="20000" step="10" style="margin-top:.25rem"></label>
         <label style="font-size:.62rem;color:var(--muted)">Protéines (g)<input id="coach-nutrition-target-protein" class="inp" type="number" min="0" max="1000" step="1" style="margin-top:.25rem"></label>
@@ -1475,10 +1558,16 @@ async function nutritionSaveGeminiMealPlan() {
   const basePlan = _coachNutritionPlanClientId === clientId ? (_coachNutritionPlan || {}) : {};
   const weight = Number(document.getElementById('coach-nutrition-weight')?.value) ||
     Number(basePlan.weight) || Number(currentClient.weight) || null;
+  const activity = nutritionActivityValues(basePlan);
+  if (!nutritionActivityValid(activity)) {
+    toast('Vérifie le niveau NEAT, le nombre de pas et les heures de sport.', 'w');
+    return;
+  }
   const plan = {
     ...basePlan,
     goal: document.getElementById('coach-nutrition-goal')?.value || basePlan.goal || 'performance',
     weight,
+    activity,
     startDate,
     weeks,
     guidance,
@@ -1634,10 +1723,16 @@ async function saveCoachNutritionTargets() {
   const updatedAt = new Date().toISOString();
   const actorId = nutritionActorId();
   const existingPlan = _coachNutritionPlanClientId === clientId ? (_coachNutritionPlan || {}) : {};
+  const activity = nutritionActivityValues(existingPlan);
+  if (!nutritionActivityValid(activity)) {
+    toast('Vérifie le niveau NEAT, le nombre de pas et les heures de sport.', 'w');
+    return;
+  }
   const plan = {
     ...existingPlan,
     goal: document.getElementById('coach-nutrition-goal')?.value || 'performance',
     weight,
+    activity,
     startDate,
     weeks,
     guidance,
