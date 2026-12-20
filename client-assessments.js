@@ -405,6 +405,11 @@ function clientOpenPreWorkoutWellness(sessionArgs, continueStart) {
 async function clientAssessmentFinishWellness(save) {
   const pending = _clientPendingWellnessStart;
   if (!pending) return;
+  const previewOnly = Boolean(currentUser?.isCoach && window._clientAppPreviewMode);
+  if (save && previewOnly) {
+    toast('Aperçu coach : ce point ne sera pas enregistré.', 'i');
+    save = false;
+  }
   if (save && currentUser?.isCodeLogin) {
     toast('Connecte-toi avec le compte e-mail associé pour transmettre ce point.', 'w');
     return;

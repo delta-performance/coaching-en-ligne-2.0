@@ -738,7 +738,8 @@ function _installClientMobileWrappers() {
     window._clientMobileHandleSession = window.handleSess;
     window.handleSess = function (...args) {
       const start = () => window._clientMobileHandleSession.apply(this, args);
-      if (currentUser && !currentUser.isCoach && !window._clientAppPreviewMode &&
+      const isClientOrPreview = currentUser && (!currentUser.isCoach || window._clientAppPreviewMode);
+      if (isClientOrPreview &&
           typeof getClientWellnessPromptPreference === 'function' && getClientWellnessPromptPreference() &&
           typeof clientOpenPreWorkoutWellness === 'function') {
         clientOpenPreWorkoutWellness(args, start);

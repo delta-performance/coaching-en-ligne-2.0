@@ -1078,7 +1078,7 @@ function guardClientAppPreviewEvent(event) {
   const localNutritionAction = localNutritionFile
     || localNutritionEdit
     || /nutrition(SelectCaptureMode|StartBarcodeScanner|CloseBarcodeScanner|ManualBarcodeEntry|UseBarcodePhotoFallback|DecodeBarcodePhoto|LookupBarcode|AnalyzeMealPhoto|ClearPhotoAnalysis|PhotoAddSuggestion|PhotoRemoveSuggestion|PhotoSelectFood|PhotoUpdateFood|PhotoUpdateGrams|PhotoUpdateSummary)/.test(action)
-    || /setClientWorkoutTutorialPreference/.test(action);
+    || /setClientWorkoutTutorialPreference|setClientWellnessPromptPreference/.test(action);
   if (localNutritionAction && (!target.matches('input,textarea,select') || event.type !== 'submit')) return;
   const allowed = target.id?.startsWith('ctab-') ||
     target.classList.contains('cycle-sess-btn') ||
