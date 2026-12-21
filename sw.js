@@ -1,4 +1,4 @@
-const CACHE = 'delta-performance-21a4db432d11';
+const CACHE = 'delta-performance-3fa375bd60f2';
 const CACHE_PREFIX = 'delta-performance-';
 self.addEventListener('install', event => event.waitUntil(self.skipWaiting()));
 self.addEventListener('activate', event => event.waitUntil(

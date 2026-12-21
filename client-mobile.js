@@ -512,7 +512,7 @@ function _scrollClientWorkoutToTop() {
   if (detail?.scrollTop) detail.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-function _clientQuickSetGrid(exercise, index) {
+function _clientQuickSetGridContent(exercise, index) {
   const plannedCount = Math.max(1, Number.parseInt(exercise?.sets, 10) || 3);
   const count = clientMobileSetCount(index, exercise);
   const saved = workoutData?.[index];
@@ -569,6 +569,67 @@ function _clientQuickSetGrid(exercise, index) {
   </section>`;
 }
 
+function _clientQuickSetGrid(exercise, index) {
+  const count = clientMobileSetCount(index, exercise);
+  const saved = workoutData?.[index];
+  const complete = saved?.type === 'same' && (saved.sets?.[0]?.weight || saved.sets?.[0]?.reps)
+    ? count
+    : saved?.sets?.filter(set => set.weight || set.reps).length || 0;
+  return `<section class="client-entry-reveal">
+    <button type="button" class="client-entry-open-sheet" data-client-entry-open="${index}" onclick="clientMobileOpenSetSheet(${index})">
+      <span>SAISIE DES SÉRIES</span><strong>${complete ? `${complete} série${complete === 1 ? '' : 's'} renseignée${complete === 1 ? '' : 's'}` : `Renseigner ${count} séries`}</strong><i aria-hidden="true">＋</i>
+    </button>
+  </section>`;
+}
+
+function clientMobileOpenSetSheet(index) {
+  const exercise = _clientSwipeWorkout?.exercises?.[index];
+  if (!exercise) return;
+  let sheet = document.getElementById('client-set-entry-sheet');
+  if (!sheet) {
+    sheet = document.createElement('div');
+    sheet.id = 'client-set-entry-sheet';
+    sheet.className = 'client-set-entry-sheet';
+    sheet.setAttribute('role', 'dialog');
+    sheet.setAttribute('aria-modal', 'true');
+    sheet.innerHTML = `<section class="client-set-entry-panel"><header><div><span>SAISIE · SÉANCE</span><strong id="client-set-entry-title"></strong></div><button type="button" aria-label="Fermer" onclick="clientMobileCloseSetSheet()">×</button></header><div id="client-set-entry-content"></div></section>`;
+    sheet.addEventListener('click', event => { if (event.target === sheet) clientMobileCloseSetSheet(); });
+    document.body.appendChild(sheet);
+  }
+  sheet.dataset.exerciseIndex = String(index);
+  document.getElementById('client-set-entry-title').textContent = exercise.name || 'Exercice';
+  document.getElementById('client-set-entry-content').innerHTML = _clientQuickSetGridContent(exercise, index);
+  sheet.classList.add('is-open');
+  document.body.classList.add('client-set-entry-open');
+  if (!window._clientSetSheetEscapeBound) {
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape') clientMobileCloseSetSheet();
+    });
+    window._clientSetSheetEscapeBound = true;
+  }
+  sheet.querySelector('header button')?.focus({ preventScroll: true });
+}
+
+function clientMobileRefreshSetSheet(index) {
+  const sheet = document.getElementById('client-set-entry-sheet');
+  if (sheet?.classList.contains('is-open') && Number(sheet.dataset.exerciseIndex) === Number(index)) {
+    clientMobileOpenSetSheet(index);
+  }
+}
+
+function clientMobileCloseSetSheet() {
+  const sheet = document.getElementById('client-set-entry-sheet');
+  const index = Number(sheet?.dataset.exerciseIndex);
+  const button = document.querySelector(`#exercise-list [data-client-entry-open="${index}"] strong`);
+  const saved = workoutData?.[index];
+  const count = clientMobileSetCount(index);
+  const completed = saved?.type === 'same' && (saved.sets?.[0]?.weight || saved.sets?.[0]?.reps)
+    ? count : saved?.sets?.filter(set => set.weight || set.reps).length || 0;
+  if (button) button.textContent = completed ? `${completed} série${completed === 1 ? '' : 's'} renseignée${completed === 1 ? '' : 's'}` : `Renseigner ${count} séries`;
+  sheet?.classList.remove('is-open');
+  document.body.classList.remove('client-set-entry-open');
+}
+
 function clientMobileSetCount(index, exercise = _clientSwipeWorkout?.exercises?.[index]) {
   const saved = Number.parseInt(window._clientSetCounts?.[index], 10);
   return Math.min(20, Math.max(1, saved || Number.parseInt(exercise?.sets, 10) || 3));
@@ -578,7 +639,8 @@ function clientMobileChangeSetCount(index, delta) {
   window.workoutData ||= {};
   window._clientSetCounts ||= {};
   const exercise = _clientSwipeWorkout?.exercises?.[index];
-  const card = document.querySelector(`#exercise-list [data-client-entry-card="${index}"]`);
+  const card = document.querySelector(`#client-set-entry-content [data-client-entry-card="${index}"]`) ||
+    document.querySelector(`#exercise-list [data-client-entry-card="${index}"]`);
   if (card) clientMobileSaveQuickSets(index);
   const current = clientMobileSetCount(index, exercise);
   const next = Math.min(20, Math.max(1, current + Math.sign(Number(delta) || 0)));
@@ -595,6 +657,7 @@ function clientMobileChangeSetCount(index, delta) {
   if (typeof updateTonnageDisplay === 'function') updateTonnageDisplay();
   const slide = _clientSwipeWorkout?.index;
   if (slide >= 0 && slide < _clientSwipeWorkout.groups.length) renderClientSwipeSlide(slide, 'next', false);
+  clientMobileRefreshSetSheet(index);
 }
 
 function _clientFormatClock(milliseconds) {
@@ -754,7 +817,8 @@ function renderClientMobileExercise(exercise, index, isSuperset = false) {
     <div class="client-mobile-exercise-media">
       ${photo
         ? `<button type="button" class="client-exercise-photo" onclick="openClientExercisePhoto(${index})" aria-label="Voir la photo de ${h(String(exercise?.name || 'l’exercice'))}">
-            <img src="${h(String(photo))}" alt="Démonstration : ${h(String(exercise?.name || 'exercice'))}" onerror="this.closest('button').classList.add('is-missing');this.remove()">
+            <img class="client-exercise-photo-backdrop" src="${h(String(photo))}" alt="" aria-hidden="true" onerror="this.remove()">
+            <img class="client-exercise-photo-main" src="${h(String(photo))}" alt="Démonstration : ${h(String(exercise?.name || 'exercice'))}" onerror="this.closest('button').classList.add('is-missing');this.remove()">
             <span>Voir la photo</span>
           </button>`
         : `<div class="client-exercise-photo-placeholder"><span aria-hidden="true">◉</span><small>Pas de photo de démonstration pour cet exercice</small></div>`}
@@ -777,7 +841,8 @@ function renderClientMobileExercise(exercise, index, isSuperset = false) {
 
 function clientMobileSaveQuickSets(index) {
   if (!window.workoutData) window.workoutData = {};
-  const card = document.querySelector(`#exercise-list [data-client-entry-card="${index}"]`);
+  const card = document.querySelector(`#client-set-entry-content [data-client-entry-card="${index}"]`) ||
+    document.querySelector(`#exercise-list [data-client-entry-card="${index}"]`);
   if (card?.dataset.entryMode === 'same') {
     const weight = Number.parseFloat(card.querySelector('[data-same-field="weight"]')?.value) || 0;
     const reps = Number.parseInt(card.querySelector('[data-same-field="reps"]')?.value, 10) || 0;
@@ -798,7 +863,7 @@ function clientMobileSaveQuickSets(index) {
     if (typeof updateTonnageDisplay === 'function') updateTonnageDisplay();
     return;
   }
-  const rows = [...document.querySelectorAll(`#exercise-list [data-client-quick-ex="${index}"]`)];
+  const rows = [...document.querySelectorAll(`#client-set-entry-content [data-client-quick-ex="${index}"], #exercise-list [data-client-quick-ex="${index}"]`)];
   const sets = rows.map((row, rowIndex) => {
     const inputs = row.querySelectorAll('input');
     return {
@@ -840,6 +905,7 @@ function clientMobileSetEntryMode(index, mode) {
   if (slide != null && slide >= 0 && slide < _clientSwipeWorkout.groups.length) {
     renderClientSwipeSlide(slide, 'next', false);
   }
+  clientMobileRefreshSetSheet(index);
 }
 
 function clientMobileStepCarousel(delta) {
