@@ -18,6 +18,7 @@ let _nutritionBarcodeDetector = null;
 let _nutritionZXingControls = null;
 let _nutritionBarcodeLoopBusy = false;
 let _nutritionBarcodeLastScanAt = 0;
+let _nutritionBarcodeNativeFailures = 0;
 let _nutritionMealPhotoUrl = '';
 window._nutritionPhotoSuggestions = [];
 
@@ -622,7 +623,40 @@ function _nutritionBarcodeScannerUi() {
   return scanner;
 }
 
+async function nutritionEnsureZXingReader() {
+  if (window.ZXing?.BrowserMultiFormatReader) return true;
+  const sources = [
+    ['nutrition-zxing-local', 'zxing-barcode.js'],
+    ['nutrition-zxing-jsdelivr', 'https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js'],
+    ['nutrition-zxing-unpkg', 'https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js']
+  ];
+  for (const [id, src] of sources) {
+    try {
+      await nutritionLoadScriptOnce(id, src, id === 'nutrition-zxing-local' ? 5000 : 7000);
+      if (window.ZXing?.BrowserMultiFormatReader) return true;
+    } catch (error) {
+      console.warn('Lecteur code-barres indisponible sur cette source', error);
+    }
+  }
+  return Boolean(window.ZXing?.BrowserMultiFormatReader);
+}
+
+async function nutritionStartZXingVideoReader(video, status) {
+  if (_nutritionZXingControls) return true;
+  if (!await nutritionEnsureZXingReader()) {
+    if (status) status.textContent = 'Lecteur indisponible. Prends une photo du code ou saisis-le manuellement.';
+    return false;
+  }
+  const reader = new window.ZXing.BrowserMultiFormatReader();
+  _nutritionZXingControls = await reader.decodeFromVideoElement(video, result => {
+    if (result) nutritionUseDetectedBarcode(result.getText());
+  });
+  if (status) status.textContent = 'Caméra active · centre le code dans le cadre.';
+  return true;
+}
+
 async function nutritionStartBarcodeScanner() {
+  _nutritionBarcodeNativeFailures = 0;
   const details = document.getElementById('nutrition-capture-details');
   if (details) details.open = true;
   const scanner = _nutritionBarcodeScannerUi();
@@ -638,6 +672,9 @@ async function nutritionStartBarcodeScanner() {
   video.autoplay = true;
   video.playsInline = true;
   video.setAttribute('playsinline', '');
+  video.setAttribute('webkit-playsinline', '');
+  video.setAttribute('autoplay', '');
+  video.setAttribute('muted', '');
   if (status) status.textContent = 'Demande l’autorisation de la caméra…';
 
   let cameraPermissionTimedOut = false;
@@ -679,22 +716,7 @@ async function nutritionStartBarcodeScanner() {
     }
     if (_nutritionBarcodeDetector) return true;
 
-    const sources = [
-      ['nutrition-zxing-local', 'zxing-barcode.js'],
-      ['nutrition-zxing-jsdelivr', 'https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js'],
-      ['nutrition-zxing-unpkg', 'https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js']
-    ];
-    let loaded = Boolean(window.ZXing?.BrowserMultiFormatReader);
-    for (const [id, src] of sources) {
-      if (loaded) break;
-      try {
-        await nutritionLoadScriptOnce(id, src, 7000);
-        loaded = Boolean(window.ZXing?.BrowserMultiFormatReader);
-      } catch (error) {
-        console.warn('Lecteur code-barres indisponible sur cette source', error);
-      }
-    }
-    return loaded;
+    return nutritionEnsureZXingReader();
   })();
 
   try {
@@ -703,20 +725,22 @@ async function nutritionStartBarcodeScanner() {
     if (!_nutritionBarcodeStream) throw new Error('Caméra indisponible.');
     video.srcObject = _nutritionBarcodeStream;
     await video.play();
+    if (!video.videoWidth) {
+      await new Promise((resolve, reject) => {
+        const timeout = window.setTimeout(() => reject(new Error('La vidéo de la caméra ne démarre pas.')), 5000);
+        video.addEventListener('loadedmetadata', () => { window.clearTimeout(timeout); resolve(); }, { once: true });
+      });
+    }
     if (!_nutritionBarcodeDetector) {
       if (status) status.textContent = 'Caméra active · chargement du lecteur de codes-barres…';
-      if (!await decoderReady) {
+      if (!await decoderReady || !await nutritionStartZXingVideoReader(video, status)) {
         if (status) status.textContent = 'Caméra active, mais lecteur indisponible. Vérifie ta connexion ou prends une photo du code.';
         return;
       }
-      const reader = new window.ZXing.BrowserMultiFormatReader();
-      _nutritionZXingControls = await reader.decodeFromVideoElement(video, result => {
-        if (result) nutritionUseDetectedBarcode(result.getText());
-      });
-      if (status) status.textContent = 'Caméra active · centre le code dans le cadre.';
       return;
     }
     if (status) status.textContent = 'Caméra active · centre le code dans le cadre.';
+    _nutritionBarcodeNativeFailures = 0;
     _nutritionBarcodeLoopBusy = false;
     _nutritionScanBarcodeFrame();
   } catch (error) {
@@ -750,6 +774,14 @@ async function _nutritionScanBarcodeFrame() {
       }
     } catch (error) {
       console.warn('Lecture de la caméra impossible', error);
+      _nutritionBarcodeNativeFailures++;
+      if (_nutritionBarcodeNativeFailures >= 3) {
+        _nutritionBarcodeDetector = null;
+        const status = document.getElementById('nutrition-barcode-scan-status');
+        if (status) status.textContent = 'Le lecteur natif ne répond pas · démarrage du lecteur de secours…';
+        await nutritionStartZXingVideoReader(video, status);
+        return;
+      }
     } finally {
       _nutritionBarcodeLoopBusy = false;
     }
@@ -775,6 +807,7 @@ function nutritionStopBarcodeCamera() {
   _nutritionBarcodeStream = null;
   _nutritionBarcodeDetector = null;
   _nutritionBarcodeLoopBusy = false;
+  _nutritionBarcodeNativeFailures = 0;
   const video = document.getElementById('nutrition-barcode-video');
   if (video) video.srcObject = null;
 }
@@ -807,24 +840,51 @@ function nutritionUseBarcodePhotoFallback() {
 
 async function nutritionDecodeBarcodePhoto(file) {
   if (!file) return;
-  if (!('BarcodeDetector' in window) || !('createImageBitmap' in window)) {
-    toast('Lecture photo non prise en charge sur ce navigateur. Saisis le code manuellement.', 'w');
-    return;
-  }
   let bitmap;
+  let barcode = '';
   try {
-    bitmap = await createImageBitmap(file);
-    const detector = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e'] });
-    const codes = await detector.detect(bitmap);
-    if (!codes.length) {
+    if (window.BarcodeDetector && typeof createImageBitmap === 'function') {
+      try {
+        bitmap = await createImageBitmap(file);
+        const supported = await window.BarcodeDetector.getSupportedFormats?.();
+        const formats = ['ean_13', 'ean_8', 'upc_a', 'upc_e'].filter(format => !supported || supported.includes(format));
+        if (formats.length) {
+          const codes = await new window.BarcodeDetector({ formats }).detect(bitmap);
+          barcode = codes[0]?.rawValue || '';
+        }
+      } catch (error) {
+        console.warn('Lecture native de la photo impossible, passage à ZXing', error);
+      } finally {
+        bitmap?.close();
+        bitmap = null;
+      }
+    }
+
+    if (!barcode && await nutritionEnsureZXingReader()) {
+      const imageUrl = URL.createObjectURL(file);
+      try {
+        const image = new Image();
+        image.decoding = 'async';
+        image.src = imageUrl;
+        await image.decode();
+        const reader = new window.ZXing.BrowserMultiFormatReader();
+        const result = await reader.decodeFromImageElement(image);
+        barcode = result?.getText?.() || '';
+        reader.reset?.();
+      } finally {
+        URL.revokeObjectURL(imageUrl);
+      }
+    }
+    if (!barcode) {
       toast('Code non détecté. Essaie avec plus de lumière ou saisis-le manuellement.', 'w');
       return;
     }
-    document.getElementById('nutrition-barcode').value = codes[0].rawValue;
+    const input = document.getElementById('nutrition-barcode');
+    if (input) input.value = barcode;
     await nutritionLookupBarcode();
   } catch (error) {
     console.warn('Décodage photo du code-barres impossible', error);
-    toast('Impossible de lire cette photo. Tu peux saisir le code manuellement.', 'w');
+    toast('Impossible de lire cette photo. Réessaie avec le code bien net ou saisis-le manuellement.', 'w');
   } finally {
     bitmap?.close();
   }

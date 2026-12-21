@@ -39,7 +39,7 @@ body.client-mode #client-bottom-nav {
   bottom: 1rem;
   left: 50%;
   display: grid;
-  grid-template-columns: repeat(5,minmax(0,1fr));
+  grid-template-columns: repeat(4,minmax(0,1fr));
   gap: .1rem;
   width: min(34rem,calc(100vw - 2rem));
   height: var(--mobile-nav-height);
@@ -275,6 +275,9 @@ body.client-mode #client-detail-view.swipe-active .client-mobile-exercise-media>
 .client-photo-viewer-open, .nutrition-capture-open { overflow: hidden; }
 .client-exercise-photo-viewer img { max-width: 100%; max-height: 88dvh; object-fit: contain; border-radius: 1rem; }
 .client-photo-viewer-close { position: absolute; top: max(1rem,env(safe-area-inset-top)); right: 1rem; display: grid; place-items: center; width: 2.7rem; height: 2.7rem; border: 1px solid rgba(255,255,255,.2); border-radius: 50%; background: rgba(255,255,255,.1); color: white; font-size: 1.6rem; }
+.client-photo-viewer-actions { position:absolute; top:max(1rem,env(safe-area-inset-top)); right:1rem; z-index:2; display:flex; align-items:center; gap:.45rem; }
+.client-photo-viewer-actions .client-workout-exit { margin:0; border-color:rgba(255,255,255,.28); background:rgba(255,255,255,.1); color:white; }
+.client-photo-viewer-actions .client-photo-viewer-close { position:static; }
 .client-workout-native-bar { display: none; }
 .client-workout-brandmark { display: block; width: 2.2rem; height: 2.2rem; border: 1px solid rgba(240,165,0,.45); border-radius: .6rem; object-fit: cover; }
 .client-workout-brandname { display: grid; gap: .08rem; font: 900 .66rem 'Barlow Condensed',sans-serif; letter-spacing: .08em; }
@@ -451,7 +454,7 @@ body.nutrition-barcode-scanning { overflow: hidden; }
     width: auto;
     transform: none;
     display: grid;
-    grid-template-columns: repeat(5,minmax(0,1fr));
+    grid-template-columns: repeat(4,minmax(0,1fr));
     gap: .1rem;
     height: var(--mobile-nav-height) !important;
     min-height: var(--mobile-nav-height);
@@ -568,7 +571,7 @@ body.nutrition-barcode-scanning { overflow: hidden; }
   bottom: .55rem;
   left: .6rem;
   display: grid;
-  grid-template-columns: repeat(5,minmax(0,1fr));
+  grid-template-columns: repeat(4,minmax(0,1fr));
   gap: .1rem;
   min-height: var(--mobile-nav-height);
   height: var(--mobile-nav-height);
@@ -1020,12 +1023,21 @@ body.client-mode #client-detail-view.swipe-active .client-workout-intro,
 .client-set-entry-panel>header span { color:var(--gold); font:900 .55rem 'Barlow Condensed',sans-serif; letter-spacing:.14em; }
 .client-set-entry-panel>header strong { font:900 1.15rem 'Barlow Condensed',sans-serif; text-transform:uppercase; }
 .client-set-entry-panel>header button { width:2.5rem; height:2.5rem; border:1px solid var(--border); border-radius:50%; background:var(--card); color:var(--text); font-size:1.4rem; }
+.client-set-entry-actions { display:flex; align-items:center; gap:.45rem; }
+.client-set-entry-panel>header .client-set-entry-actions .client-workout-exit { width:auto; height:auto; min-height:2.5rem; margin:0; padding:.45rem .65rem; border-radius:.8rem; font-size:.68rem; }
 #client-set-entry-content { min-height:0; overflow-y:auto; overscroll-behavior:contain; padding-top:.75rem; }
 #client-set-entry-content .client-entry-reveal-heading { display:none; }
 #client-set-entry-content .client-quick-set-card { border-radius:1.1rem; }
 #client-set-entry-content .client-quick-set-heading { padding-top:.8rem; }
 @keyframes client-set-sheet-up { from { transform:translateY(100%); } to { transform:translateY(0); } }
 @keyframes client-set-sheet-fade { from { opacity:0; } to { opacity:1; } }
+#modal-exit-workout { z-index:2100; }
+#modal-exit-workout .client-exit-workout-dialog { max-height:calc(100dvh - 2rem - env(safe-area-inset-top)); overflow-y:auto; padding-bottom:max(1rem,env(safe-area-inset-bottom)); }
+.client-swipe-stage-head { flex-wrap:wrap; }
+.client-stage-exit { flex:0 0 auto; min-height:2rem; margin-left:auto; padding:.3rem .55rem; font-size:.64rem; }
+.client-report-page-heading { display:flex; align-items:center; justify-content:space-between; gap:.6rem; }
+.client-report-page-heading>div { display:grid; gap:.2rem; }
+.client-report-page-heading .client-stage-exit { margin-left:0; }
 .client-exercise-photo .client-exercise-photo-backdrop { position:absolute!important; z-index:0!important; inset:-12%!important; width:124%!important; height:124%!important; object-fit:cover!important; filter:blur(22px)!important; opacity:.32!important; transform:scale(1.08); }
 .client-exercise-photo .client-exercise-photo-main { position:absolute!important; z-index:3!important; inset:0!important; display:block!important; width:100%!important; height:100%!important; object-fit:contain!important; object-position:center center!important; background:transparent!important; }
 .client-exercise-photo>span { z-index:4; }

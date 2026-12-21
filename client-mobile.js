@@ -683,7 +683,7 @@ function clientMobileOpenSetSheet(index) {
     sheet.className = 'client-set-entry-sheet';
     sheet.setAttribute('role', 'dialog');
     sheet.setAttribute('aria-modal', 'true');
-    sheet.innerHTML = `<section class="client-set-entry-panel"><header><div><span>SAISIE · SÉANCE</span><strong id="client-set-entry-title"></strong></div><button type="button" aria-label="Fermer" onclick="clientMobileCloseSetSheet()">×</button></header><div id="client-set-entry-content"></div></section>`;
+    sheet.innerHTML = `<section class="client-set-entry-panel"><header><div><span>SAISIE · SÉANCE</span><strong id="client-set-entry-title"></strong></div><div class="client-set-entry-actions"><button type="button" class="client-workout-exit" onclick="clientMobileReturnToMenu(event)" aria-label="Quitter la séance">Quitter</button><button type="button" aria-label="Fermer" onclick="clientMobileCloseSetSheet()">×</button></div></header><div id="client-set-entry-content"></div></section>`;
     sheet.addEventListener('click', event => { if (event.target === sheet) clientMobileCloseSetSheet(); });
     document.body.appendChild(sheet);
   }
@@ -1119,7 +1119,7 @@ function openClientExercisePhoto(index) {
     });
     document.body.appendChild(viewer);
   }
-  viewer.innerHTML = `<button type="button" class="client-photo-viewer-close" onclick="closeClientExercisePhoto()" aria-label="Fermer">×</button>
+  viewer.innerHTML = `<div class="client-photo-viewer-actions"><button type="button" class="client-workout-exit" onclick="clientMobileReturnToMenu(event)" aria-label="Quitter la séance">Quitter</button><button type="button" class="client-photo-viewer-close" onclick="closeClientExercisePhoto()" aria-label="Fermer">×</button></div>
     <img src="${h(String(photo))}" alt="Démonstration : ${h(String(exercise?.name || 'exercice'))}">`;
   viewer.classList.add('is-open');
   document.body.classList.add('client-photo-viewer-open');
@@ -1629,9 +1629,12 @@ function renderClientSwipeSlide(index, direction = 'next', animate = true) {
   _clientSwipeWorkout.index = bounded;
   const progressStep = bounded === groups.length ? groups.length + 1 : bounded + 1;
   const progress = _clientWorkoutProgressMarkup(progressStep);
+  const exitControl = _clientSwipeWorkout.isDesktop
+    ? ''
+    : '<button type="button" class="client-workout-exit client-stage-exit" onclick="clientMobileReturnToMenu(event)" aria-label="Quitter la séance">Quitter</button>';
   if (bounded === groups.length) {
     list.innerHTML = `${progress}<section class="client-swipe-stage client-swipe-finish ${animate ? 'client-page-enter' : ''}" data-swipe-stage data-swipe-index="${bounded}" data-swipe-direction="${direction}">
-      <header class="client-report-page-heading"><span class="mobile-eyebrow">SÉANCE TERMINÉE</span><strong>Ressenti et validation</strong><small>Glisse vers le bas pour revoir le dernier exercice.</small></header>
+      <header class="client-report-page-heading"><div><span class="mobile-eyebrow">SÉANCE TERMINÉE</span><strong>Ressenti et validation</strong><small>Glisse vers le bas pour revoir le dernier exercice.</small></div>${exitControl}</header>
       <div id="client-report-mount"></div>
     </section>`;
     const reportCard = document.getElementById('client-report-card');
@@ -1680,7 +1683,7 @@ function renderClientSwipeSlide(index, direction = 'next', animate = true) {
   }
   list.innerHTML = `${progress}<section class="client-swipe-stage ${_clientSwipeWorkout.isCircuit ? 'client-circuit-stage' : ''} ${animate ? 'client-page-enter' : ''}" data-swipe-stage data-swipe-index="${bounded}" data-swipe-direction="${direction}">
     <div class="client-swipe-stage-head"><strong>${group.type === 'superset' ? 'Superset' : 'Exercice'} ${bounded + 1} / ${groups.length}</strong>
-      <span class="badge">${h(String(_clientSwipeWorkout.cycleId))} · ${h(type)}</span></div>
+      <span class="badge">${h(String(_clientSwipeWorkout.cycleId))} · ${h(type)}</span>${exitControl}</div>
     ${cards}
   </section>`;
   _clientSwipeWorkout.circuitSpin = '';
@@ -1714,8 +1717,9 @@ function clientLeaveWorkoutUnvalidated() {
 function clientMobileReturnToMenu(event) {
   event?.preventDefault();
   event?.stopPropagation();
+  clientMobileCloseSetSheet();
+  closeClientExercisePhoto();
   const active = _clientSwipeWorkout && _clientSwipeWorkout.index >= 0 &&
-    !_clientSwipeWorkout.isDesktop &&
     !document.getElementById('client-detail-view')?.classList.contains('client-workout-finished') &&
     !(currentUser?.isCoach && window._clientAppPreviewMode);
   if (active) {
@@ -1814,6 +1818,8 @@ function _installClientMobileWrappers() {
   if (typeof window.closeDetail === 'function' && !window._clientMobileCloseDetail) {
     window._clientMobileCloseDetail = window.closeDetail;
     window.closeDetail = function (...args) {
+      clientMobileCloseSetSheet();
+      closeClientExercisePhoto();
       const workoutInProgress = _clientSwipeWorkout && _clientSwipeWorkout.index >= 0 &&
         !document.getElementById('client-detail-view')?.classList.contains('client-workout-finished');
       if (workoutInProgress && !window._clientWorkoutExitApproved &&
