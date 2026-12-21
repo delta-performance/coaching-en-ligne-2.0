@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, shell, dialog, safeStorage } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog, safeStorage, Notification } = require('electron');
 const { spawn } = require('child_process');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -257,6 +257,40 @@ function assertTrustedGeminiSender(event) {
     throw new Error('Appel Gemini refusé depuis une origine non autorisée.');
   }
 }
+
+function assertTrustedAppSender(event) {
+  const frameUrl = event.senderFrame?.url || '';
+  try {
+    if (!localOrigin || new URL(frameUrl).origin !== localOrigin) {
+      throw new Error('Appel desktop refusé depuis une origine non autorisée.');
+    }
+  } catch {
+    throw new Error('Appel desktop refusé depuis une origine non autorisée.');
+  }
+}
+
+ipcMain.on('notifications:set-badge-count', (event, count) => {
+  assertTrustedAppSender(event);
+  const badgeCount = Number.isFinite(Number(count)) ? Math.max(0, Math.floor(Number(count))) : 0;
+  app.setBadgeCount(badgeCount);
+});
+
+ipcMain.on('notifications:show-message', (event, message = {}) => {
+  assertTrustedAppSender(event);
+  if (!message || typeof message !== 'object') return;
+  if (!Notification.isSupported()) return;
+
+  const title = String(message.title || 'DELTA Performance').slice(0, 100);
+  const body = String(message.body || 'Nouveau message').slice(0, 240);
+  const notification = new Notification({ title, body });
+  notification.on('click', () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+  });
+  notification.show();
+});
 
 function geminiKeyPath() {
   return path.join(app.getPath('userData'), 'gemini-api-key.enc');

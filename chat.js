@@ -128,6 +128,8 @@ async function loadClientChat(clientId) {
   }
   
   const chatRef = window.fdb.collection(window.db, 'apps', APP_ID, 'clients', clientId, 'chat');
+  let isInitialSnapshot = true;
+  const knownMessageIds = new Set();
   
   chatUnsubscribe = window.fdb.onSnapshot(chatRef, (snapshot) => {
     console.log('Client chat snapshot received, docs count:', snapshot.size);
@@ -141,8 +143,21 @@ async function loadClientChat(clientId) {
       // Compter les messages non lus du coach
       if (msg.sender === 'coach' && !msg.read) {
         unreadCount++;
+        if (!isInitialSnapshot && !knownMessageIds.has(doc.id)) {
+          const chatView = document.getElementById('client-chat-view');
+          if (!chatView || chatView.classList.contains('hidden')) {
+            const senderName = msg.senderName || 'Votre coach';
+            toast(`Nouveau message de ${h(senderName)}`, 'i', 5000);
+            window.deltaDesktopNotifications?.showMessage({
+              title: `DELTA Performance · ${senderName}`,
+              body: String(msg.text || 'Nouveau message').trim().slice(0, 180)
+            });
+          }
+        }
       }
+      knownMessageIds.add(doc.id);
     });
+    isInitialSnapshot = false;
     
     // Trier par timestamp
     chatMessages.sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
@@ -769,18 +784,19 @@ window.showClientChatButton = showClientChatButton;
 
 let clientChatListeners = [];
 let clientsUnreadCounts = {};
+let chatListenerMessageIds = {};
 
 function updateGlobalChatBadge() {
   const badge = document.getElementById('global-chat-badge');
-  if (!badge) return;
-  
   let totalUnread = 0;
   Object.values(clientsUnreadCounts).forEach(count => {
     totalUnread += count;
   });
-  
-  badge.textContent = totalUnread;
-  badge.style.display = totalUnread > 0 ? 'inline-flex' : 'none';
+
+  if (badge) {
+    badge.textContent = totalUnread;
+    badge.style.display = totalUnread > 0 ? 'inline-flex' : 'none';
+  }
   
   // Also update the Messages tab text
   const tabBtn = document.getElementById('ctab-messages');
@@ -789,6 +805,60 @@ function updateGlobalChatBadge() {
   } else if (tabBtn) {
     tabBtn.classList.remove('has-unread');
   }
+
+  window.deltaDesktopNotifications?.setBadgeCount(totalUnread);
+}
+
+function notifyIncomingChatMessage(client, message) {
+  const clientName = client.name || client.code || 'Un client';
+  const messageText = String(message.text || 'Nouveau message').trim().slice(0, 180);
+  const chatPanel = document.getElementById('coach-chat-panel');
+  const chatIsOpen = currentChatClientId === client.id && chatPanel && !chatPanel.classList.contains('hidden');
+  if (chatIsOpen) return;
+
+  toast(`Nouveau message de ${h(clientName)}`, 'i', 5000);
+  window.deltaDesktopNotifications?.showMessage({
+    title: `DELTA Performance · ${clientName}`,
+    body: messageText || 'Nouveau message'
+  });
+}
+
+function setupGlobalChatListeners(clients) {
+  clientChatListeners.forEach(unsubscribe => unsubscribe());
+  clientChatListeners = [];
+  clientsUnreadCounts = {};
+  chatListenerMessageIds = {};
+  updateGlobalChatBadge();
+
+  if (!currentUser?.isCoach || !APP_ID) return;
+
+  (clients || []).filter(client => client?.id && !client.archived).forEach(client => {
+    const chatRef = window.fdb.collection(window.db, 'apps', APP_ID, 'clients', client.id, 'chat');
+    let isInitialSnapshot = true;
+
+    const unsubscribe = window.fdb.onSnapshot(chatRef, snapshot => {
+      const knownIds = chatListenerMessageIds[client.id] || new Set();
+      let unreadCount = 0;
+
+      snapshot.forEach(doc => {
+        const message = { id: doc.id, ...doc.data() };
+        if (message.sender === 'client' && !message.read) unreadCount++;
+        if (!isInitialSnapshot && !knownIds.has(doc.id) && message.sender === 'client' && !message.read) {
+          notifyIncomingChatMessage(client, message);
+        }
+        knownIds.add(doc.id);
+      });
+
+      chatListenerMessageIds[client.id] = knownIds;
+      clientsUnreadCounts[client.id] = unreadCount;
+      isInitialSnapshot = false;
+      updateGlobalChatBadge();
+    }, error => {
+      console.error(`Erreur notifications chat (${client.id}):`, error);
+    });
+
+    clientChatListeners.push(unsubscribe);
+  });
 }
 
 async function renderAllMessages() {

@@ -634,68 +634,80 @@ async function nutritionStartBarcodeScanner() {
     if (status) status.textContent = 'Autorise la caméra depuis une page sécurisée, ou saisis le code manuellement.';
     return;
   }
-  try {
+  video.muted = true;
+  video.autoplay = true;
+  video.playsInline = true;
+  video.setAttribute('playsinline', '');
+  if (status) status.textContent = 'Demande l’autorisation de la caméra…';
+
+  let cameraPermissionTimedOut = false;
+  let permissionTimer = 0;
+  const cameraRequest = navigator.mediaDevices.getUserMedia({
+    audio: false,
+    video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }
+  }).then(stream => {
+    if (cameraPermissionTimedOut) {
+      stream.getTracks().forEach(track => track.stop());
+      return null;
+    }
+    return stream;
+  });
+  const cameraPromise = Promise.race([
+    cameraRequest,
+    new Promise((_, reject) => {
+      permissionTimer = window.setTimeout(() => {
+        cameraPermissionTimedOut = true;
+        reject(new Error('La demande d’autorisation caméra n’a pas abouti.'));
+      }, 15000);
+    })
+  ]);
+
+  // Request camera access directly from the tap; loading a decoder first can
+  // lose the browser's permission prompt context on mobile.
+  const decoderReady = (async () => {
     if (window.BarcodeDetector) {
-      const supported = await window.BarcodeDetector.getSupportedFormats?.();
-      const formats = ['ean_13', 'ean_8', 'upc_a', 'upc_e'].filter(format => !supported || supported.includes(format));
-      if (formats.length) {
-        try { _nutritionBarcodeDetector = new window.BarcodeDetector({ formats }); }
-        catch (error) { console.warn('BarcodeDetector indisponible, passage au lecteur de secours', error); }
-      }
-    }
-    if (!_nutritionBarcodeDetector) {
-      if (status) status.textContent = 'Chargement du lecteur de codes-barres…';
-      const sources = [
-        ['nutrition-zxing-jsdelivr', 'https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js'],
-        ['nutrition-zxing-unpkg', 'https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js']
-      ];
-      let loaded = Boolean(window.ZXing?.BrowserMultiFormatReader);
-      for (const [id, src] of sources) {
-        if (loaded) break;
-        try {
-          if (status) status.textContent = 'Chargement du lecteur de codes-barres…';
-          await nutritionLoadScriptOnce(id, src, 7000);
-          loaded = Boolean(window.ZXing?.BrowserMultiFormatReader);
-        } catch (error) {
-          console.warn('Lecteur code-barres indisponible sur cette source', error);
+      try {
+        const supported = await window.BarcodeDetector.getSupportedFormats?.();
+        const formats = ['ean_13', 'ean_8', 'upc_a', 'upc_e'].filter(format => !supported || supported.includes(format));
+        if (formats.length) {
+          try { _nutritionBarcodeDetector = new window.BarcodeDetector({ formats }); }
+          catch (error) { console.warn('BarcodeDetector indisponible, passage au lecteur de secours', error); }
         }
+      } catch (error) {
+        console.warn('Formats BarcodeDetector indisponibles, passage au lecteur de secours', error);
       }
-      if (!loaded) throw new Error('Lecteur non chargé après les deux sources de secours.');
     }
-    if (status) status.textContent = 'Demande l’autorisation de la caméra…';
-    video.muted = true;
-    video.autoplay = true;
-    video.playsInline = true;
-    video.setAttribute('playsinline', '');
-    let cameraPermissionTimedOut = false;
-    let permissionTimer = 0;
-    const cameraRequest = navigator.mediaDevices.getUserMedia({
-      audio: false,
-      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }
-    }).then(stream => {
-      if (cameraPermissionTimedOut) {
-        stream.getTracks().forEach(track => track.stop());
-        return null;
+    if (_nutritionBarcodeDetector) return true;
+
+    const sources = [
+      ['nutrition-zxing-jsdelivr', 'https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js'],
+      ['nutrition-zxing-unpkg', 'https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js']
+    ];
+    let loaded = Boolean(window.ZXing?.BrowserMultiFormatReader);
+    for (const [id, src] of sources) {
+      if (loaded) break;
+      try {
+        await nutritionLoadScriptOnce(id, src, 7000);
+        loaded = Boolean(window.ZXing?.BrowserMultiFormatReader);
+      } catch (error) {
+        console.warn('Lecteur code-barres indisponible sur cette source', error);
       }
-      return stream;
-    });
-    try {
-      _nutritionBarcodeStream = await Promise.race([
-        cameraRequest,
-        new Promise((_, reject) => {
-          permissionTimer = window.setTimeout(() => {
-            cameraPermissionTimedOut = true;
-            reject(new Error('La demande d’autorisation caméra n’a pas abouti.'));
-          }, 15000);
-        })
-      ]);
-    } finally {
-      window.clearTimeout(permissionTimer);
     }
+    return loaded;
+  })();
+
+  try {
+    _nutritionBarcodeStream = await cameraPromise;
+    window.clearTimeout(permissionTimer);
     if (!_nutritionBarcodeStream) throw new Error('Caméra indisponible.');
     video.srcObject = _nutritionBarcodeStream;
     await video.play();
     if (!_nutritionBarcodeDetector) {
+      if (status) status.textContent = 'Caméra active · chargement du lecteur de codes-barres…';
+      if (!await decoderReady) {
+        if (status) status.textContent = 'Caméra active, mais lecteur indisponible. Vérifie ta connexion ou prends une photo du code.';
+        return;
+      }
       const reader = new window.ZXing.BrowserMultiFormatReader();
       _nutritionZXingControls = await reader.decodeFromVideoElement(video, result => {
         if (result) nutritionUseDetectedBarcode(result.getText());
@@ -708,8 +720,17 @@ async function nutritionStartBarcodeScanner() {
     _nutritionScanBarcodeFrame();
   } catch (error) {
     console.warn('Ouverture du scanner code-barres impossible', error);
-    if (status) status.textContent = 'La caméra n’a pas pu démarrer. Autorise son accès, prends une photo ou saisis le code.';
+    const message = error?.name === 'NotAllowedError' || error?.name === 'SecurityError'
+      ? 'Accès caméra refusé. Autorise la caméra dans les réglages du navigateur, puis réessaie.'
+      : error?.name === 'NotFoundError'
+        ? 'Aucune caméra détectée. Prends une photo ou saisis le code manuellement.'
+        : error?.name === 'NotReadableError'
+          ? 'La caméra est déjà utilisée par une autre application. Ferme-la puis réessaie.'
+          : 'La caméra n’a pas pu démarrer. Prends une photo ou saisis le code.';
+    if (status) status.textContent = message;
     nutritionStopBarcodeCamera();
+  } finally {
+    window.clearTimeout(permissionTimer);
   }
 }
 

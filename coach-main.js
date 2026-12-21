@@ -24,6 +24,9 @@ async function loadAllData() {
     } else {
       allClients = [];
     }
+    if (typeof setupGlobalChatListeners === 'function') {
+      setupGlobalChatListeners(allClients);
+    }
     if (isAdminUser()) {
       const gsnap = await window.fdb.getDocs(window.fdb.collection(window.db,'apps',APP_ID,'groups'));
       allGroups = []; gsnap.forEach(d => allGroups.push({ id:d.id, ...d.data() }));
