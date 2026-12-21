@@ -141,30 +141,71 @@ function _clientMobileTabKey(tab) {
   return ({ today: 'home', planning: 'programme' })[tab] || tab;
 }
 
+function _placeClientProgrammeInHome(isPhone = window.matchMedia?.('(max-width: 760px)').matches) {
+  if (currentUser?.isCoach && !window._clientAppPreviewMode) return;
+  const preview = document.querySelector('#client-app-preview-mount');
+  const programme = preview?.querySelector('#client-tab-programme') || document.getElementById('client-tab-programme');
+  const home = preview?.querySelector('#client-tab-home') || document.getElementById('client-tab-home');
+  if (!programme || !home) return;
+  if (isPhone) {
+    if (!home.contains(programme)) {
+      if (!programme._clientHomeAnchor && programme.parentNode) {
+        programme._clientHomeAnchor = document.createComment('client programme position');
+        programme.parentNode.insertBefore(programme._clientHomeAnchor, programme);
+      }
+      const secondary = home.querySelector('.mobile-home-secondary');
+      home.insertBefore(programme, secondary || null);
+    }
+    programme.classList.remove('hidden');
+  } else if (!isPhone && programme._clientHomeAnchor?.parentNode) {
+    programme._clientHomeAnchor.parentNode.insertBefore(programme, programme._clientHomeAnchor.nextSibling);
+    programme._clientHomeAnchor.remove();
+    delete programme._clientHomeAnchor;
+  }
+}
+
 function switchClientMobileTab(tab) {
-  const normalized = tab === 'planning' ? 'programme' : tab === 'today' ? 'home' : tab;
+  const isPhone = window.matchMedia?.('(max-width: 760px)').matches;
+  const normalized = isPhone && ['planning', 'programme'].includes(tab)
+    ? 'home'
+    : tab === 'planning' ? 'programme' : tab === 'today' ? 'home' : tab;
   if (!CLIENT_MOBILE_TABS.includes(normalized)) return;
   if (document.getElementById('view-client')?.classList.contains('client-workout-active') && normalized !== 'home') {
     if (typeof toast === 'function') toast('Ta séance est en cours. Termine-la ou quitte-la avant de changer d’onglet.', 'w');
     return;
   }
+  if (normalized !== 'messages') {
+    document.getElementById('client-tab-messages')?.classList.add('hidden');
+    document.querySelector('#client-app-preview-mount #client-tab-messages')?.classList.add('hidden');
+    document.getElementById('client-chat-view')?.classList.add('hidden');
+    document.querySelector('#client-app-preview-mount #client-chat-view')?.classList.add('hidden');
+  }
+  _placeClientProgrammeInHome(isPhone);
   ['home', 'settings'].forEach(key => document.getElementById(`client-tab-${key}`)?.classList.add('hidden'));
   if (normalized === 'messages') {
     ['home', 'settings', 'programme', 'documents', 'tracking', 'nutrition'].forEach(key => {
       document.getElementById(`client-tab-${key}`)?.classList.add('hidden');
     });
     document.getElementById('client-tab-messages')?.classList.remove('hidden');
+    document.getElementById('client-chat-view')?.classList.remove('hidden');
+    document.querySelector('#client-app-preview-mount #client-chat-view')?.classList.remove('hidden');
     if (typeof renderClientChat === 'function') renderClientChat();
     if (typeof markClientMessagesAsRead === 'function') markClientMessagesAsRead();
   } else if (normalized === 'home' || normalized === 'settings') {
-    ['programme', 'documents', 'tracking', 'nutrition', 'messages'].forEach(key => {
+    const panelsToHide = ['documents', 'tracking', 'nutrition', 'messages'];
+    if (!isPhone || normalized === 'settings') panelsToHide.unshift('programme');
+    panelsToHide.forEach(key => {
       document.getElementById(`client-tab-${key}`)?.classList.add('hidden');
       const button = document.getElementById(`ctab-${key}`);
       if (button) button.className = 'sub-tab-pill off';
     });
     document.getElementById(`client-tab-${normalized}`)?.classList.remove('hidden');
     if (normalized === 'home') {
+      _placeClientProgrammeInHome(isPhone);
       renderClientMobileHome();
+      if (isPhone && ['planning', 'programme'].includes(tab)) {
+        window.setTimeout(() => (document.getElementById('client-tab-programme') || document.querySelector('#client-app-preview-mount #client-tab-programme'))?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
+      }
     }
     if (normalized === 'settings') {
       const clientId = currentUser?.isCoach ? currentClient?.id : currentUser?.id;
@@ -255,6 +296,7 @@ function _mobileProgramSessions() {
 }
 
 function renderClientMobileHome() {
+  _placeClientProgrammeInHome();
   const root = document.getElementById('client-next-session-card');
   if (!root || (currentUser?.isCoach && !window._clientAppPreviewMode)) return;
   const candidates = _mobileSessionCandidates();
@@ -830,15 +872,50 @@ function _renderClientCircuitWheel(activeIndex) {
   </div>`;
 }
 
+function _clientCircuitExerciseDetails(exercise) {
+  const loadUnit = { percent: '% 1RM', kg: 'kg', rpe: 'RPE', rir: 'RIR' }[exercise?.loadMode] || '';
+  const load = exercise?.loadValue ? `Charge cible · ${exercise.loadValue} ${loadUnit}`.trim() : '';
+  const intensity = exercise?.rpeTarget
+    ? (/pdc/i.test(String(exercise.rpeTarget)) ? 'PDC' : /^rpe/i.test(String(exercise.rpeTarget)) ? String(exercise.rpeTarget) : `RPE ${exercise.rpeTarget}`)
+    : '';
+  const rows = [
+    exercise?.sets || exercise?.reps ? `${exercise?.sets || '—'} séries × ${exercise?.reps || 'libre'} reps` : '',
+    load,
+    intensity,
+    exercise?.restSet || exercise?.restEx ? `Repos · ${exercise.restSet || exercise.restEx}` : '',
+    exercise?.tst ? `Tempo · ${exercise.tst}` : '',
+    exercise?.variableSeries && exercise?.seriesData?.length
+      ? `Séries variables · ${exercise.seriesData.map((row, i) => `S${i + 1}: ${row.reps ?? exercise.reps ?? 'max'} @ ${row.intensity ?? exercise.loadValue ?? '—'} ${loadUnit}`).join(' · ')}`
+      : ''
+  ].filter(Boolean);
+  return `<section class="client-circuit-exercise-details">
+    <strong>${h(String(exercise?.name || 'Exercice'))}</strong>
+    ${rows.length ? `<div class="client-circuit-prescription">${rows.map(row => `<span>${h(String(row))}</span>`).join('')}</div>` : ''}
+    ${exercise?.desc ? `<p><b>Repères</b> · ${h(String(exercise.desc))}</p>` : ''}
+    ${exercise?.comment ? `<p><b>Consigne du coach</b> · ${h(String(exercise.comment))}</p>` : ''}
+  </section>`;
+}
+
+function clientMobileFinishCircuit() {
+  if (!_clientSwipeWorkout?.isCircuit) return;
+  if (window._clientCircuitTimer?.running) clientMobileCircuitTimerToggle();
+  _clientSwipeWorkout.circuitFinishing = true;
+  transitionClientSwipeSlide(_clientSwipeWorkout.groups.length, 'next');
+  _clientSwipeWorkout.circuitFinishing = false;
+}
+
 function _clientCircuitSlideMarkup(group, index) {
-  const item = group.type === 'superset' ? group.items[0] : { ex: group.ex, idx: group.idx };
-  const exercise = item.ex;
-  const rest = exercise?.restSet || exercise?.restEx || '';
-  const restTimer = rest ? `<button type="button" data-rest-timer class="client-rest-timer" onclick="clientMobileStartRestTimer(this,${_clientRestSeconds(rest)})">⏱ Lancer la récupération · ${h(String(rest))}</button>` : '';
+  const items = group.type === 'superset' ? group.items : [{ ex: group.ex, idx: group.idx }];
+  const detailPanels = items.map(item => _clientCircuitExerciseDetails(item.ex)).join('');
+  const entries = items.map(item => {
+    const rest = item.ex?.restSet || item.ex?.restEx || '';
+    const restTimer = rest ? `<button type="button" data-rest-timer class="client-rest-timer" onclick="clientMobileStartRestTimer(this,${_clientRestSeconds(rest)})">⏱ Lancer la récupération · ${h(String(rest))}</button>` : '';
+    return `<div class="client-circuit-entry-item">${restTimer}${_clientQuickSetGrid(item.ex, item.idx)}</div>`;
+  }).join('');
   return `<div class="client-circuit-layout" data-no-swipe>
     ${_renderClientCircuitWheel(index)}
-    <div class="client-circuit-entry" data-no-swipe>${restTimer}${_clientQuickSetGrid(exercise, item.idx)}</div>
-    ${index === _clientSwipeWorkout.groups.length - 1 ? `<button type="button" class="btn btn-primary client-circuit-finish" onclick="transitionClientSwipeSlide(${_clientSwipeWorkout.groups.length},'next')">Terminer le circuit · rapport →</button>` : ''}
+    <div class="client-circuit-entry" data-no-swipe>${detailPanels}${entries}</div>
+    <button type="button" class="btn btn-primary client-circuit-finish" onclick="clientMobileFinishCircuit()">Terminer le circuit · rapport →</button>
   </div>`;
 }
 
@@ -895,6 +972,7 @@ function renderClientMobileExercise(exercise, index, isSuperset = false) {
         </div>
       </div>
       ${exercise?.desc ? `<p class="client-exercise-coach-note">${h(String(exercise.desc))}</p>` : ''}
+      ${exercise?.comment ? `<p class="client-exercise-coach-note client-exercise-coach-comment"><b>Consigne du coach</b> · ${h(String(exercise.comment))}</p>` : ''}
       ${video ? `<a class="client-exercise-video" href="${h(String(video))}" target="_blank" rel="noopener">▶ Voir la démo vidéo</a>` : ''}
       ${_clientQuickSetGrid(exercise, index)}
     </div>
@@ -1326,7 +1404,7 @@ function transitionClientSwipeSlide(index, direction = 'next') {
     return;
   }
   const activeGroup = _clientSwipeWorkout.groups[_clientSwipeWorkout.index];
-  if (direction === 'next' && target > _clientSwipeWorkout.index && activeGroup?.type === 'superset') {
+  if (!_clientSwipeWorkout.circuitFinishing && direction === 'next' && target > _clientSwipeWorkout.index && activeGroup?.type === 'superset') {
     const visited = _clientSwipeWorkout.carouselVisited || new Set([Number(_clientSwipeWorkout.carouselIndex || 0)]);
     const missing = activeGroup.items.findIndex((_, itemIndex) => !visited.has(itemIndex));
     if (missing >= 0) {
@@ -1655,6 +1733,16 @@ function clientMobileReturnToMenu(event) {
 }
 
 function _installClientMobileWrappers() {
+  if (!window._clientMobileExitCaptureBound) {
+    window._clientMobileExitCaptureBound = true;
+    document.addEventListener('click', event => {
+      const exitButton = event.target?.closest?.('.client-workout-exit');
+      if (!exitButton) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      clientMobileReturnToMenu(event);
+    }, true);
+  }
   if (!window._clientMobileRpeTouchBound) {
     window._clientMobileRpeTouchBound = true;
     const rpeInput = document.getElementById('rpe-input');
@@ -1751,7 +1839,7 @@ function _installClientMobileWrappers() {
       });
       if (window.matchMedia?.('(max-width: 760px)').matches) {
         switchClientMobileTab('home');
-        window.setTimeout(() => document.getElementById('client-mobile-plan-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
+        window.setTimeout(() => document.getElementById('client-tab-programme')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
       }
       return result;
     };

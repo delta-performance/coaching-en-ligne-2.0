@@ -39,7 +39,7 @@ body.client-mode #client-bottom-nav {
   bottom: 1rem;
   left: 50%;
   display: grid;
-  grid-template-columns: repeat(4,minmax(0,1fr));
+  grid-template-columns: repeat(5,minmax(0,1fr));
   gap: .1rem;
   width: min(34rem,calc(100vw - 2rem));
   height: var(--mobile-nav-height);
@@ -283,6 +283,7 @@ body.client-mode #client-detail-view.swipe-active .client-mobile-exercise-media>
 .client-workout-live-dot { width: .48rem; height: .48rem; margin-left: auto; border-radius: 50%; background: #79cf9c; box-shadow: 0 0 0 .3rem rgba(121,207,156,.12); }
 .client-workout-exit { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; min-height: 2.25rem; margin-left: auto; padding: .35rem .65rem; border: 1px solid var(--border); border-radius: .75rem; background: var(--card); color: var(--text); font: 800 .7rem 'Barlow Condensed',sans-serif; }
 .client-workout-exit svg { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.client-workout-native-bar .client-workout-exit { position:relative; z-index:10; pointer-events:auto; touch-action:manipulation; }
 .nutrition-capture-sheet { position: fixed; z-index: 1300; inset: 0; display: none; align-items: end; justify-items: center; padding: 1rem .7rem max(.75rem,env(safe-area-inset-bottom)); background: rgba(3,8,15,.56); backdrop-filter: blur(12px); }
 .nutrition-capture-sheet:not(.hidden) { display: grid; }
 .nutrition-capture-panel { width: min(100%,32rem); padding: 1.1rem; border: 1px solid var(--border); border-radius: 1.7rem; background: var(--surface); box-shadow: 0 24px 80px rgba(0,0,0,.35); animation: client-sheet-in .28s cubic-bezier(.2,.8,.2,1) both; }
@@ -450,7 +451,7 @@ body.nutrition-barcode-scanning { overflow: hidden; }
     width: auto;
     transform: none;
     display: grid;
-    grid-template-columns: repeat(4,minmax(0,1fr));
+    grid-template-columns: repeat(5,minmax(0,1fr));
     gap: .1rem;
     height: var(--mobile-nav-height) !important;
     min-height: var(--mobile-nav-height);
@@ -567,7 +568,7 @@ body.nutrition-barcode-scanning { overflow: hidden; }
   bottom: .55rem;
   left: .6rem;
   display: grid;
-  grid-template-columns: repeat(4,minmax(0,1fr));
+  grid-template-columns: repeat(5,minmax(0,1fr));
   gap: .1rem;
   min-height: var(--mobile-nav-height);
   height: var(--mobile-nav-height);
@@ -1111,4 +1112,13 @@ body.client-mode #client-detail-view.swipe-active .client-workout-intro,
   .client-circuit-layout { display:flex!important; width:100%; flex-direction:column; align-items:center; gap:.6rem; margin-inline:auto; }
   .client-circuit-wheel { flex:0 0 auto; align-self:center; left:auto; right:auto; margin-inline:auto!important; }
   .client-circuit-entry,.client-circuit-finish { width:100%; }
+  .client-circuit-stage { overflow-y:auto!important; overflow-x:hidden!important; }
+  .client-circuit-entry { display:grid; gap:.5rem; min-width:0; }
+  .client-circuit-exercise-details { display:grid; gap:.35rem; padding:.65rem .75rem; border:1px solid var(--border); border-radius:.95rem; background:color-mix(in srgb,var(--surface) 94%,transparent); }
+  .client-circuit-exercise-details>strong { font:900 .82rem 'Barlow Condensed',sans-serif; text-transform:uppercase; }
+  .client-circuit-prescription { display:flex; flex-wrap:wrap; gap:.3rem; }
+  .client-circuit-prescription>span { padding:.25rem .4rem; border:1px solid color-mix(in srgb,var(--gold) 20%,var(--border)); border-radius:99px; color:var(--gold); font-size:.57rem; }
+  .client-circuit-exercise-details p { margin:0; color:var(--muted); font-size:.64rem; line-height:1.4; }
+  .client-circuit-exercise-details p>b { color:var(--text); }
+  .client-circuit-finish { position:sticky; bottom:0; z-index:4; }
 }
