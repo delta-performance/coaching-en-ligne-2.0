@@ -44,19 +44,19 @@ function clientAssessmentActorId() {
 
 async function clientAssessmentReadTests(clientId) {
   const snapshot = await window.fdb.getDoc(clientAssessmentDoc(clientId, 'physicalTests'));
-  return snapshot.exists() && Array.isArray(snapshot.data()?.assignments)
+  return snapshot.exists && Array.isArray(snapshot.data()?.assignments)
     ? snapshot.data().assignments
     : [];
 }
 
 async function clientAssessmentReadWellness(clientId) {
   const snapshot = await window.fdb.getDoc(clientAssessmentDoc(clientId, 'wellnessCheckins'));
-  return snapshot.exists() && Array.isArray(snapshot.data()?.entries) ? snapshot.data().entries : [];
+  return snapshot.exists && Array.isArray(snapshot.data()?.entries) ? snapshot.data().entries : [];
 }
 
 async function clientAssessmentReadResult(clientId, assignmentId) {
   const snapshot = await window.fdb.getDoc(clientAssessmentDoc(clientId, `physicalTestResult_${assignmentId}`));
-  if (!snapshot.exists()) return null;
+  if (!snapshot.exists) return null;
   const data = snapshot.data();
   const entries = Array.isArray(data?.entries) ? data.entries : null;
   return { ...data, entries, latest: entries?.[entries.length - 1] || data };
@@ -301,7 +301,7 @@ async function clientAssessmentSubmitCoachResult(assignmentId) {
     if (typeof window.fdb.runTransaction === 'function') {
       await window.fdb.runTransaction(window.db, async transaction => {
         const snapshot = await transaction.get(ref);
-        const entries = snapshot.exists() && Array.isArray(snapshot.data()?.entries) ? snapshot.data().entries : [];
+        const entries = snapshot.exists && Array.isArray(snapshot.data()?.entries) ? snapshot.data().entries : [];
         transaction.set(ref, {
           assignmentId, entries: [...entries, entry].slice(-100), sharedWithCoach: true,
           updatedAt: completedAt, updatedBy: clientAssessmentActorId()
@@ -309,7 +309,7 @@ async function clientAssessmentSubmitCoachResult(assignmentId) {
       });
     } else {
       const snapshot = await window.fdb.getDoc(ref);
-      const entries = snapshot.exists() && Array.isArray(snapshot.data()?.entries) ? snapshot.data().entries : [];
+      const entries = snapshot.exists && Array.isArray(snapshot.data()?.entries) ? snapshot.data().entries : [];
       await window.fdb.setDoc(ref, {
         assignmentId, entries: [...entries, entry].slice(-100), sharedWithCoach: true,
         updatedAt: completedAt, updatedBy: clientAssessmentActorId()
@@ -412,7 +412,7 @@ async function clientAssessmentSubmitResult(assignmentId) {
     if (typeof window.fdb.runTransaction === 'function') {
       await window.fdb.runTransaction(window.db, async transaction => {
         const snapshot = await transaction.get(ref);
-        const entries = snapshot.exists() && Array.isArray(snapshot.data()?.entries) ? snapshot.data().entries : [];
+        const entries = snapshot.exists && Array.isArray(snapshot.data()?.entries) ? snapshot.data().entries : [];
         transaction.set(ref, {
           assignmentId, entries: [...entries, entry].slice(-100), sharedWithCoach: true,
           updatedAt: completedAt, updatedBy: clientAssessmentActorId()
@@ -420,7 +420,7 @@ async function clientAssessmentSubmitResult(assignmentId) {
       });
     } else {
       const snapshot = await window.fdb.getDoc(ref);
-      const entries = snapshot.exists() && Array.isArray(snapshot.data()?.entries) ? snapshot.data().entries : [];
+      const entries = snapshot.exists && Array.isArray(snapshot.data()?.entries) ? snapshot.data().entries : [];
       await window.fdb.setDoc(ref, {
         assignmentId, entries: [...entries, entry].slice(-100), sharedWithCoach: true,
         updatedAt: completedAt, updatedBy: clientAssessmentActorId()
@@ -521,12 +521,12 @@ async function clientAssessmentFinishWellness(save) {
       if (typeof window.fdb.runTransaction === 'function') {
         await window.fdb.runTransaction(window.db, async transaction => {
           const snapshot = await transaction.get(ref);
-          const entries = snapshot.exists() && Array.isArray(snapshot.data()?.entries) ? snapshot.data().entries : [];
+          const entries = snapshot.exists && Array.isArray(snapshot.data()?.entries) ? snapshot.data().entries : [];
           transaction.set(ref, { entries: [...entries, entry].slice(-200), updatedAt: entry.createdAt });
         });
       } else {
         const snapshot = await window.fdb.getDoc(ref);
-        const entries = snapshot.exists() && Array.isArray(snapshot.data()?.entries) ? snapshot.data().entries : [];
+        const entries = snapshot.exists && Array.isArray(snapshot.data()?.entries) ? snapshot.data().entries : [];
         await window.fdb.setDoc(ref, { entries: [...entries, entry].slice(-200), updatedAt: entry.createdAt });
       }
     } catch (error) {
