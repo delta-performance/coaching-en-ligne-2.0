@@ -236,26 +236,52 @@ function _mobileSessionCandidates() {
   return candidates;
 }
 
+function _mobileProgramSessions() {
+  let micros = typeof getVisibleMicros === 'function' ? getVisibleMicros() : [];
+  if (!micros.length) micros = (clientProgram || []).map(cycle => ({ ...cycle }));
+  micros = micros.slice().sort((a, b) =>
+    Number(a.macroId || 0) - Number(b.macroId || 0)
+    || Number(a.mesoId || 0) - Number(b.mesoId || 0)
+    || Number(a.id || 0) - Number(b.id || 0)
+  );
+  return micros.flatMap(cycle => {
+    if (clientArchived?.has(cycle.id)) return [];
+    const sessions = typeof getAllClientSessions === 'function'
+      ? getAllClientSessions(cycle)
+      : typeof getActiveSessions === 'function' ? getActiveSessions(cycle) : Object.keys(cycle.sessions || {});
+    const prefix = cycle.macroId != null && cycle.mesoId != null
+      ? `${cycle.macroId}-${cycle.mesoId}-${cycle.id}` : `${cycle.id}`;
+    const unlockKey = typeof getClientUnlockKey === 'function' ? getClientUnlockKey(cycle) : cycle.id;
+    const unlocked = !clientUnlocked || clientUnlocked.has(unlockKey) || clientUnlocked.has(cycle.id);
+    return sessions.map(sessionKey => ({
+      cycle, sessionKey, prefix, unlocked,
+      completed: Boolean(typeof clientSessionLog === 'function' && clientSessionLog(cycle, prefix, sessionKey))
+    }));
+  });
+}
+
 function renderClientMobileHome() {
   const root = document.getElementById('client-next-session-card');
   if (!root || (currentUser?.isCoach && !window._clientAppPreviewMode)) return;
   const candidates = _mobileSessionCandidates();
-  const next = candidates[0];
+  const planned = _mobileProgramSessions();
+  const next = candidates[0] || planned.find(item => !item.completed);
   const weekRoot = document.getElementById('client-mobile-week-summary');
   const planRoot = document.getElementById('client-mobile-plan-list');
   if (planRoot) {
-    const upcoming = candidates.slice(next ? 1 : 0, 9);
-    planRoot.innerHTML = upcoming.length ? upcoming.map(({ cycle, sessionKey }) => {
-      const session = getSessParams(cycle, sessionKey);
+    const upcoming = planned.filter(item => !(next && item.cycle.id === next.cycle.id && item.sessionKey === next.sessionKey)).slice(0, 12);
+    planRoot.innerHTML = upcoming.length ? upcoming.map(({ cycle, sessionKey, unlocked, completed }) => {
+      const session = getSessParams(cycle, sessionKey) || {};
       const exercises = getSessEx(cycle, sessionKey) || [];
       const expression = `handleSess(${JSON.stringify(cycle.id)},${JSON.stringify(sessionKey)},${cycle.macroId == null ? 'null' : JSON.stringify(cycle.macroId)},${cycle.mesoId == null ? 'null' : JSON.stringify(cycle.mesoId)})`;
-      return `<button type="button" class="client-home-plan-row" onclick="${h(expression)}"><span><strong>${h(cycle.focus || `Cycle ${cycle.id}`)}</strong><small>Séance ${h(sessionKey)} · ${exercises.length} exercices</small></span><b>À FAIRE</b><i aria-hidden="true">→</i></button>`;
-    }).join('') : '<p class="client-home-plan-empty">Aucune autre séance déverrouillée à faire.</p>';
+      const status = completed ? 'FAITE' : unlocked ? 'À FAIRE' : 'VERROUILLÉE';
+      return `<button type="button" class="client-home-plan-row ${completed ? 'is-complete' : ''}" ${unlocked && !completed ? `onclick="${h(expression)}"` : 'disabled'}><span><strong>${h(cycle.focus || `Cycle ${cycle.id}`)}</strong><small>Séance ${h(sessionKey)} · ${exercises.length} exercices</small></span><b>${status}</b><i aria-hidden="true">${completed ? '✓' : unlocked ? '→' : '•'}</i></button>`;
+    }).join('') : '<p class="client-home-plan-empty">Aucune autre séance à afficher pour ce programme.</p>';
   }
   if (!next) {
-    root.innerHTML = `<h2>Aucune séance à faire</h2><p>Il n’y a pas de séance déverrouillée en attente. Si cela semble incorrect, contacte ton coach.</p>
+    root.innerHTML = `<h2>Aucune séance à faire</h2><p>${planned.length ? 'Toutes les séances du programme affiché sont réalisées.' : 'Aucune séance n’est encore chargée pour ce compte.'}</p>
       <button class="btn btn-ghost" type="button" onclick="document.getElementById('client-mobile-plan-panel')?.scrollIntoView({behavior:'smooth'})">Voir le planning</button>`;
-    if (weekRoot) weekRoot.innerHTML = '<strong>0</strong><p>séance en attente dans ton programme.</p>';
+    if (weekRoot) weekRoot.innerHTML = `<strong>${candidates.length}</strong><p>séance${candidates.length === 1 ? '' : 's'} déverrouillée${candidates.length === 1 ? '' : 's'} reste${candidates.length === 1 ? '' : 'nt'} à faire.</p>`;
     return;
   }
   const { cycle, sessionKey } = next;
@@ -264,14 +290,15 @@ function renderClientMobileHome() {
   const isEnergetic = session.type === 'energetic';
   const label = isEnergetic ? 'Séance énergétique' : session.type === 'mental' ? 'Préparation mentale' : 'Musculation';
   const startExpression = `handleSess(${JSON.stringify(cycle.id)},${JSON.stringify(sessionKey)},${cycle.macroId == null ? 'null' : JSON.stringify(cycle.macroId)},${cycle.mesoId == null ? 'null' : JSON.stringify(cycle.mesoId)})`;
-  root.innerHTML = `<span class="mobile-eyebrow">À FAIRE · PROCHAINE SÉANCE DÉVERROUILLÉE</span>
+  const nextUnlocked = candidates.some(item => item.cycle.id === cycle.id && item.sessionKey === sessionKey);
+  root.innerHTML = `<span class="mobile-eyebrow">${nextUnlocked ? 'À FAIRE · PROCHAINE SÉANCE' : 'PROCHAINE SÉANCE · À DÉBLOQUER'}</span>
     <h2>${h(cycle.focus || `Cycle ${cycle.id}`)}</h2>
     <p>${h(label)} · Séance ${h(sessionKey)}</p>
     <div class="mobile-session-meta"><span>${exercises.length} exercice${exercises.length === 1 ? '' : 's'}</span>
       ${session.rest ? `<span>Repos ${h(session.rest)}</span>` : ''}
       ${session.tours ? `<span>${h(session.tours)} tour${session.tours === '1' ? '' : 's'}</span>` : ''}
     </div>
-    <button class="btn btn-primary" type="button" onclick="${h(startExpression)}">Commencer la séance <span aria-hidden="true">→</span></button>
+    ${nextUnlocked ? `<button class="btn btn-primary" type="button" onclick="${h(startExpression)}">Commencer la séance <span aria-hidden="true">→</span></button>` : '<button class="btn btn-ghost" type="button" disabled>Séance verrouillée</button>'}
     <button class="mobile-link-button" type="button" onclick="document.getElementById('client-mobile-plan-panel')?.scrollIntoView({behavior:'smooth'})">Voir les autres séances</button>`;
   if (weekRoot) {
     const count = _mobileSessionCandidates().length;
@@ -602,9 +629,10 @@ function _clientQuickSetGrid(exercise, index) {
   const complete = saved?.type === 'same' && (saved.sets?.[0]?.weight || saved.sets?.[0]?.reps)
     ? count
     : saved?.sets?.filter(set => set.weight || set.reps).length || 0;
+  const exerciseName = String(exercise?.name || 'cet exercice');
   return `<section class="client-entry-reveal">
     <button type="button" class="client-entry-open-sheet" data-client-entry-open="${index}" onclick="clientMobileOpenSetSheet(${index})">
-      <span>SAISIE DES SÉRIES</span><strong>${complete ? `${complete} série${complete === 1 ? '' : 's'} renseignée${complete === 1 ? '' : 's'}` : `Renseigner ${count} séries`}</strong><i aria-hidden="true">＋</i>
+      <span>SAISIE · ${h(exerciseName)}</span><strong>${complete ? `Modifier les données de ${h(exerciseName)}` : `Remplir les données de ${h(exerciseName)}`}</strong><small>${complete}/${count} séries renseignées</small><i aria-hidden="true">＋</i>
     </button>
   </section>`;
 }
@@ -652,7 +680,10 @@ function clientMobileCloseSetSheet() {
   const count = clientMobileSetCount(index);
   const completed = saved?.type === 'same' && (saved.sets?.[0]?.weight || saved.sets?.[0]?.reps)
     ? count : saved?.sets?.filter(set => set.weight || set.reps).length || 0;
-  if (button) button.textContent = completed ? `${completed} série${completed === 1 ? '' : 's'} renseignée${completed === 1 ? '' : 's'}` : `Renseigner ${count} séries`;
+  const name = _clientSwipeWorkout?.exercises?.[index]?.name || 'cet exercice';
+  if (button) button.textContent = completed ? `Modifier les données de ${name}` : `Remplir les données de ${name}`;
+  const status = document.querySelector(`#exercise-list [data-client-entry-open="${index}"] small`);
+  if (status) status.textContent = `${completed}/${count} séries renseignées`;
   sheet?.classList.remove('is-open');
   document.body.classList.remove('client-set-entry-open');
 }
@@ -1668,6 +1699,16 @@ function _installClientMobileWrappers() {
     window._clientMobileBaseSwitch = window.switchClientTab;
     window.switchClientTab = switchClientMobileTab;
   }
+  if (typeof window.renderClientGrid === 'function' && !window._clientMobileRenderClientGrid) {
+    window._clientMobileRenderClientGrid = window.renderClientGrid;
+    window.renderClientGrid = function (...args) {
+      const result = window._clientMobileRenderClientGrid.apply(this, args);
+      if (currentUser && (!currentUser.isCoach || window._clientAppPreviewMode)) {
+        window.setTimeout(renderClientMobileHome, 0);
+      }
+      return result;
+    };
+  }
   if (typeof window.openDetail === 'function' && !window._clientMobileOpenDetail) {
     window._clientMobileOpenDetail = window.openDetail;
     window.openDetail = function (...args) {
@@ -1714,6 +1755,10 @@ function _installClientMobileWrappers() {
         if (button.dataset.clientBottomTab === returnTab) button.setAttribute('aria-current', 'page');
         else button.removeAttribute('aria-current');
       });
+      if (window.matchMedia?.('(max-width: 760px)').matches) {
+        switchClientMobileTab('home');
+        window.setTimeout(() => document.getElementById('client-mobile-plan-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
+      }
       return result;
     };
   }

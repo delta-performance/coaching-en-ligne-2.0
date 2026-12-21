@@ -994,6 +994,7 @@ body.client-mode #client-detail-view.swipe-active .client-workout-intro,
 .client-entry-open-sheet { display:grid; grid-template-columns:minmax(0,1fr) 2.6rem; align-items:center; gap:.25rem .6rem; width:100%; padding:.7rem .8rem; border:1px solid color-mix(in srgb,var(--gold) 45%,var(--border)); border-radius:1rem; background:linear-gradient(110deg,color-mix(in srgb,var(--gold) 11%,var(--surface)),var(--surface)); color:var(--text); text-align:left; }
 .client-entry-open-sheet span { color:var(--muted); font:900 .52rem 'Barlow Condensed',sans-serif; letter-spacing:.13em; }
 .client-entry-open-sheet strong { font:900 .9rem 'Barlow Condensed',sans-serif; }
+.client-entry-open-sheet small { grid-column:1; color:var(--muted); font-size:.56rem; }
 .client-entry-open-sheet i { grid-column:2; grid-row:1 / span 2; display:grid; width:2.5rem; height:2.5rem; place-items:center; border-radius:50%; background:var(--gold); color:#221400; font-size:1.25rem; font-style:normal; }
 .client-set-entry-open { overflow:hidden; }
 .client-set-entry-sheet { position:fixed; z-index:1500; inset:0; display:none; align-items:flex-end; justify-content:center; background:rgba(5,10,19,.48); backdrop-filter:blur(4px); }
@@ -1066,6 +1067,8 @@ body.client-mode #client-detail-view.swipe-active .client-workout-intro,
   .client-home-plan-row strong { overflow:hidden; font:900 .86rem 'Barlow Condensed',sans-serif; text-overflow:ellipsis; white-space:nowrap; }
   .client-home-plan-row small { color:var(--muted); font-size:.6rem; }
   .client-home-plan-row>b { color:var(--gold); font:900 .5rem 'Barlow Condensed',sans-serif; }
+  .client-home-plan-row:disabled { cursor:default; opacity:.65; }
+  .client-home-plan-row.is-complete>b { color:var(--success,#43845d); }
   .client-home-plan-row>i { color:var(--muted); font-size:1rem; font-style:normal; }
   .client-home-plan-empty { margin:0; color:var(--muted); font-size:.68rem; }
   .client-mobile-chat { display:flex; min-height:calc(100dvh - 11rem); flex-direction:column; gap:.7rem; padding:.75rem; border:1px solid var(--border); border-radius:1.2rem; background:var(--surface); }
@@ -1077,7 +1080,7 @@ body.client-mode #client-detail-view.swipe-active .client-workout-intro,
   .client-mobile-chat-compose .btn { min-height:2.8rem; padding:.6rem .8rem; }
   body.client-mode #client-bottom-nav button { position:relative; }
   .client-mobile-chat-badge { position:absolute; top:.25rem; right:22%; min-width:.9rem; height:.9rem; padding:0 .2rem; border-radius:99px; background:#e34f4f; color:white; font-size:.5rem; line-height:.9rem; }
-  .client-circuit-wheel { width:min(94vw,23rem)!important; max-width:none; margin:.25rem auto .5rem!important; overflow:visible; transform:none!important; animation:none!important; --node-radius:clamp(5.8rem,30vw,7rem)!important; }
+  .client-circuit-wheel { width:min(88vw,22rem,100%)!important; max-width:100%; margin:.25rem auto .5rem!important; overflow:visible; transform:none!important; animation:none!important; --node-radius:clamp(5.2rem,28vw,6.5rem)!important; }
   .client-circuit-wheel.is-dragging .client-circuit-node { transition:none!important; }
   .client-circuit-node,.client-circuit-node.is-active { width:var(--drag-node-size,76px)!important; min-height:var(--drag-node-size,76px)!important; padding:.3rem; transform:translate(-50%,-50%) rotate(var(--node-angle)) translateY(calc(-1 * var(--node-radius))) rotate(calc(-1 * var(--node-angle)))!important; transition:transform .12s linear,width .1s linear,min-height .1s linear; }
   .client-circuit-node.is-active { z-index:3; border-width:2px; }
@@ -1091,4 +1094,7 @@ body.client-mode #client-detail-view.swipe-active .client-workout-intro,
   .client-circuit-clock>.client-circuit-lap { color:var(--text); font:900 2rem/.9 'Barlow Condensed',sans-serif; }
   .client-circuit-clock-time { color:var(--gold); font:800 .68rem 'Barlow Condensed',sans-serif; }
   .client-circuit-clock>button { font-size:.46rem; }
+  .client-circuit-layout { display:flex!important; width:100%; flex-direction:column; align-items:center; gap:.6rem; margin-inline:auto; }
+  .client-circuit-wheel { flex:0 0 auto; align-self:center; left:auto; right:auto; margin-inline:auto!important; }
+  .client-circuit-entry,.client-circuit-finish { width:100%; }
 }
