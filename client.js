@@ -434,11 +434,20 @@ function cycleCard(c, done, isUnlock, isArch, macroId, mesoId) {
   const energeticSessions = getAllEnergeticSessions(c);
   // Construire la clé de log complète si macro/meso sont fournis
   const logKeyPrefix = macroId && mesoId ? `${macroId}-${mesoId}-${c.id}` : `${c.id}`;
+  const plannedSessions = [...new Set([...muscleSessions, ...energeticSessions])];
+  const completedCount = plannedSessions.filter(sessionKey => clientSessionLog(c, logKeyPrefix, sessionKey)).length;
+  const progressPercent = plannedSessions.length ? Math.round(completedCount / plannedSessions.length * 100) : 0;
+  const progressHTML = plannedSessions.length
+    ? `<div class="cycle-completion">
+        <div><span>${completedCount === plannedSessions.length ? 'Toutes les séances réalisées' : 'Progression du cycle'}</span><strong>${completedCount} / ${plannedSessions.length}</strong></div>
+        <div class="cycle-completion-track"><span style="width:${progressPercent}%"></span></div>
+      </div>`
+    : '<div class="cycle-completion-empty">Aucune séance planifiée</div>';
   const renderSessionLine = (sessions, label, isEnergetic) =>
     `<div class="cycle-session-line ${isEnergetic ? 'is-energetic' : 'is-musculation'}"><span class="cycle-session-line-label">${label}</span><div class="cycle-session-line-buttons">${sessions.length ? sessions.map(t => {
         const d = clientSessionLog(c, logKeyPrefix, t);
         const handleFn = macroId && mesoId ? `handleSess(${c.id},'${t}',${macroId},${mesoId})` : `handleSess(${c.id},'${t}')`;
-        return `<button onclick="${handleFn}" class="cycle-sess-btn ${isEnergetic ? 'is-energy' : 'is-muscle'} ${d?'done':''}">${d?'✓':h(t)}</button>`;
+        return `<button onclick="${handleFn}" data-session-key="${h(String(t))}" title="${label} ${h(String(t))} · ${d ? 'réalisée' : 'à faire'}" aria-label="${label} ${h(String(t))} : ${d ? 'réalisée' : 'à faire'}" class="cycle-sess-btn ${isEnergetic ? 'is-energy' : 'is-muscle'} ${d ? 'done' : 'is-pending'}">${d ? `✓ ${h(String(t))}` : h(String(t))}</button>`;
       }).join('') : '<span class="cycle-session-empty">Pas encore planifiée</span>'}</div></div>`;
   const sessHTML = `${renderSessionLine(muscleSessions, 'MUSCULATION', false)}${renderSessionLine(energeticSessions, 'ÉNERGÉTIQUE', true)}`;
   const badges = [];
@@ -448,6 +457,7 @@ function cycleCard(c, done, isUnlock, isArch, macroId, mesoId) {
     ${badges.join('')}
     <div class="cycle-title-client">CYCLE ${c.id}</div>
     <div class="cycle-focus-client">${h(c.focus)}</div>
+    ${progressHTML}
     <div class="cycle-sess-grid">${sessHTML}</div>
   </div>`;
 }
@@ -800,6 +810,8 @@ async function submitValidation() {
     }
     if (tonnage > 0) logData.tonnage = Math.round(tonnage);
     await window.fdb.setDoc(window.fdb.doc(window.db,'apps',APP_ID,'clients',cid,'logs',key), logData);
+    clientLogs[key] = logData;
+    if (currentUser && !currentUser.isCoach && typeof renderClientGrid === 'function') renderClientGrid();
     btn.disabled = false; btn.innerText = "VALIDER L'EFFORT";
     openDetail();
   } catch(e) { console.error(e); btn.disabled = false; btn.innerText = 'ERREUR'; toast('Erreur réseau','e'); }

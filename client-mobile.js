@@ -5,6 +5,7 @@ let _clientSwipeAnimating = false;
 let _clientGestureTutorialProgress = null;
 let _clientTutorialGestureStart = null;
 let _clientCircuitGestureStart = null;
+let _clientWorkoutRpeTouched = false;
 
 function setThemeMode(mode) {
   const next = ['light', 'dark', 'auto'].includes(mode) ? mode : 'auto';
@@ -272,6 +273,7 @@ function renderClientSwipeWorkout(sessionParams, exercises) {
   if (window._clientRestTimer?.interval) clearInterval(window._clientRestTimer.interval);
   window._clientRestTimer = null;
   _clientGestureTutorialProgress = null;
+  _clientWorkoutRpeTouched = false;
   _installClientWorkoutKeyboard();
   const originTab = document.querySelector('[data-client-bottom-tab][aria-current="page"]')?.dataset.clientBottomTab || 'home';
   _clientSwipeWorkout = {
@@ -1318,7 +1320,45 @@ function renderClientSwipeSlide(index, direction = 'next', animate = true) {
   _attachClientSwipeGestures(stage, bounded);
 }
 
+function clientRequestWorkoutFinalization() {
+  closeModal('modal-exit-workout');
+  if (!_clientSwipeWorkout) return;
+  if (_clientSwipeWorkout.isDesktop) {
+    renderClientSwipeSlide(_clientSwipeWorkout.groups.length, 'next', false);
+    document.querySelector('.client-desktop-report-card')?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'start' });
+  } else {
+    renderClientSwipeSlide(_clientSwipeWorkout.groups.length, 'next', true);
+  }
+}
+
+function clientLeaveWorkoutUnvalidated() {
+  closeModal('modal-exit-workout');
+  window._clientWorkoutExitApproved = true;
+  closeDetail();
+  window._clientWorkoutExitApproved = false;
+}
+
 function _installClientMobileWrappers() {
+  if (!window._clientMobileRpeTouchBound) {
+    window._clientMobileRpeTouchBound = true;
+    const rpeInput = document.getElementById('rpe-input');
+    const markRpe = () => {
+      if (_clientSwipeWorkout && !(currentUser?.isCoach && window._clientAppPreviewMode)) _clientWorkoutRpeTouched = true;
+    };
+    rpeInput?.addEventListener('input', markRpe);
+    rpeInput?.addEventListener('pointerdown', markRpe);
+    rpeInput?.addEventListener('keydown', markRpe);
+  }
+  if (typeof window.openConfirmModal === 'function' && !window._clientMobileOpenConfirm) {
+    window._clientMobileOpenConfirm = window.openConfirmModal;
+    window.openConfirmModal = function (...args) {
+      if (_clientSwipeWorkout && !(currentUser?.isCoach && window._clientAppPreviewMode) && !_clientWorkoutRpeTouched) {
+        toast('Renseigne ton RPE avant de valider la séance.', 'w');
+        return;
+      }
+      return window._clientMobileOpenConfirm.apply(this, args);
+    };
+  }
   if (typeof window.handleSess === 'function' && !window._clientMobileHandleSession) {
     window._clientMobileHandleSession = window.handleSess;
     window.handleSess = function (...args) {
@@ -1360,6 +1400,12 @@ function _installClientMobileWrappers() {
   if (typeof window.closeDetail === 'function' && !window._clientMobileCloseDetail) {
     window._clientMobileCloseDetail = window.closeDetail;
     window.closeDetail = function (...args) {
+      if (_clientSwipeWorkout && !window._clientWorkoutExitApproved &&
+          !(currentUser?.isCoach && window._clientAppPreviewMode)) {
+        openModal('modal-exit-workout');
+        return;
+      }
+      window._clientWorkoutExitApproved = false;
       const returnTab = _clientSwipeWorkout?.originTab || 'home';
       _restoreClientReportCard();
       _clientStopCircuitTimer();
@@ -1370,6 +1416,7 @@ function _installClientMobileWrappers() {
       closeClientExercisePhoto();
       _clientSwipeWorkout = null;
       _clientSwipeAnimating = false;
+      _clientWorkoutRpeTouched = false;
       document.querySelectorAll('[data-client-bottom-tab]').forEach(button => {
         if (button.dataset.clientBottomTab === returnTab) button.setAttribute('aria-current', 'page');
         else button.removeAttribute('aria-current');
