@@ -96,7 +96,7 @@ function clientWorkoutTutorialConfirm() {
   const showAgain = document.getElementById('client-tutorial-show-every-session')?.checked !== false;
   setClientWorkoutTutorialPreference(showAgain);
   progress.phase = 'done';
-  transitionClientSwipeSlide(0, 'next');
+  renderClientSwipeSlide(-1, 'next', true);
 }
 
 function _attachClientWorkoutTutorialPad(pad) {
@@ -487,7 +487,11 @@ function renderClientWorkoutIntro(direction = 'next', animate = true) {
     <button type="button" class="btn btn-primary client-workout-start" onclick="transitionClientSwipeSlide(0,'next')">Commencer la séance</button>
   </section>`;
   _scrollClientWorkoutToTop();
-  if (!_clientSwipeWorkout.isDesktop) _attachClientSwipeGestures(list.querySelector('[data-swipe-stage]'), -1);
+  const introStage = list.querySelector('[data-swipe-stage]');
+  if (!_clientSwipeWorkout.isDesktop && (!showTutorial || tutorialProgress?.phase === 'done')) {
+    _clientMountSwipeNeighbor(introStage, 0, 'next');
+  }
+  if (!_clientSwipeWorkout.isDesktop) _attachClientSwipeGestures(introStage, -1);
 }
 
 function _scrollClientWorkoutToTop() {
@@ -592,7 +596,7 @@ function clientMobileStartRestTimer(button, seconds) {
   const update = () => {
     const remaining = Math.max(0, Math.ceil((window._clientRestTimer.endsAt - Date.now()) / 1000));
     document.querySelectorAll('[data-rest-timer]').forEach(timerButton => {
-      timerButton.textContent = remaining ? `⏱ Récupération · ${_clientFormatClock(remaining * 1000)}` : '✓ Récupération terminée';
+      timerButton.textContent = remaining ? `⏱ ${_clientFormatClock(remaining * 1000)}` : '✓ Terminé';
       timerButton.classList.toggle('is-complete', remaining === 0);
     });
     if (!remaining) {
@@ -640,7 +644,7 @@ function _clientRenderCircuitClock() {
   document.querySelectorAll('[data-circuit-clock]').forEach(node => { node.textContent = _clientFormatClock(elapsed); });
 }
 
-function clientMobileSelectCircuitExercise(index, spinDirection = '') {
+function clientMobileSelectCircuitExercise(index, spinDirection = '', snapRotation = null) {
   if (window._clientSwipeGestureMoved) {
     window._clientSwipeGestureMoved = false;
     return;
@@ -649,6 +653,10 @@ function clientMobileSelectCircuitExercise(index, spinDirection = '') {
   if (!Number.isFinite(target) || target === _clientSwipeWorkout?.index) return;
   const direction = spinDirection || (target > _clientSwipeWorkout.index ? 'clockwise' : 'counterclockwise');
   _clientSwipeWorkout.circuitSpin = direction;
+  const step = 360 / _clientSwipeWorkout.groups.length;
+  _clientSwipeWorkout.circuitSnapRotation = snapRotation == null
+    ? direction === 'clockwise' ? -step : step
+    : Number(snapRotation) || 0;
   transitionClientSwipeSlide(target, 'next');
 }
 
@@ -670,7 +678,7 @@ function _renderClientCircuitWheel(activeIndex) {
   }).join('');
   const timer = window._clientCircuitTimer || { elapsedMs: 0, startedAt: 0, running: false };
   const elapsed = timer.elapsedMs + (timer.running ? Date.now() - timer.startedAt : 0);
-  return `<div class="client-circuit-wheel ${directionClass}" style="--circuit-step:${step}deg" aria-label="Roue des exercices du circuit">
+  return `<div class="client-circuit-wheel ${directionClass}" style="--circuit-step:${step}deg;--circuit-snap-start:${Number(_clientSwipeWorkout.circuitSnapRotation) || 0}deg" aria-label="Roue des exercices du circuit">
     <div class="client-circuit-orbit" aria-hidden="true"></div>
     ${nodes}
     <div class="client-circuit-clock">
@@ -684,6 +692,7 @@ function _renderClientCircuitWheel(activeIndex) {
 function _clientCircuitSlideMarkup(group, index) {
   const item = group.type === 'superset' ? group.items[0] : { ex: group.ex, idx: group.idx };
   const exercise = item.ex;
+  const { photo } = _clientExerciseMedia(exercise);
   const rest = exercise?.restSet || exercise?.restEx || '';
   const targetUnit = exercise?.loadMode === 'percent' ? '%' : exercise?.loadMode === 'kg' ? ' kg' : '';
   const metrics = [
@@ -697,12 +706,14 @@ function _clientCircuitSlideMarkup(group, index) {
   const restTimer = rest ? `<button type="button" data-rest-timer class="client-rest-timer" onclick="clientMobileStartRestTimer(this,${_clientRestSeconds(rest)})">⏱ Lancer la récupération · ${h(String(rest))}</button>` : '';
   return `<div class="client-circuit-layout" data-no-swipe>
     <header class="client-circuit-active">
-      <span class="mobile-eyebrow">EXERCICE ${String(index + 1).padStart(2, '0')} / ${String(_clientSwipeWorkout.groups.length).padStart(2, '0')} · CIRCUIT</span>
-      <h2>${h(String(exercise?.name || 'Exercice'))}</h2>
+      <div class="client-circuit-hero">
+        ${photo ? `<img src="${h(String(photo))}" alt="${h(String(exercise?.name || 'Exercice'))}" onerror="this.remove()">` : '<span class="client-circuit-photo-fallback">IMAGE EXERCICE</span>'}
+        <div><span class="mobile-eyebrow">EXERCICE ${String(index + 1).padStart(2, '0')} / ${String(_clientSwipeWorkout.groups.length).padStart(2, '0')} · CIRCUIT</span><h2>${h(String(exercise?.name || 'Exercice'))}</h2></div>
+      </div>
       <div class="client-circuit-metrics">${metrics}</div>
     </header>
     ${_renderClientCircuitWheel(index)}
-    <div class="client-circuit-entry" data-no-swipe>${_clientQuickSetGrid(exercise, item.idx)}${restTimer}</div>
+    <div class="client-circuit-entry" data-no-swipe>${restTimer}${_clientQuickSetGrid(exercise, item.idx)}</div>
     ${index === _clientSwipeWorkout.groups.length - 1 ? `<button type="button" class="btn btn-primary client-circuit-finish" onclick="transitionClientSwipeSlide(${_clientSwipeWorkout.groups.length},'next')">Terminer le circuit · rapport →</button>` : ''}
   </div>`;
 }
@@ -834,7 +845,7 @@ function clientMobileStepCarousel(delta) {
   _clientSwipeWorkout.carouselVisited.add(next);
   _clientSwipeWorkout.carouselDirection = next > current ? 'from-right' : 'from-left';
   _clientSwipeWorkout.carouselIndex = next;
-  renderClientSwipeSlide(groupIndex, 'next', false);
+  renderClientSwipeSlide(groupIndex, 'next', true);
 }
 
 function clientMobileSelectCarouselItem(index) {
@@ -848,7 +859,7 @@ function clientMobileSelectCarouselItem(index) {
   _clientSwipeWorkout.carouselVisited.add(target);
   _clientSwipeWorkout.carouselDirection = target > current ? 'from-right' : 'from-left';
   _clientSwipeWorkout.carouselIndex = target;
-  renderClientSwipeSlide(groupIndex, 'next', false);
+  renderClientSwipeSlide(groupIndex, 'next', true);
 }
 
 function renderClientSupersetExerciseRail(items, activeIndex) {
@@ -934,7 +945,7 @@ function _attachClientSwipeGestures(stage, currentIndex) {
     };
   }, { passive: true });
   stage.addEventListener('touchmove', event => {
-    if (!_clientSwipeTouchStart || currentIndex < 0) return;
+    if (!_clientSwipeTouchStart) return;
     const touch = event.changedTouches[0];
     if (_clientCircuitGestureStart) {
       const { center, wheel } = _clientCircuitGestureStart;
@@ -944,14 +955,14 @@ function _attachClientSwipeGestures(stage, currentIndex) {
       if (delta < -180) delta += 360;
       _clientCircuitGestureStart.rotation += delta;
       _clientCircuitGestureStart.lastAngle = angle;
-      wheel.style.setProperty('--circuit-drag-rotation', `${-_clientCircuitGestureStart.rotation}deg`);
+      wheel.style.setProperty('--circuit-drag-rotation', `${_clientCircuitGestureStart.rotation}deg`);
       wheel.classList.add('is-dragging');
       event.preventDefault();
       return;
     }
-    const dx = touch.clientX - _clientSwipeTouchStart.x;
-    const dy = touch.clientY - _clientSwipeTouchStart.y;
-    const group = _clientSwipeWorkout?.groups?.[currentIndex];
+      const dx = touch.clientX - _clientSwipeTouchStart.x;
+      const dy = touch.clientY - _clientSwipeTouchStart.y;
+    const group = currentIndex >= 0 ? _clientSwipeWorkout?.groups?.[currentIndex] : null;
     if (group?.type === 'superset' && Math.abs(dx) > Math.abs(dy) * 1.15) {
       const currentCarousel = Number(_clientSwipeWorkout.carouselIndex || 0);
       const targetCarousel = Math.max(0, Math.min(group.items.length - 1, currentCarousel + (dx < 0 ? 1 : -1)));
@@ -971,10 +982,12 @@ function _attachClientSwipeGestures(stage, currentIndex) {
     if (dy > 0 && currentIndex > -1) {
       event.preventDefault();
       stage.classList.add('is-dragging-previous');
-      const progress = Math.min(1, Math.abs(dy) / 150);
-      stage.style.setProperty('--client-swipe-progress', progress.toFixed(3));
-      stage.style.setProperty('--client-swipe-offset', `${Math.min(42, Math.abs(dy) * .28)}px`);
-      stage.style.setProperty('--client-swipe-peek-offset', `${(1 - progress) * 19}px`);
+      stage.style.setProperty('--client-swipe-offset', `${dy}px`);
+      const livePrevious = stage.parentElement?.querySelector('.client-swipe-live-previous');
+      if (livePrevious) {
+        livePrevious.classList.add('is-dragging-previous');
+        livePrevious.style.setProperty('--client-swipe-offset', `${dy}px`);
+      }
       return;
     }
     if (dy >= 0) {
@@ -983,10 +996,12 @@ function _attachClientSwipeGestures(stage, currentIndex) {
     }
     event.preventDefault();
     stage.classList.add('is-dragging-next');
-    const progress = Math.min(1, Math.abs(dy) / 150);
-    stage.style.setProperty('--client-swipe-progress', progress.toFixed(3));
-    stage.style.setProperty('--client-swipe-offset', `${-Math.min(42, Math.abs(dy) * .28)}px`);
-    stage.style.setProperty('--client-swipe-peek-offset', `${(1 - progress) * 19}px`);
+    stage.style.setProperty('--client-swipe-offset', `${dy}px`);
+    const liveNext = stage.parentElement?.querySelector('.client-swipe-live-next');
+    if (liveNext) {
+      liveNext.classList.add('is-dragging-next');
+      liveNext.style.setProperty('--client-swipe-offset', `${dy}px`);
+    }
   }, { passive: false });
   stage.addEventListener('touchend', event => {
     if (!_clientSwipeTouchStart) return;
@@ -996,20 +1011,22 @@ function _attachClientSwipeGestures(stage, currentIndex) {
     const dy = touch.clientY - start.y;
     const circuitGesture = _clientCircuitGestureStart;
     _clientSwipeTouchStart = null;
-    _clearClientSwipeDrag(stage);
     if (circuitGesture) {
       _clientCircuitGestureStart = null;
       if (Math.abs(circuitGesture.rotation) > 20) {
-        const delta = circuitGesture.rotation < 0 ? 1 : -1;
+        const delta = circuitGesture.rotation > 0 ? 1 : -1;
         const count = _clientSwipeWorkout.groups.length;
         const nextIndex = (currentIndex + delta + count) % count;
-        clientMobileSelectCircuitExercise(nextIndex, delta > 0 ? 'clockwise' : 'counterclockwise');
+        const step = 360 / count;
+        const snapRotation = circuitGesture.rotation - delta * step;
+        clientMobileSelectCircuitExercise(nextIndex, delta > 0 ? 'clockwise' : 'counterclockwise', snapRotation);
         window._clientSwipeGestureMoved = true;
         window.setTimeout(() => { window._clientSwipeGestureMoved = false; }, 250);
-      }
+      } else _clearClientSwipeDrag(stage);
       return;
     }
     if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.15) {
+      _clearClientSwipeDrag(stage);
       if (currentIndex < 0) return;
       const group = _clientSwipeWorkout?.groups?.[currentIndex];
       if (group?.type === 'superset') {
@@ -1019,7 +1036,10 @@ function _attachClientSwipeGestures(stage, currentIndex) {
       }
       return;
     }
-    if (Math.abs(dy) < 60 || Math.abs(dx) > Math.abs(dy) * .8) return;
+    if (Math.abs(dy) < 60 || Math.abs(dx) > Math.abs(dy) * .8) {
+      _clearClientSwipeDrag(stage);
+      return;
+    }
     if (dy < 0 && currentIndex < _clientSwipeWorkout.groups.length) {
       window._clientSwipeGestureMoved = true;
       window.setTimeout(() => { window._clientSwipeGestureMoved = false; }, 250);
@@ -1028,7 +1048,7 @@ function _attachClientSwipeGestures(stage, currentIndex) {
       window._clientSwipeGestureMoved = true;
       window.setTimeout(() => { window._clientSwipeGestureMoved = false; }, 250);
       transitionClientSwipeSlide(currentIndex - 1, 'previous');
-    }
+    } else _clearClientSwipeDrag(stage);
   }, { passive: false });
   stage.addEventListener('touchcancel', () => {
     _clientSwipeTouchStart = null;
@@ -1065,6 +1085,12 @@ function _clearClientSwipeDrag(stage) {
   stage?.style.removeProperty('--client-swipe-peek-offset');
   stage?.style.removeProperty('--client-carousel-swipe-progress');
   stage?.style.removeProperty('--client-carousel-swipe-offset');
+  const liveNext = stage?.parentElement?.querySelector('.client-swipe-live-next');
+  const livePrevious = stage?.parentElement?.querySelector('.client-swipe-live-previous');
+  liveNext?.classList.remove('is-dragging-next', 'is-committing');
+  liveNext?.style.removeProperty('--client-swipe-offset');
+  livePrevious?.classList.remove('is-dragging-previous', 'is-committing');
+  livePrevious?.style.removeProperty('--client-swipe-offset');
   const wheel = stage?.querySelector('.client-circuit-wheel');
   wheel?.classList.remove('is-dragging');
   wheel?.style.removeProperty('--circuit-drag-rotation');
@@ -1119,7 +1145,38 @@ function transitionClientSwipeSlide(index, direction = 'next') {
     return;
   }
   if (reducedMotion) {
+    _clearClientSwipeDrag(stage);
     renderClientSwipeSlide(target, direction, false);
+    return;
+  }
+  const livePrevious = direction === 'previous' ? stage.parentElement?.querySelector('.client-swipe-live-previous') : null;
+  if (livePrevious && stage.classList.contains('is-dragging-previous')) {
+    _clientSwipeAnimating = true;
+    stage.classList.remove('is-dragging-previous');
+    stage.classList.add('is-committing-previous');
+    livePrevious.classList.remove('is-dragging-previous');
+    livePrevious.classList.add('is-committing');
+    stage.style.setProperty('--client-swipe-offset', `${stage.getBoundingClientRect().height}px`);
+    livePrevious.style.setProperty('--client-swipe-offset', '0px');
+    window.setTimeout(() => {
+      _clientSwipeAnimating = false;
+      renderClientSwipeSlide(target, direction, true);
+    }, 190);
+    return;
+  }
+  const liveNext = direction === 'next' ? stage.parentElement?.querySelector('.client-swipe-live-next') : null;
+  if (liveNext && stage.classList.contains('is-dragging-next')) {
+    _clientSwipeAnimating = true;
+    stage.classList.remove('is-dragging-next');
+    stage.classList.add('is-committing-next');
+    liveNext.classList.remove('is-dragging-next');
+    liveNext.classList.add('is-committing');
+    stage.style.setProperty('--client-swipe-offset', `${-stage.getBoundingClientRect().height}px`);
+    liveNext.style.setProperty('--client-swipe-offset', '0px');
+    window.setTimeout(() => {
+      _clientSwipeAnimating = false;
+      renderClientSwipeSlide(target, direction, true);
+    }, 190);
     return;
   }
   _clientSwipeAnimating = true;
@@ -1211,6 +1268,61 @@ function clientDesktopWorkoutTrackScroll(lane) {
   if (position) position.textContent = `${String(Math.min(_clientSwipeWorkout.groups.length, groupIndex + 1)).padStart(2, '0')} / ${String(_clientSwipeWorkout.groups.length).padStart(2, '0')}`;
 }
 
+function _clientLiveSwipePreviewMarkup(index) {
+  const groups = _clientSwipeWorkout?.groups || [];
+  if (index >= groups.length) {
+    return `<div class="client-swipe-live-next client-live-report-preview" aria-hidden="true" inert>
+      <span class="mobile-eyebrow">FIN DE SÉANCE</span><strong>Rapport · RPE et commentaire</strong><small>La page de validation arrive ensuite.</small>
+    </div>`;
+  }
+  const group = groups[index];
+  if (!group) return '';
+  if (_clientSwipeWorkout.isCircuit) {
+    return `<div class="client-swipe-live-next client-live-exercise-preview" aria-hidden="true" inert>${_clientCircuitSlideMarkup(group, index)}</div>`;
+  }
+  const item = group.type === 'superset' ? group.items[0] : { ex: group.ex, idx: group.idx };
+  const exerciseMarkup = _clientMakeInertDuplicateSafe(renderClientMobileExercise(item.ex, item.idx, group.type === 'superset'));
+  const supersetRail = group.type === 'superset' ? renderClientSupersetExerciseRail(group.items, 0) : '';
+  return `<div class="client-swipe-live-next client-live-exercise-preview" aria-hidden="true" inert>
+    <div class="client-swipe-stage-head"><strong>${group.type === 'superset' ? 'Superset' : 'Exercice'} ${index + 1} / ${groups.length}</strong><span class="badge">${h(String(_clientSwipeWorkout.cycleId))} · ${h(String(_clientSwipeWorkout.type))}</span></div>
+    ${supersetRail}${exerciseMarkup}
+  </div>`;
+}
+
+function _clientLivePreviousMarkup(index) {
+  if (index >= 0) {
+    return _clientLiveSwipePreviewMarkup(index).replace('client-swipe-live-next', 'client-swipe-live-previous');
+  }
+  const groups = _clientSwipeWorkout?.groups || [];
+  const overview = groups.map(group => {
+    const items = group.type === 'superset' ? group.items : [{ ex: group.ex, idx: group.idx }];
+    return `<div class="client-workout-preview-group">
+      ${group.type === 'superset' ? '<span class="client-superset-pill">SUPERSET · PAGE COMMUNE</span>' : ''}
+      ${items.map(item => _clientWorkoutPreviewRow(item.ex, item.idx)).join('')}
+    </div>`;
+  }).join('');
+  return `<div class="client-swipe-live-previous client-workout-intro" aria-hidden="true" inert>
+    <header class="client-workout-intro-heading"><span class="mobile-eyebrow">APERÇU DE LA SÉANCE</span><h2>${h(String(_clientSwipeWorkout.focus || 'Séance'))}</h2></header>
+    <div class="client-workout-preview-list">${overview}</div>
+  </div>`;
+}
+
+function _clientMountSwipeNeighbor(stage, index, direction) {
+  if (!stage || _clientSwipeWorkout?.isDesktop) return;
+  const markup = direction === 'previous' ? _clientLivePreviousMarkup(index) : _clientLiveSwipePreviewMarkup(index);
+  if (!markup) return;
+  stage.insertAdjacentHTML(direction === 'previous' ? 'beforebegin' : 'afterend', markup);
+  const neighbor = stage.parentElement?.querySelector(direction === 'previous' ? '.client-swipe-live-previous' : '.client-swipe-live-next');
+  if (neighbor) {
+    neighbor.style.top = `${stage.offsetTop}px`;
+    neighbor.style.setProperty('--client-swipe-stage-height', `${stage.getBoundingClientRect().height}px`);
+  }
+}
+
+function _clientMakeInertDuplicateSafe(markup) {
+  return markup.replace(/\sid=(["'])(.*?)\1/g, ' data-preview-id="$2"');
+}
+
 function renderClientSwipeSlide(index, direction = 'next', animate = true) {
   const list = document.getElementById('exercise-list');
   if (!list || !_clientSwipeWorkout) return;
@@ -1239,36 +1351,20 @@ function renderClientSwipeSlide(index, direction = 'next', animate = true) {
     <small>${String(Math.min(groups.length, bounded + 1)).padStart(2, '0')} / ${String(groups.length).padStart(2, '0')}</small>
   </div>`;
   if (bounded === groups.length) {
-    const lastGroup = groups[groups.length - 1];
-    const lastItem = lastGroup?.type === 'superset' ? lastGroup.items[0] : { ex: lastGroup?.ex };
-    const lastPhoto = _clientExerciseMedia(lastItem?.ex).photo;
     list.innerHTML = `${progress}<section class="client-swipe-stage client-swipe-finish ${animate ? 'client-page-enter' : ''}" data-swipe-stage data-swipe-index="${bounded}" data-swipe-direction="${direction}">
       <header class="client-report-page-heading"><span class="mobile-eyebrow">SÉANCE TERMINÉE</span><strong>Ressenti et validation</strong><small>Glisse vers le bas pour revoir le dernier exercice.</small></header>
       <div id="client-report-mount"></div>
-      <aside class="client-swipe-previous-peek" aria-hidden="true"><span>${lastPhoto ? `<img src="${h(String(lastPhoto))}" alt="">` : '↓'}</span><strong>RETOUR · ${h(String(lastItem?.ex?.name || 'Dernier exercice'))}</strong></aside>
     </section>`;
     const reportCard = document.getElementById('client-report-card');
     const reportMount = document.getElementById('client-report-mount');
     if (reportCard && reportMount) reportMount.appendChild(reportCard);
     _scrollClientWorkoutToTop();
-    _attachClientSwipeGestures(list.querySelector('[data-swipe-stage]'), bounded);
+    const finishStage = list.querySelector('[data-swipe-stage]');
+    _clientMountSwipeNeighbor(finishStage, groups.length - 1, 'previous');
+    _attachClientSwipeGestures(finishStage, bounded);
     return;
   }
   const group = groups[bounded];
-  const nextGroup = groups[bounded + 1];
-  const nextItems = nextGroup?.type === 'superset' ? nextGroup.items : nextGroup ? [{ ex: nextGroup.ex }] : [];
-  const nextTitle = nextItems.length
-    ? nextItems.map(item => item.ex?.name || 'Exercice').join(' + ')
-    : 'Rapport de séance · RPE et commentaire';
-  const nextPhoto = nextItems.length ? _clientExerciseMedia(nextItems[0].ex).photo : '';
-  const nextMeta = nextItems.length
-    ? [nextItems.length > 1 ? 'Superset' : '', nextItems[0].ex?.sets ? `${nextItems[0].ex.sets} séries` : '', nextItems[0].ex?.reps ? `${nextItems[0].ex.reps} reps` : ''].filter(Boolean).join(' · ')
-    : 'RPE · commentaire · validation';
-  const nextPeek = `<aside class="client-swipe-next-peek" aria-hidden="true">
-    <span class="client-swipe-peek-media">${nextPhoto ? `<img src="${h(String(nextPhoto))}" alt="">` : '↑'}</span>
-    <span class="client-swipe-peek-copy"><em>${nextItems.length ? `À SUIVRE · ${String(bounded + 2).padStart(2, '0')} / ${String(groups.length).padStart(2, '0')}` : 'FIN DE SÉANCE'}</em>
-      <strong>${h(String(nextTitle))}</strong><small>${h(nextMeta)}</small></span>
-  </aside>`;
   let cards;
   if (_clientSwipeWorkout.isCircuit) {
     cards = _clientCircuitSlideMarkup(group, bounded);
@@ -1277,17 +1373,20 @@ function renderClientSwipeSlide(index, direction = 'next', animate = true) {
     const item = group.items[carouselIndex];
     const directionClass = _clientSwipeWorkout.carouselDirection ? `client-carousel-${_clientSwipeWorkout.carouselDirection}` : '';
     const previousItem = group.items[carouselIndex - 1];
-    const previousPhoto = previousItem ? _clientExerciseMedia(previousItem.ex).photo : '';
     const peekIndex = Math.min(group.items.length - 1, carouselIndex + 1);
     const peekItem = group.items[peekIndex];
-    const peekPhoto = _clientExerciseMedia(peekItem.ex).photo;
+    const carouselPreview = (previewItem, side) => {
+      if (!previewItem) return '';
+      const preview = _clientMakeInertDuplicateSafe(renderClientMobileExercise(previewItem.ex, previewItem.idx, true));
+      return `<aside class="client-superset-drag-peek client-superset-drag-page ${side}" aria-hidden="true" inert>${preview}</aside>`;
+    };
     cards = `<section class="client-superset-section" aria-label="Superset · ${group.items.length} exercices">
       <header class="client-superset-banner"><span aria-hidden="true">⇄</span><div><strong>SUPERSET · ${group.items.length} EXERCICES</strong><small>Les deux mouvements sont obligatoires</small></div><b>${String.fromCharCode(65 + carouselIndex)} · ${carouselIndex + 1}/${group.items.length}</b></header>
       ${renderClientSupersetExerciseRail(group.items, carouselIndex)}
       <div class="client-superset-carousel-viewport">
         <div class="client-superset-carousel-item ${directionClass}">${renderClientMobileExercise(item.ex, item.idx, true)}</div>
-        ${previousItem ? `<aside class="client-superset-drag-peek is-previous" aria-hidden="true"><span>${previousPhoto ? `<img src="${h(String(previousPhoto))}" alt="">` : 'A'}</span><strong>RETOUR · ${h(String(previousItem.ex?.name || 'Exercice'))}</strong><small>Glisse vers la droite</small></aside>` : ''}
-        ${carouselIndex < group.items.length - 1 ? `<aside class="client-superset-drag-peek" aria-hidden="true"><span>${peekPhoto ? `<img src="${h(String(peekPhoto))}" alt="">` : 'B'}</span><strong>À SAISIR ENSUITE · ${h(String(peekItem.ex?.name || 'Exercice'))}</strong><small>Glisse vers la gauche</small></aside>` : ''}
+        ${carouselPreview(previousItem, 'is-previous')}
+        ${carouselIndex < group.items.length - 1 ? carouselPreview(peekItem, '') : ''}
       </div>
       <div class="client-carousel-controls">
         <button type="button" class="btn btn-ghost btn-sm" ${carouselIndex === 0 ? 'disabled' : ''} onclick="clientMobileStepCarousel(-1)" aria-label="Exercice précédent">←</button>
@@ -1303,20 +1402,21 @@ function renderClientSwipeSlide(index, direction = 'next', animate = true) {
   const restEx = group.type === 'superset'
     ? group.items[group.items.length - 1]?.ex?.restEx || group.items[group.items.length - 1]?.ex?.restSet
     : group.ex?.restEx || group.ex?.restSet;
-  const restMarkup = restEx ? `<div class="client-swipe-rest">
-    <span>RÉCUPÉRATION · ${h(String(restEx))}</span>
-    <button type="button" data-rest-timer onclick="clientMobileStartRestTimer(this,${_clientRestSeconds(restEx)})">⏱ Lancer le chrono</button>
+  const restMarkup = restEx && !_clientSwipeWorkout.isCircuit ? `<div class="client-swipe-rest">
+    <button type="button" data-rest-timer onclick="clientMobileStartRestTimer(this,${_clientRestSeconds(restEx)})" aria-label="Démarrer le chrono de récupération">⏱ ${h(String(restEx))}</button>
   </div>` : '';
   list.innerHTML = `${progress}<section class="client-swipe-stage ${_clientSwipeWorkout.isCircuit ? 'client-circuit-stage' : ''} ${animate ? 'client-page-enter' : ''}" data-swipe-stage data-swipe-index="${bounded}" data-swipe-direction="${direction}">
     <div class="client-swipe-stage-head"><strong>${group.type === 'superset' ? 'Superset' : 'Exercice'} ${bounded + 1} / ${groups.length}</strong>
-      <span class="badge">${h(String(_clientSwipeWorkout.cycleId))} · ${h(type)}</span></div>
+      <span class="badge">${h(String(_clientSwipeWorkout.cycleId))} · ${h(type)}</span>${restMarkup}</div>
     ${cards}
-    ${restMarkup}
-    ${_clientSwipeWorkout.isCircuit ? '' : nextPeek}
   </section>`;
   _clientSwipeWorkout.circuitSpin = '';
   _scrollClientWorkoutToTop();
   const stage = list.querySelector('[data-swipe-stage]');
+  if (!_clientSwipeWorkout.isDesktop) {
+    _clientMountSwipeNeighbor(stage, bounded + 1, 'next');
+    _clientMountSwipeNeighbor(stage, bounded - 1, 'previous');
+  }
   _attachClientSwipeGestures(stage, bounded);
 }
 

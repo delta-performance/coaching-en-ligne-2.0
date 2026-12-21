@@ -759,3 +759,99 @@ body.client-mode #client-detail-view.swipe-active,
   body.client-mode #client-detail-view.swipe-active .client-desktop-exercise-card { max-height: calc(100dvh - 14rem); }
   body.client-mode #client-detail-view.swipe-active .client-desktop-workout-lane { min-height: 65vh; }
 }
+
+/* Keep horizontal gestures on desktop owned by the exercise lane, not nested cards. */
+.client-desktop-workout-lane { min-width: 0; }
+.client-desktop-exercise-card { min-width: 0; box-sizing: border-box; overflow-x: hidden; overscroll-behavior-x: auto; }
+.client-desktop-exercise-card>.client-mobile-exercise-card,
+.client-desktop-exercise-card .client-mobile-exercise-body,
+.client-desktop-exercise-card .client-quick-set-card { min-width: 0; max-width: 100%; box-sizing: border-box; overflow-x: hidden; }
+
+/* The next mobile page is a real, inert page that follows the drag. */
+#client-detail-view.swipe-active #exercise-list { position: relative; overflow: visible; }
+.client-swipe-stage.is-dragging-next { transform: translate3d(0,var(--client-swipe-offset,0),0); transition: none!important; }
+.client-swipe-stage.is-dragging-previous { transform: translate3d(0,var(--client-swipe-offset,0),0); transition: none!important; }
+.client-swipe-stage.is-committing-next { transform: translate3d(0,-100%,0); transition: transform .19s cubic-bezier(.2,.8,.2,1); }
+.client-swipe-stage.is-committing-previous { transform: translate3d(0,100%,0); transition: transform .19s cubic-bezier(.2,.8,.2,1); }
+.client-page-enter { animation: none!important; }
+.client-swipe-live-next,.client-swipe-live-previous {
+  position: absolute;
+  z-index: 3;
+  left: 0;
+  width: 100%;
+  height: var(--client-swipe-stage-height,100%);
+  overflow: hidden;
+  padding: .5rem;
+  border: 1px solid var(--border);
+  border-radius: 1.25rem;
+  background: var(--bg);
+  box-shadow: 0 18px 40px rgba(0,0,0,.24);
+  pointer-events: none;
+}
+.client-swipe-live-next { transform: translate3d(0,calc(100% + var(--client-swipe-offset,0px)),0); }
+.client-swipe-live-previous { transform: translate3d(0,calc(-100% + var(--client-swipe-offset,0px)),0); }
+.client-swipe-live-next.is-dragging-next,.client-swipe-live-previous.is-dragging-previous { transition: none; }
+.client-swipe-live-next.is-committing,.client-swipe-live-previous.is-committing { transform: translate3d(0,0,0); transition: transform .19s cubic-bezier(.2,.8,.2,1); }
+.client-swipe-live-next .client-mobile-exercise-media>.client-exercise-photo,
+.client-swipe-live-next .client-mobile-exercise-media>.client-exercise-photo-placeholder { min-height: 13rem; max-height: 30vh; }
+.client-superset-drag-page { display: block; padding: .35rem; opacity: 1!important; background: var(--bg); }
+.client-superset-drag-page .client-mobile-exercise-media>.client-exercise-photo,
+.client-superset-drag-page .client-mobile-exercise-media>.client-exercise-photo-placeholder { min-height: 13rem; max-height: 30vh; }
+.client-live-report-preview { display: grid; align-content: center; gap: .6rem; text-align: center; }
+.client-live-report-preview strong { font: 900 1.35rem 'Barlow Condensed',sans-serif; text-transform: uppercase; }
+.client-live-report-preview small { color: var(--muted); }
+
+/* Make the opening overview a complete page; tutorial confirmation returns here first. */
+.client-workout-intro { min-height: calc(100dvh - 4.5rem); max-height: calc(100dvh - 4.5rem); padding: clamp(.8rem,4vw,1.5rem); }
+body.client-mode #client-detail-view.swipe-active .client-workout-intro,
+#client-app-preview-mount #client-detail-view.swipe-active .client-workout-intro {
+  min-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 3.5rem);
+  max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 3.5rem);
+  overflow: hidden;
+}
+.client-workout-intro-heading h2 { font-size: clamp(2rem,9vw,3.2rem); }
+.client-workout-preview-list { flex: 1 1 auto; max-height: none!important; min-height: 0; }
+.client-workout-preview-row { grid-template-columns: 4.5rem minmax(0,1fr); min-height: 5.2rem; }
+
+/* Recovery controls stay beside the exercise heading instead of below the viewport. */
+.client-swipe-stage-head { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+.client-swipe-rest { display: inline-flex; margin: 0 0 0 auto; }
+.client-swipe-rest button { min-height: 2rem; padding: .35rem .6rem; border: 1px solid var(--border); border-radius: 99px; background: var(--card); color: var(--gold); font: 850 .6rem 'Barlow Condensed',sans-serif; }
+.client-circuit-entry>.client-rest-timer { position: sticky; z-index: 4; top: .25rem; width: auto; min-height: 2rem; margin: 0 auto .35rem; padding: .35rem .7rem; border-radius: 99px; background: var(--surface); }
+
+/* Focus the circuit's active movement at the top and keep its demo visible. */
+.client-circuit-active { padding: .5rem; }
+.client-circuit-hero { position: relative; min-height: 10rem; overflow: hidden; border-radius: .9rem; background: var(--card); }
+.client-circuit-hero>img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.client-circuit-hero>div { position: absolute; inset: auto 0 0; display: grid; gap: .2rem; padding: 2.8rem .8rem .7rem; background: linear-gradient(transparent,rgba(4,8,14,.94)); color: white; text-align: center; }
+.client-circuit-hero h2 { margin: 0; font-size: clamp(1.8rem,9vw,2.8rem); }
+.client-circuit-photo-fallback { display: grid; min-height: 10rem; place-items: center; color: var(--muted); font: 900 .7rem 'Barlow Condensed',sans-serif; }
+.client-circuit-wheel { width: min(84vw,19rem); }
+.client-circuit-node.is-active { width: clamp(7rem,36vw,10rem); min-height: 4.3rem; gap: .2rem; }
+.client-circuit-node.is-active>b { font-size: .95rem; }
+.client-circuit-node.is-active>strong { font-size: .78rem; }
+.client-circuit-clock { transform: translate(-50%,-50%) rotate(calc(-1 * var(--circuit-drag-rotation,0deg))); }
+.client-circuit-wheel.is-clockwise,.client-circuit-wheel.is-counterclockwise { animation: client-circuit-settle .22s ease-out both; }
+.client-circuit-wheel.is-dragging { animation: none!important; transition: none!important; transform: rotate(var(--circuit-drag-rotation,0deg)); }
+@keyframes client-circuit-settle { from { transform: rotate(var(--circuit-snap-start,0deg)); } to { transform: rotate(0deg); } }
+
+/* Arrival choreography: photo, prescription, then editable set fields. */
+.client-page-enter .client-mobile-exercise-media { animation: client-exercise-hero .56s cubic-bezier(.2,.9,.25,1) both; }
+.client-page-enter .client-exercise-prescription-panel { animation: client-param-focus .55s .16s cubic-bezier(.2,.9,.25,1) both; }
+.client-page-enter .client-entry-reveal { animation: client-entry-reveal .4s .48s ease-out both; }
+.client-page-enter .client-exercise-prescription span { animation: client-param-pop .36s .28s cubic-bezier(.2,.9,.25,1) both; }
+.client-page-enter .client-exercise-prescription span:nth-child(2) { animation-delay: .36s; }
+.client-page-enter .client-exercise-prescription span:nth-child(3) { animation-delay: .43s; }
+.client-page-enter .client-exercise-prescription-panel>div:first-child strong { animation: client-param-pop .38s .27s cubic-bezier(.2,.9,.25,1) both; }
+.client-page-enter .client-superset-banner { animation: client-superset-boom .52s cubic-bezier(.2,.9,.25,1) both; transform-origin: center; }
+@keyframes client-exercise-hero { from { opacity: .5; transform: scale(.78) translateY(18px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+@keyframes client-param-focus { from { opacity: 0; transform: translateY(18px) scale(1.08); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes client-param-pop { from { opacity: 0; transform: scale(.82); } to { opacity: 1; transform: scale(1); } }
+@keyframes client-superset-boom { 0% { transform: scale(.82); } 55% { transform: scale(1.07); } 100% { transform: scale(1); } }
+@media(prefers-reduced-motion:reduce) {
+  .client-swipe-stage.is-committing-next,.client-swipe-stage.is-committing-previous,
+  .client-swipe-live-next.is-committing,.client-swipe-live-previous.is-committing { transition: none!important; }
+  .client-page-enter .client-mobile-exercise-media,.client-page-enter .client-exercise-prescription-panel,
+  .client-page-enter .client-entry-reveal,.client-page-enter .client-exercise-prescription span,
+  .client-page-enter .client-superset-banner { animation: none!important; }
+}
