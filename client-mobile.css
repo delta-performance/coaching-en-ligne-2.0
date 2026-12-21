@@ -866,6 +866,7 @@ body.client-mode #client-detail-view.swipe-active .client-workout-intro,
     max-height: none;
     overflow-x: hidden;
     overflow-y: auto;
+    touch-action: pan-y;
     padding: .25rem .5rem 1rem .25rem;
     scrollbar-width: none;
   }
@@ -922,3 +923,19 @@ body.client-mode #client-detail-view.swipe-active .client-workout-intro,
 .client-inline-rest-timer { display:inline-flex; align-items:center; gap:.35rem; margin-top:.3rem; padding:.4rem .7rem; border:1px solid color-mix(in srgb,var(--gold) 45%,var(--border)); border-radius:999px; background:color-mix(in srgb,var(--gold) 12%,var(--surface)); color:var(--gold); font:900 .82rem 'Barlow Condensed',sans-serif; }
 .client-superset-banner>span { display:inline-grid; width:2.3rem; height:2.3rem; place-items:center; border-radius:50%; background:color-mix(in srgb,var(--gold) 15%,transparent); font-size:1.25rem; }
 @keyframes client-soft-bump { 0% { transform:scale(.97); } 55% { transform:scale(1.045); } 100% { transform:scale(1); } }
+.client-exercise-target-row { display:flex; align-items:center; justify-content:space-between; gap:.65rem; }
+.client-exercise-target-row>div { min-width:0; }
+.client-exercise-target-row .client-inline-rest-timer { flex:0 0 auto; margin:.15rem 0 0 auto; white-space:nowrap; }
+.client-exercise-prescription-line { margin:0; color:var(--muted); font-size:.68rem; line-height:1.35; }
+.client-carousel-controls span::after { content:'  ⇄'; color:var(--gold); font-size:1.1rem; font-weight:900; }
+
+@media(max-width:760px) {
+  body.client-mode #client-detail-view.swipe-active #exercise-list { overflow:visible!important; }
+  .client-swipe-live-next,.client-swipe-live-previous { visibility:hidden; }
+  .client-swipe-live-next.is-dragging-next,.client-swipe-live-next.is-committing,.client-swipe-live-next.is-snapping-back,
+  .client-swipe-live-previous.is-dragging-previous,.client-swipe-live-previous.is-committing,.client-swipe-live-previous.is-snapping-back { visibility:visible; }
+  body.client-mode #client-detail-view.swipe-active .client-exercise-prescription-panel { grid-template-columns:minmax(0,1fr); }
+  body.client-mode #client-detail-view.swipe-active .client-exercise-target-row { align-items:center; }
+  body.client-mode #client-detail-view.swipe-active .client-exercise-prescription-panel>div:first-child>span { margin-bottom:.2rem; }
+  body.client-mode #client-detail-view.swipe-active .client-swipe-progress-track { overflow:visible; }
+}

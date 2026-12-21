@@ -448,6 +448,19 @@ function _renderClientWorkoutTutorialConfirmation(direction = 'next', animate = 
   </section>`;
 }
 
+function _clientWorkoutProgressMarkup(step) {
+  const count = _clientSwipeWorkout?.groups?.length || 0;
+  const lastStep = count + 1;
+  const bounded = Math.max(0, Math.min(lastStep, step));
+  const percent = Math.round(bounded / lastStep * 100);
+  const dots = Array.from({ length: lastStep + 1 }, (_, index) =>
+    `<i class="${index === bounded ? 'is-current' : index < bounded ? 'is-done' : ''}" style="top:${index / lastStep * 100}%" aria-hidden="true"></i>`
+  ).join('');
+  return `<div class="client-swipe-progress" role="progressbar" aria-label="Progression de la séance" aria-valuemin="0" aria-valuemax="${lastStep}" aria-valuenow="${bounded}">
+    <div class="client-swipe-progress-track"><span style="height:${percent}%"></span>${dots}</div><small>${bounded + 1} / ${lastStep + 1}</small>
+  </div>`;
+}
+
 function renderClientWorkoutIntro(direction = 'next', animate = true) {
   const list = document.getElementById('exercise-list');
   if (!list || !_clientSwipeWorkout) return;
@@ -477,7 +490,7 @@ function renderClientWorkoutIntro(direction = 'next', animate = true) {
       ${items.map(item => _clientWorkoutPreviewRow(item.ex, item.idx)).join('')}
     </div>`;
   }).join('');
-  list.innerHTML = `<section class="client-workout-intro client-swipe-stage ${animate ? 'client-page-enter' : ''}" data-swipe-stage data-swipe-index="-1" data-swipe-direction="${direction}">
+  list.innerHTML = `${_clientWorkoutProgressMarkup(0)}<section class="client-workout-intro client-swipe-stage ${animate ? 'client-page-enter' : ''}" data-swipe-stage data-swipe-index="-1" data-swipe-direction="${direction}">
     <header class="client-workout-intro-heading">
       <span class="mobile-eyebrow">APERÇU DE LA SÉANCE</span>
       <h2>${h(String(session?.focus || _clientSwipeWorkout.focus || `Cycle ${cycleId}`))}</h2>
@@ -729,12 +742,10 @@ function renderClientMobileExercise(exercise, index, isSuperset = false) {
   const loadUnit = { percent: '% 1RM', kg: 'kg', rpe: 'RPE', rir: 'RIR' }[exercise?.loadMode] || '';
   const restButton = rest ? `<button type="button" class="client-inline-rest-timer" data-rest-timer onclick="clientMobileStartRestTimer(this,${_clientRestSeconds(rest)})" aria-label="Lancer la récupération de ${h(String(rest))}">⏱ Lancer · ${h(String(rest))}</button>` : '';
   const prescription = [
-    exercise?.sets ? `${String(exercise.sets)} séries` : '',
-    exercise?.reps ? `${String(exercise.reps)} répétitions` : '',
     exercise?.loadValue && loadUnit ? `Charge cible ${String(exercise.loadValue)} ${loadUnit}` : '',
     exercise?.rpeTarget ? `RPE cible ${String(exercise.rpeTarget)}` : '',
     exercise?.tst ? `Tempo ${String(exercise.tst)}` : ''
-  ].filter(Boolean).map(value => `<span>${h(value)}</span>`).join('');
+  ].filter(Boolean).map(h).join(' · ');
   return `<article class="client-mobile-exercise-card">
     <div class="client-mobile-exercise-media">
       ${photo
@@ -747,8 +758,11 @@ function renderClientMobileExercise(exercise, index, isSuperset = false) {
     </div>
     <div class="client-mobile-exercise-body">
       <div class="client-exercise-prescription-panel">
-        <div><span>${rest ? 'RÉCUPÉRATION' : "OBJECTIF DE L'EXERCICE"}</span>${rest ? restButton : `<strong>${h(String(exercise?.sets || '—'))}<small> séries</small> <i>×</i> ${h(String(exercise?.reps || 'Libre'))}<small> reps</small></strong>`}</div>
-        ${prescription ? `<div class="client-exercise-prescription">${prescription}</div>` : ''}
+        <div class="client-exercise-target-row">
+          <div><span>OBJECTIF DE L'EXERCICE</span><strong>${h(String(exercise?.sets || '—'))}<small> séries</small> <i>×</i> ${h(String(exercise?.reps || 'Libre'))}<small> reps</small></strong></div>
+          ${restButton}
+        </div>
+        ${prescription ? `<p class="client-exercise-prescription-line">${prescription}</p>` : ''}
       </div>
       ${exercise?.desc ? `<p class="client-exercise-coach-note">${h(String(exercise.desc))}</p>` : ''}
       ${video ? `<a class="client-exercise-video" href="${h(String(video))}" target="_blank" rel="noopener">▶ Voir la démo vidéo</a>` : ''}
@@ -1356,13 +1370,8 @@ function renderClientSwipeSlide(index, direction = 'next', animate = true) {
   }
   document.getElementById('client-detail-view')?.classList.toggle('client-workout-finished', bounded === groups.length);
   _clientSwipeWorkout.index = bounded;
-  const progressValue = Math.round(Math.min(groups.length, bounded + 1) / groups.length * 100);
-  const stepDots = Array.from({ length: groups.length }, (_, step) => `<i class="${step === bounded ? 'is-current' : step < bounded ? 'is-done' : ''}" style="top:${groups.length > 1 ? step / (groups.length - 1) * 100 : 0}%" aria-hidden="true"></i>`).join('');
-  const progress = `<div class="client-swipe-progress" role="progressbar" aria-label="Progression de la séance"
-      aria-valuemin="0" aria-valuemax="${groups.length}" aria-valuenow="${Math.min(groups.length, bounded + 1)}">
-    <div class="client-swipe-progress-track"><span style="height:${progressValue}%"></span>${stepDots}</div>
-    <small>${String(Math.min(groups.length, bounded + 1)).padStart(2, '0')} / ${String(groups.length).padStart(2, '0')}</small>
-  </div>`;
+  const progressStep = bounded === groups.length ? groups.length + 1 : bounded + 1;
+  const progress = _clientWorkoutProgressMarkup(progressStep);
   if (bounded === groups.length) {
     list.innerHTML = `${progress}<section class="client-swipe-stage client-swipe-finish ${animate ? 'client-page-enter' : ''}" data-swipe-stage data-swipe-index="${bounded}" data-swipe-direction="${direction}">
       <header class="client-report-page-heading"><span class="mobile-eyebrow">SÉANCE TERMINÉE</span><strong>Ressenti et validation</strong><small>Glisse vers le bas pour revoir le dernier exercice.</small></header>
