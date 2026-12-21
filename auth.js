@@ -300,6 +300,12 @@ function enterApp() {
   }
   // Initialiser le chat system après connexion
   if (typeof initChatSystem === 'function') initChatSystem();
+  if (!currentUser.isCoach && typeof initClientNotifications === 'function') initClientNotifications();
+  if (!currentUser.isCoach && new URLSearchParams(window.location.search).get('tab') === 'messages') {
+    setTimeout(() => {
+      if (typeof switchClientTab === 'function') switchClientTab('messages');
+    }, 0);
+  }
 }
 
 /**
@@ -539,6 +545,7 @@ async function openRugbyCompanion() {
 }
 
 function doLogout() {
+  if (typeof stopClientNotifications === 'function') stopClientNotifications();
   localStorage.removeItem(_CODE_SESSION_KEY);
   localStorage.removeItem(_CREDENTIALS_KEY);
   _auth.signOut().catch(() => {});

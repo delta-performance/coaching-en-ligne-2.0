@@ -147,6 +147,22 @@ async function main() {
   await expectStatus('client can save a document read receipt',
     await call('PATCH', `${base}/clients/${clientId}/data/documentReads`, client.idToken,
       fields({ reads: { doc_test: new Date().toISOString() } })), [200]);
+  const pushSubscription = {
+    token: 'test-web-push-token',
+    uid: client.localId,
+    updatedAt: new Date().toISOString()
+  };
+  await expectStatus('client can save its own push subscription',
+    await call('POST', `${base}/clients/${clientId}/notificationTokens?documentId=device_test`, client.idToken,
+      fields(pushSubscription)), [200]);
+  await expectStatus('another client cannot read a push subscription',
+    await call('GET', `${base}/clients/${clientId}/notificationTokens/device_test`, outsider.idToken), [403]);
+  await expectStatus('client cannot register a push token under another uid',
+    await call('POST', `${base}/clients/${clientId}/notificationTokens?documentId=device_forged`, client.idToken,
+      fields({ ...pushSubscription, uid: outsider.localId })), [403]);
+  await expectStatus('client cannot save extra push subscription fields',
+    await call('POST', `${base}/clients/${clientId}/notificationTokens?documentId=device_extra`, client.idToken,
+      fields({ ...pushSubscription, isCoach: true })), [403]);
   await expectStatus('client can read assigned physical tests',
     await call('GET', `${base}/clients/${clientId}/data/physicalTests`, client.idToken), [200]);
   await expectStatus('client cannot change coach-controlled physical tests',

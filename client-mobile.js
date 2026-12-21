@@ -375,7 +375,6 @@ function renderClientSwipeWorkout(sessionParams, exercises) {
     focus: cycle?.focus || '',
     originTab,
     carouselIndex: 0,
-    circuitLaps: 1,
     isCircuit: sessionParams.mode !== 'classic',
     isDesktop: !window._clientAppPreviewMode && window.matchMedia?.('(min-width: 900px)').matches
   };
@@ -821,9 +820,6 @@ function clientMobileSelectCircuitExercise(index, spinDirection = '', snapRotati
   }
   const target = Math.max(0, Math.min(Number(index), _clientSwipeWorkout?.groups?.length - 1));
   if (!Number.isFinite(target) || target === _clientSwipeWorkout?.index) return;
-  if (_clientSwipeWorkout.index === _clientSwipeWorkout.groups.length - 1 && target === 0) {
-    _clientSwipeWorkout.circuitLaps = Math.max(1, Number(_clientSwipeWorkout.circuitLaps) || 1) + 1;
-  }
   const forward = target > _clientSwipeWorkout.index ||
     (_clientSwipeWorkout.index === _clientSwipeWorkout.groups.length - 1 && target === 0);
   const direction = spinDirection || (forward ? 'clockwise' : 'counterclockwise');
@@ -839,8 +835,16 @@ function _renderClientCircuitWheel(activeIndex) {
   const groups = _clientSwipeWorkout.groups;
   const count = groups.length;
   const step = 360 / count;
+  const rounds = Math.max(1, Number.parseInt(_clientSwipeWorkout.session?.tours, 10) || 3);
   const directionClass = _clientSwipeWorkout.circuitSpin === 'clockwise' ? 'is-clockwise'
     : _clientSwipeWorkout.circuitSpin === 'counterclockwise' ? 'is-counterclockwise' : '';
+  const arrows = groups.map((_, index) => {
+    const angle = (activeIndex - index - 0.5) * step;
+    const radians = angle * Math.PI / 180;
+    const x = 50 + 43 * Math.sin(radians);
+    const y = 50 - 43 * Math.cos(radians);
+    return `<path transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) rotate(${angle.toFixed(2)})" d="M0 0 -6 -3.5 -6 3.5Z"></path>`;
+  }).join('');
   const nodes = groups.map((item, index) => {
     const exercise = item.type === 'superset' ? item.items[0]?.ex : item.ex;
     const angle = (activeIndex - index) * step;
@@ -862,12 +866,10 @@ function _renderClientCircuitWheel(activeIndex) {
   const elapsed = timer.elapsedMs + (timer.running ? Date.now() - timer.startedAt : 0);
   return `<div class="client-circuit-wheel ${directionClass}" style="--circuit-step:${step}deg;--circuit-snap-start:${Number(_clientSwipeWorkout.circuitSnapRotation) || 0}deg" aria-label="Roue des exercices du circuit">
     <div class="client-circuit-orbit" aria-hidden="true"></div>
-    <svg class="client-circuit-direction-arrows" viewBox="0 0 100 100" aria-hidden="true">
-      <path d="M53 16 46 12 46 20Z M84 53 88 46 80 46Z M47 84 54 88 54 80Z M16 47 12 54 20 54Z"></path>
-    </svg>
+    <svg class="client-circuit-direction-arrows" viewBox="0 0 100 100" aria-hidden="true">${arrows}</svg>
     ${nodes}
     <div class="client-circuit-clock">
-      <small>TOUR</small><strong class="client-circuit-lap" data-circuit-lap>${Number(_clientSwipeWorkout.circuitLaps) || 1}</strong>
+      <small>${rounds === 1 ? 'TOUR' : 'TOURS'} À FAIRE</small><strong>${rounds}</strong>
       <span class="client-circuit-clock-time" data-circuit-clock>${_clientFormatClock(elapsed)}</span>
       <button type="button" data-circuit-clock-toggle onclick="clientMobileCircuitTimerToggle()">${timer.running ? 'Pause' : timer.elapsedMs ? 'Reprendre' : 'Démarrer'}</button>
       <button type="button" class="client-circuit-clock-reset" onclick="clientMobileCircuitTimerReset()">Réinitialiser</button>

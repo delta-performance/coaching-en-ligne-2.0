@@ -6,6 +6,9 @@ const firebaseConfig = {
   messagingSenderId: "335271116250",
   appId: "1:335271116250:web:f8a26e13f1e248a42814e3"
 };
+window.deltaFirebaseConfig = firebaseConfig;
+// Firebase Messaging uses its project default VAPID key unless one is provided here.
+window.DELTA_FCM_VAPID_KEY = '';
 firebase.initializeApp(firebaseConfig);
 const _auth = typeof firebase.auth === 'function' ? firebase.auth() : null;
 const _db = firebase.firestore();

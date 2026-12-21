@@ -270,6 +270,23 @@ service cloud.firestore {
           && request.auth.token.get('auth_time', 0) > request.time.toMillis() / 1000 - 300
         );
 
+      match /notificationTokens/{subscriptionId} {
+        allow read: if false;
+        allow create, update: if ownsClient(appId, clientId)
+          && subscriptionId.matches('[A-Za-z0-9_-]{1,100}')
+          && request.resource.data.keys().hasOnly(['token', 'uid', 'updatedAt'])
+          && request.resource.data.keys().hasAll(['token', 'uid', 'updatedAt'])
+          && request.resource.data.token is string
+          && request.resource.data.token.size() > 0
+          && request.resource.data.token.size() <= 4096
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.updatedAt is string
+          && request.resource.data.updatedAt.size() <= 40
+          && (resource == null || resource.data.get('uid', '') == request.auth.uid);
+        allow delete: if ownsClient(appId, clientId)
+          && resource.data.get('uid', '') == request.auth.uid;
+      }
+
       match /data/{dataId} {
         allow read: if canReadClient(appId, clientId);
         allow write: if canWriteClientData(appId, clientId)

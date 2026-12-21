@@ -186,6 +186,9 @@ async function loadClientData(clientId) {
       });
     }
     
+    if (typeof initClientTestNotifications === 'function' && !currentUser?.isCoach) {
+      initClientTestNotifications(clientId);
+    }
     console.log('loadClientData completed successfully');
   } catch(e) { 
     console.error('loadClientData error:', e); 
@@ -196,6 +199,7 @@ async function loadClientData(clientId) {
 function stopClientDataListeners() {
   if (unsubClientUnlock) { unsubClientUnlock(); unsubClientUnlock = null; }
   if (unsubBaseProgram) { unsubBaseProgram(); unsubBaseProgram = null; }
+  if (typeof stopClientTestNotifications === 'function') stopClientTestNotifications();
 }
 
 async function saveClientProgram(clientId) {

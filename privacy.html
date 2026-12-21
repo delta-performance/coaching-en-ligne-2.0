@@ -40,6 +40,7 @@
     <section>
       <h2>Données traitées et finalités</h2>
       <p>Selon les fonctionnalités utilisées, DELTA peut traiter les informations de profil et de contact, les programmes et séances, les performances et résultats de tests physiques, les points de bien-être auto-déclarés avant une séance, le poids, les mensurations, les photos de suivi, les données nutritionnelles, les échanges de messagerie, les documents associés au coaching et les réponses aux questionnaires.</p>
+      <p>Si un client active les notifications, l’application enregistre un jeton technique associé à son appareil pour lui signaler l’arrivée d’un message de son coach. Le client peut désactiver ces notifications dans les paramètres de l’application ; l’autorisation système peut aussi être retirée dans les réglages du navigateur ou de l’appareil.</p>
       <p>Ces données servent à fournir l’espace de coaching, suivre les entraînements et la progression, communiquer avec le coach et gérer le compte. Les bases légales applicables à chaque finalité restent à déterminer avec le responsable.</p>
       <p>Les points de bien-être pré-séance et les réponses signalées comme sensibles ne sont enregistrés qu’après une action explicite de partage. Cette interface ne remplace pas la validation juridique des finalités, de la base légale, du consentement, des accès et des durées de conservation.</p>
     </section>
@@ -47,6 +48,7 @@
     <section>
       <h2>Hébergement et destinataires</h2>
       <p>L’application utilise Firebase Authentication et Cloud Firestore. La région d’hébergement, les sous-traitants et les éventuels transferts hors Espace économique européen doivent être vérifiés et indiqués avant publication.</p>
+      <p>Les notifications push utilisent Firebase Cloud Messaging pour acheminer les alertes vers les appareils ayant accepté cette fonctionnalité. Leur activation reste facultative.</p>
       <p>Une fonctionnalité de reconnaissance nutritionnelle fonctionne localement dans le navigateur après le chargement de bibliothèques et d’un modèle tiers. Les traitements Gemini et les autres services connectés doivent être recensés et confirmés par le responsable.</p>
     </section>
 

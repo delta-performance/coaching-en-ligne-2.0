@@ -247,8 +247,9 @@ function syncEditor() {
   if (titleEl) titleEl.value = sp.energetic?.title || '';
   if (durationEl) durationEl.value = sp.energetic?.durationMin || '';
   sessionTypeChanged('ed');
-  setSessMode(sp.mode||'circuit', false);
+  setSessMode(sp.mode||'circuit', false, false);
   editorExos = JSON.parse(JSON.stringify(getSessEx(c, sess)));
+  if ((sp.mode || 'circuit') === 'circuit') syncEditorCircuitRounds({ onlyMissing: true });
   collapsedEditorBlocks.clear();
   editorBlocks = normalizeEditorBlocks(sp.blocks, editorExos);
   edDropdownState = {};
@@ -267,6 +268,11 @@ function bindWorkoutEditorDirtyListeners() {
     ['input', 'change'].forEach(eventName => element.addEventListener(eventName, () => {
       if (typeof markEditorDirty === 'function') markEditorDirty();
     }));
+  });
+  document.getElementById('ed-tours')?.addEventListener('input', () => {
+    if (currentSessMode !== 'circuit') return;
+    syncEditorCircuitRounds();
+    renderEditorExos();
   });
   window._workoutEditorDirtyListenersBound = true;
 }
@@ -301,7 +307,8 @@ function readWorkoutConfig() {
   return Object.fromEntries(Object.entries(values).filter(([, value]) => value !== '' && value != null));
 }
 
-function setSessMode(mode, save=false) {
+function setSessMode(mode, save=false, syncRounds=true) {
+  const modeChanged = currentSessMode !== mode;
   currentSessMode = mode;
   const isCircuit = mode === 'circuit';
   const cbtn = document.getElementById('mode-circuit-btn');
@@ -310,6 +317,8 @@ function setSessMode(mode, save=false) {
   if (kbtn) { kbtn.style.borderColor=!isCircuit?'rgba(59,130,246,.5)':'var(--border)'; kbtn.style.background=!isCircuit?'rgba(59,130,246,.15)':'var(--surface)'; kbtn.style.color=!isCircuit?'#60a5fa':'var(--muted)'; }
   const gp = document.getElementById('ed-circuit-global');
   if (gp) gp.style.display = isCircuit ? 'flex' : 'none';
+  if (isCircuit && syncRounds) syncEditorCircuitRounds();
+  if (syncRounds && modeChanged && typeof markEditorDirty === 'function') markEditorDirty();
   if (save) {
     const cId = getEdCycleId();
     const sess = getEdSess();
@@ -330,6 +339,17 @@ function setSessMode(mode, save=false) {
     if (idx !== -1) { const s = clientProgram[idx].sessions[sess]; if (s && !Array.isArray(s)) s.mode = mode; }
   }
   renderEditorExos();
+}
+
+function syncEditorCircuitRounds({ onlyMissing = false } = {}) {
+  const rounds = Math.max(1, Number.parseInt(document.getElementById('ed-tours')?.value, 10) || 3);
+  let changed = false;
+  editorExos.forEach(exercise => {
+    if (!exercise || (onlyMissing && String(exercise.sets || '').trim())) return;
+    if (String(exercise.sets || '') !== String(rounds)) changed = true;
+    exercise.sets = String(rounds);
+  });
+  if (changed && typeof markEditorDirty === 'function') markEditorDirty();
 }
 
 function renderEditorExos() {
@@ -1007,6 +1027,7 @@ function addExEditor(blockId) {
   const newIndex = editorExos.length;
   collapsedEditorBlocks.delete(targetBlockId);
   editorExos.push({ name:'', desc:'', video:'', photo:'', reps:'', tst:'', sets:'', restSet:'', restEx:'', rpeTarget:'', comment:'', superset:false, exType:'musculaire', blockId:targetBlockId });
+  if (currentSessMode === 'circuit') syncEditorCircuitRounds({ onlyMissing: true });
   if (typeof markEditorDirty === 'function') markEditorDirty();
   renderEditorExos();
   setTimeout(() => {

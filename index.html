@@ -7,7 +7,7 @@
 <link rel="icon" type="image/jpeg" href="Source%20de%20donne%CC%81es/LOGO%20DELTA%202023.jpg?v=523f951e41ee">
 <link rel="manifest" href="manifest.json?v=0c06a06c7f7a">
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=e71ccd590474">
-<link rel="stylesheet" href="client-mobile.css?v=a785ee3182be">
+<link rel="stylesheet" href="client-mobile.css?v=6523b2aa5e68">
 <meta name="theme-color" content="#080c12">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -18,7 +18,8 @@
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
-<script src="firebase-init.js?v=260466cfc5b5"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-messaging-compat.js"></script>
+<script src="firebase-init.js?v=4214d6295242"></script>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,400;0,700;0,900;1,400;1,700;1,900&family=Barlow:wght@300;400;500;600&display=swap');
 /* ── DARK MODE (défaut) ── */
@@ -949,7 +950,7 @@ select.inp option{background:var(--surface);}
         <!-- Onglets client -->
         <div id="client-desktop-tabs" style="display:flex;gap:.5rem;margin-bottom:1.5rem;border-bottom:1px solid var(--border);padding-bottom:0">
           <button id="ctab-programme" onclick="switchClientTab('programme')" class="sub-tab-pill on" style="font-size:.75rem">Programme</button>
-          <button id="ctab-tracking" onclick="switchClientTab('tracking')" class="sub-tab-pill off" style="font-size:.75rem">Suivi</button>
+          <button id="ctab-tracking" onclick="switchClientTab('tracking')" class="sub-tab-pill off" style="font-size:.75rem">Tests & suivi <b id="client-tests-badge" class="delta-test-badge" hidden></b></button>
           <button id="ctab-nutrition" onclick="switchClientTab('nutrition')" class="sub-tab-pill off" style="font-size:.75rem">Nutrition</button>
           <button id="ctab-documents" onclick="switchClientTab('documents')" class="sub-tab-pill off" style="font-size:.75rem">Mes Documents</button>
           <button id="ctab-settings" onclick="switchClientTab('settings')" class="sub-tab-pill off" style="font-size:.75rem">Paramètres</button>
@@ -1016,6 +1017,12 @@ select.inp option{background:var(--surface);}
           </section>
         </div>
         <div id="client-tab-settings" class="hidden">
+          <section class="mobile-settings-card" id="client-push-settings">
+            <span class="mobile-eyebrow">MESSAGES DU COACH</span>
+            <h3>Notifications</h3>
+            <p id="client-push-status" aria-live="polite">Préparation des notifications…</p>
+            <button class="btn btn-ghost" id="client-push-action" type="button" onclick="toggleClientNotifications()">Activer les notifications</button>
+          </section>
           <section class="mobile-settings-card">
             <span class="mobile-eyebrow">APPARENCE</span>
             <h3>Thème</h3>
@@ -1070,7 +1077,7 @@ select.inp option{background:var(--surface);}
           <span class="client-bottom-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 3v6m-3-6v4a3 3 0 0 0 6 0V3M7 10v11M16 3c-2 2-2 5-2 8h4V3m-2 8v10"/></svg></span><span>Nutrition</span>
         </button>
         <button type="button" data-client-bottom-tab="tracking" onclick="switchClientTab('tracking')">
-          <span class="client-bottom-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 19V5m0 14h17M7 15l4-4 3 2 5-7"/><circle cx="7" cy="15" r="1"/><circle cx="11" cy="11" r="1"/><circle cx="14" cy="13" r="1"/></svg></span><span>Tests & suivi</span>
+          <span class="client-bottom-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 19V5m0 14h17M7 15l4-4 3 2 5-7"/><circle cx="7" cy="15" r="1"/><circle cx="11" cy="11" r="1"/><circle cx="14" cy="13" r="1"/></svg></span><span>Tests & suivi</span><b id="client-tests-mobile-badge" class="delta-test-badge" hidden></b>
         </button>
       </nav>
       <!-- DETAIL -->
@@ -2266,8 +2273,9 @@ select.inp option{background:var(--surface);}
 <!-- Scripts (ordre important) -->
 <script src="state.js?v=ec6d960a4e0b"></script>
 <script src="utils.js?v=22a6d5f31b32"></script>
-<script src="auth.js?v=4d2c9fdad445"></script>
-<script src="client.js?v=7b5cfe9c8814"></script>
+<script src="client-notifications.js?v=81e4e11541d9"></script>
+<script src="auth.js?v=808f40618811"></script>
+<script src="client.js?v=e18ddccac96b"></script>
 <script src="client-equipment.js?v=940acb0dfb7d"></script>
 <script src="client-workout.js?v=a9ef9f81d13d"></script>
 <script src="client-tracking.js?v=9cfe62dbe094"></script>
@@ -2275,14 +2283,14 @@ select.inp option{background:var(--surface);}
 <script src="coach-cycles.js?v=b764fc46c186"></script>
 <script src="coach-cycles-hierarchy.js?v=99d5ee9acad8"></script>
 <script src="coach-planning.js?v=213f3cbd2ee6"></script>
-<script src="coach-editor.js?v=61bc1c6aa773"></script>
+<script src="coach-editor.js?v=167eb97b1c10"></script>
 <script src="energetic-field.js?v=19f6f4c8429e"></script>
 <script src="gemini-coach.js?v=4fa9c69ec71f"></script>
 <script src="rugby-import.js?v=34f70e55b2ca"></script>
 <script src="coach-visu.js?v=21b7f4e54ca2"></script>
 <script src="coach-profiles.js?v=8397ab4d6fc7"></script>
 <script src="coach-extras.js?v=b19388cb54cf"></script>
-<script src="nutrition.js?v=c53054eb5ff6"></script>
+<script src="nutrition.js?v=145ab5e240e5"></script>
 <script src="coach-database.js?v=4004e82875dd"></script>
 <!-- Modal add base program -->
 <div id="modal-add-baseprogram" class="modal-bg hidden">
@@ -2316,6 +2324,8 @@ select.inp option{background:var(--surface);}
 <script src="transfer.js?v=cc62bccc0c89"></script>
 <script src="client-data.js?v=80415ea9159b"></script>
 <script src="client-assessments.js?v=2f527e73ed35"></script>
+<script src="tests-catalog.js?v=78001fe212bd"></script>
+<script src="client-tests-module.js?v=1dc9d028da8e"></script>
 
 <!-- Modal assigner client à programme de base -->
 <div id="modal-assign-client-bp" class="modal-bg hidden">
@@ -2333,6 +2343,6 @@ select.inp option{background:var(--surface);}
 </div>
 
 <script src="pwa.js?v=ecd794cc9afa"></script>
-<script src="client-mobile.js?v=ba21febdd804"></script>
+<script src="client-mobile.js?v=b4214d5d4306"></script>
 </body>
 </html>

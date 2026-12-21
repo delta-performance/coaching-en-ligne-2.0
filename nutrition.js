@@ -13,12 +13,13 @@ let _nutritionFoodItemsPromise = null;
 let _nutritionFoodSearchResults = [];
 let _nutritionFoodSearchIndex = -1;
 let _nutritionFoodSearchRequest = 0;
+let _nutritionMealDraftItems = [];
 let _nutritionSegmenter = null;
 let _nutritionSegmenterPromise = null;
 let _nutritionBarcodeStream = null;
 let _nutritionBarcodeFrame = 0;
 let _nutritionBarcodeDetector = null;
-let _nutritionZXingControls = null;
+let _nutritionZXingReader = null;
 let _nutritionBarcodeLoopBusy = false;
 let _nutritionBarcodeLastScanAt = 0;
 let _nutritionBarcodeNativeFailures = 0;
@@ -331,31 +332,45 @@ function renderClientNutrition() {
         </label>
         <label style="font-size:.68rem;color:var(--muted)">Ingrédient de base
           <input id="nutrition-food" class="inp" maxlength="120" placeholder="Ex. poulet, riz cru, pâte à pizza" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="nutrition-food-suggestions" aria-expanded="false" oninput="nutritionSearchFoodInput()" onkeydown="nutritionFoodSearchKeydown(event)" onblur="setTimeout(nutritionHideFoodSuggestions,150)" style="margin-top:.3rem">
-          <span style="display:block;margin-top:.25rem;font-size:.58rem">Base Ciqual ANSES · sélectionne un aliment pour remplir automatiquement ses macros / 100 g.</span>
+          <span style="display:block;margin-top:.25rem;font-size:.58rem">Base Ciqual ANSES · choisis un aliment pour l’ajouter, puis saisis sa quantité.</span>
           <div id="nutrition-food-suggestions" class="nutrition-food-suggestions hidden" role="listbox" aria-label="Aliments correspondants"></div>
           <span id="nutrition-food-search-status" class="nutrition-food-search-status" role="status" aria-live="polite"></span>
         </label>
       </div>
       <div style="display:flex;gap:.55rem;align-items:flex-end;flex-wrap:wrap;margin-top:.8rem">
-        <label style="font-size:.68rem;color:var(--muted);flex:1;min-width:190px">Code-barres
+        <label style="font-size:.68rem;color:var(--muted);flex:1;min-width:150px">Code-barres
           <input id="nutrition-barcode" class="inp" inputmode="numeric" autocomplete="off" placeholder="Saisir le code" style="margin-top:.3rem">
         </label>
         <button class="btn btn-ghost btn-sm" type="button" onclick="nutritionLookupBarcode()">Rechercher</button>
+        <button class="btn btn-ghost btn-sm" type="button" onclick="nutritionStartBarcodeScanner()">Scanner</button>
         <button class="btn btn-ghost btn-sm" type="button" onclick="document.getElementById('nutrition-barcode-photo').click()">Photo du code</button>
         <input id="nutrition-barcode-photo" type="file" accept="image/*" capture="environment" class="hidden" onchange="nutritionDecodeBarcodePhoto(this.files?.[0])">
       </div>
       <p style="font-size:.62rem;color:var(--muted);margin-top:.35rem">Catalogue Open Food Facts. Si le produit est absent, renseigne les valeurs de l’étiquette ci-dessous.</p>
 
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:.65rem;margin-top:1rem">
-        <label style="font-size:.66rem;color:var(--muted)">Quantité consommée (g)<input id="nutrition-grams" class="inp" type="number" min="0.1" max="10000" step="1" value="100" oninput="nutritionUpdatePreview()" style="margin-top:.3rem"></label>
-        <label style="font-size:.66rem;color:var(--muted)">kcal / 100 g<input id="nutrition-kcal-100" class="inp" type="number" min="0" max="1000" step="0.1" oninput="nutritionUpdatePreview()" style="margin-top:.3rem"></label>
-        <label style="font-size:.66rem;color:var(--muted)">Protéines / 100 g<input id="nutrition-protein-100" class="inp" type="number" min="0" max="100" step="0.1" oninput="nutritionUpdatePreview()" style="margin-top:.3rem"></label>
-        <label style="font-size:.66rem;color:var(--muted)">Glucides / 100 g<input id="nutrition-carbs-100" class="inp" type="number" min="0" max="100" step="0.1" oninput="nutritionUpdatePreview()" style="margin-top:.3rem"></label>
-        <label style="font-size:.66rem;color:var(--muted)">Lipides / 100 g<input id="nutrition-fat-100" class="inp" type="number" min="0" max="100" step="0.1" oninput="nutritionUpdatePreview()" style="margin-top:.3rem"></label>
-      </div>
-      <div id="nutrition-entry-preview" style="font-size:.72rem;color:var(--muted);margin-top:.75rem">Renseigne les valeurs nutritionnelles pour voir le calcul de ta portion.</div>
+      <details id="nutrition-manual-values" class="nutrition-manual-values">
+        <summary>Produit absent ? Ajouter les valeurs de l’étiquette</summary>
+        <div class="nutrition-manual-fields">
+          <label>Quantité (g)<input id="nutrition-grams" class="inp" type="number" min="0.1" max="10000" step="1" value="100" oninput="nutritionUpdatePreview()"></label>
+          <label>kcal / 100 g<input id="nutrition-kcal-100" class="inp" type="number" min="0" max="1000" step="0.1" oninput="nutritionUpdatePreview()"></label>
+          <label>Protéines / 100 g<input id="nutrition-protein-100" class="inp" type="number" min="0" max="100" step="0.1" oninput="nutritionUpdatePreview()"></label>
+          <label>Glucides / 100 g<input id="nutrition-carbs-100" class="inp" type="number" min="0" max="100" step="0.1" oninput="nutritionUpdatePreview()"></label>
+          <label>Lipides / 100 g<input id="nutrition-fat-100" class="inp" type="number" min="0" max="100" step="0.1" oninput="nutritionUpdatePreview()"></label>
+        </div>
+        <div id="nutrition-entry-preview">Renseigne les valeurs de l’étiquette pour calculer la portion.</div>
+        <button id="nutrition-add-current-button" class="btn btn-ghost btn-sm" type="button" onclick="nutritionAddCurrentFoodToMeal()">Ajouter cet aliment au repas</button>
+      </details>
+
+      <section id="nutrition-meal-draft" class="nutrition-meal-draft" aria-label="Repas en cours">
+        <header><div><h5>Repas en cours</h5><p id="nutrition-meal-draft-count">Choisis un aliment pour commencer.</p></div>
+          <button id="nutrition-clear-meal-draft" class="btn btn-ghost btn-sm hidden" type="button" onclick="nutritionClearMealDraft()">Vider</button>
+        </header>
+        <div id="nutrition-meal-draft-list"></div>
+        <div id="nutrition-meal-draft-total" class="nutrition-meal-draft-total"></div>
+        <button id="nutrition-save-meal-button" class="btn btn-primary" type="button" onclick="nutritionSaveMealDraft()" disabled>Enregistrer le repas</button>
+      </section>
       <div style="display:flex;gap:.6rem;flex-wrap:wrap;margin-top:1rem">
-        <button id="nutrition-save-button" class="btn btn-primary" type="button" onclick="nutritionSaveEntry()">Ajouter au journal</button>
+        <button id="nutrition-save-button" class="btn btn-primary hidden" type="button" onclick="nutritionSaveEntry()">Enregistrer les changements</button>
         <button id="nutrition-cancel-edit" class="btn btn-ghost hidden" type="button" onclick="nutritionResetForm()">Annuler la modification</button>
       </div>
     </div>
@@ -363,7 +378,7 @@ function renderClientNutrition() {
     <div class="card" style="padding:1.25rem">
       <h4 style="font-family:'Barlow Condensed',sans-serif;font-size:1.1rem;font-weight:900;text-transform:uppercase">Photo du repas — analyse sur cet appareil</h4>
       <p style="font-size:.7rem;color:var(--muted);margin:.35rem 0 .8rem">Le scan reste temporaire sur cet appareil : il n’ajoute rien au journal et n’enregistre pas la photo. Seul le bouton explicite « Confirmer et ajouter ce repas » transmet les aliments choisis. Le modèle repère de grandes familles, pas les ingrédients exacts ni les grammes; vérifie tout avant d’ajouter. La première utilisation télécharge le modèle local (environ 10 Mo).</p>
-      <input id="nutrition-meal-photo" type="file" accept="image/*" capture="environment" onchange="nutritionPreviewMealPhoto(this.files?.[0])" style="max-width:100%">
+        <input id="nutrition-meal-photo" type="file" accept="image/*" capture="environment" onchange="nutritionPreviewMealPhoto(this.files?.[0])" style="max-width:100%">
       <div id="nutrition-photo-preview" style="margin-top:.65rem"></div>
       <button id="nutrition-photo-analyze-button" class="btn btn-ghost btn-sm" type="button" onclick="nutritionAnalyzeMealPhoto()" style="margin-top:.7rem">Repérer les aliments sur la photo</button>
       <button type="button" class="btn btn-ghost btn-sm" onclick="nutritionClearPhotoAnalysis()" style="margin-top:.7rem">Effacer le scan</button>
@@ -375,8 +390,10 @@ function renderClientNutrition() {
     <div>
       <h4 style="font-family:'Barlow Condensed',sans-serif;font-size:1.1rem;font-weight:900;text-transform:uppercase;margin-bottom:.5rem">Repas de la journée</h4>
       <div id="nutrition-day-entries"></div>
-    </div>
+      </div>
   </div>`;
+  nutritionHideFoodSuggestions();
+  nutritionRenderMealDraft();
   loadClientNutritionEntries();
 }
 
@@ -474,7 +491,13 @@ function nutritionResetForm() {
   _nutritionFoodSearchIndex = -1;
   nutritionHideFoodSuggestions();
   const save = document.getElementById('nutrition-save-button');
-  if (save) save.textContent = 'Ajouter au journal';
+  if (save) {
+    save.textContent = 'Enregistrer les changements';
+    save.classList.add('hidden');
+  }
+  document.getElementById('nutrition-add-current-button')?.classList.remove('hidden');
+  const manualValues = document.getElementById('nutrition-manual-values');
+  if (manualValues) manualValues.open = false;
   document.getElementById('nutrition-form-title').textContent = 'Ajouter un ingrédient';
   document.getElementById('nutrition-cancel-edit')?.classList.add('hidden');
   _nutritionEntrySource = 'manual';
@@ -493,7 +516,11 @@ function nutritionEditEntry(id) {
   document.getElementById('nutrition-protein-100').value = entry.proteinPer100;
   document.getElementById('nutrition-carbs-100').value = entry.carbsPer100;
   document.getElementById('nutrition-fat-100').value = entry.fatPer100;
+  const manualValues = document.getElementById('nutrition-manual-values');
+  if (manualValues) manualValues.open = true;
+  document.getElementById('nutrition-add-current-button')?.classList.add('hidden');
   document.getElementById('nutrition-form-title').textContent = 'Modifier un aliment';
+  document.getElementById('nutrition-save-button').classList.remove('hidden');
   document.getElementById('nutrition-save-button').textContent = 'Enregistrer les changements';
   document.getElementById('nutrition-cancel-edit').classList.remove('hidden');
   _nutritionEntrySource = entry.source || 'manual';
@@ -502,6 +529,11 @@ function nutritionEditEntry(id) {
 }
 
 async function nutritionSaveEntry() {
+  const entryId = document.getElementById('nutrition-entry-id')?.value;
+  if (!entryId) {
+    nutritionAddCurrentFoodToMeal();
+    return;
+  }
   const clientId = nutritionClientId();
   if (!clientId || currentUser?.isCoach) return;
   const food = document.getElementById('nutrition-food')?.value.trim();
@@ -518,7 +550,6 @@ async function nutritionSaveEntry() {
     return;
   }
   const date = document.getElementById('nutrition-date')?.value || nutritionLocalDate();
-  const entryId = document.getElementById('nutrition-entry-id')?.value;
   const scale = grams / 100;
   const actorId = nutritionActorId();
   const entry = {
@@ -551,6 +582,212 @@ async function nutritionSaveEntry() {
   } catch (error) {
     console.error('Enregistrement nutritionnel impossible', error);
     toast('Enregistrement impossible. Vérifie les règles Firestore.', 'e');
+  }
+}
+
+function nutritionAddCurrentFoodToMeal() {
+  const food = document.getElementById('nutrition-food')?.value.trim();
+  const grams = document.getElementById('nutrition-grams')?.value || '';
+  const values = ['nutrition-kcal-100', 'nutrition-protein-100', 'nutrition-carbs-100', 'nutrition-fat-100']
+    .map(id => document.getElementById(id)?.value ?? '');
+  const nutrients = values.map(Number);
+  if (!food || !(Number(grams) > 0 && Number(grams) <= 10000) ||
+      values.some(value => String(value).trim() === '') ||
+      !nutrients.every(Number.isFinite) || nutrients[0] > 1000 || nutrients.slice(1).some(value => value > 100)) {
+    toast('Renseigne l’aliment, la quantité et les valeurs de l’étiquette.', 'w');
+    return;
+  }
+  nutritionAddMealDraftItem({
+    food,
+    barcode: document.getElementById('nutrition-barcode')?.value.trim() || '',
+    grams: Number(grams),
+    kcalPer100: nutrients[0],
+    proteinPer100: nutrients[1],
+    carbsPer100: nutrients[2],
+    fatPer100: nutrients[3],
+    source: _nutritionEntrySource
+  }, { focusQuantity: false });
+  document.getElementById('nutrition-manual-values').open = false;
+  toast('Aliment ajouté au repas. Tu peux continuer à chercher.', 's');
+}
+
+function nutritionAddMealDraftItem(item, { focusQuantity = true } = {}) {
+  _nutritionMealDraftItems.push({ ...item, grams: item.grams ?? '' });
+  nutritionHideFoodSuggestions();
+  const input = document.getElementById('nutrition-food');
+  if (input) input.value = '';
+  const barcode = document.getElementById('nutrition-barcode');
+  if (barcode) barcode.value = '';
+  ['nutrition-kcal-100', 'nutrition-protein-100', 'nutrition-carbs-100', 'nutrition-fat-100']
+    .forEach(id => { const field = document.getElementById(id); if (field) field.value = ''; });
+  _nutritionEntrySource = 'manual';
+  nutritionRenderMealDraft();
+  if (focusQuantity) {
+    const index = _nutritionMealDraftItems.length - 1;
+    window.setTimeout(() => {
+      const quantity = document.getElementById(`nutrition-meal-draft-grams-${index}`);
+      quantity?.focus({ preventScroll: true });
+      quantity?.select();
+    }, 0);
+  }
+}
+
+function nutritionMealDraftItemTotals(item) {
+  const grams = Number(item.grams);
+  if (!(grams > 0 && grams <= 10000) ||
+      ![item.kcalPer100, item.proteinPer100, item.carbsPer100, item.fatPer100].every(Number.isFinite)) {
+    return { kcal: 0, protein: 0, carbs: 0, fat: 0 };
+  }
+  const ratio = grams / 100;
+  return {
+    kcal: item.kcalPer100 * ratio,
+    protein: item.proteinPer100 * ratio,
+    carbs: item.carbsPer100 * ratio,
+    fat: item.fatPer100 * ratio
+  };
+}
+
+function nutritionMealDraftTotals() {
+  return _nutritionMealDraftItems.reduce((sum, item) => {
+    const itemTotals = nutritionMealDraftItemTotals(item);
+    sum.kcal += itemTotals.kcal;
+    sum.protein += itemTotals.protein;
+    sum.carbs += itemTotals.carbs;
+    sum.fat += itemTotals.fat;
+    return sum;
+  }, { kcal: 0, protein: 0, carbs: 0, fat: 0 });
+}
+
+function nutritionMealDraftSummaryText() {
+  const totals = nutritionMealDraftTotals();
+  const complete = _nutritionMealDraftItems.length > 0 && _nutritionMealDraftItems.every(nutritionMealDraftItemIsComplete);
+  const prefix = complete ? 'TOTAL DU REPAS' : 'TOTAL PARTIEL';
+  const suffix = complete ? '' : ' · complète les quantités';
+  return `${prefix} · ${nutritionFormat(totals.kcal)} kcal · P ${nutritionFormat(totals.protein)} g · G ${nutritionFormat(totals.carbs)} g · L ${nutritionFormat(totals.fat)} g${suffix}`;
+}
+
+function nutritionMealDraftItemMetrics(item) {
+  const grams = Number(item.grams);
+  if (!(grams > 0 && grams <= 10000)) return 'Saisis la quantité pour calculer les macros.';
+  const totals = nutritionMealDraftItemTotals(item);
+  return `${nutritionFormat(totals.kcal)} kcal · P ${nutritionFormat(totals.protein)} g · G ${nutritionFormat(totals.carbs)} g · L ${nutritionFormat(totals.fat)} g`;
+}
+
+function nutritionMealDraftItemIsComplete(item) {
+  const grams = Number(item.grams);
+  const values = [item.kcalPer100, item.proteinPer100, item.carbsPer100, item.fatPer100];
+  return grams > 0 && grams <= 10000 &&
+    values.every(Number.isFinite) && item.kcalPer100 >= 0 && item.kcalPer100 <= 1000 &&
+    [item.proteinPer100, item.carbsPer100, item.fatPer100].every(value => value >= 0 && value <= 100);
+}
+
+function nutritionRenderMealDraft() {
+  const list = document.getElementById('nutrition-meal-draft-list');
+  const count = document.getElementById('nutrition-meal-draft-count');
+  const total = document.getElementById('nutrition-meal-draft-total');
+  const save = document.getElementById('nutrition-save-meal-button');
+  const clear = document.getElementById('nutrition-clear-meal-draft');
+  if (!list || !count || !total || !save) return;
+  const items = _nutritionMealDraftItems;
+  count.textContent = items.length
+    ? `${items.length} ingrédient${items.length > 1 ? 's' : ''} · entre les quantités dans les lignes`
+    : 'Choisis un aliment pour commencer.';
+  if (clear) clear.classList.toggle('hidden', !items.length);
+  list.innerHTML = items.map((item, index) => `
+    <article class="nutrition-meal-draft-item" data-index="${index}">
+      <div class="nutrition-meal-draft-item-heading">
+        <strong>${h(item.food)}</strong>
+        <button type="button" class="nutrition-meal-draft-remove" aria-label="Retirer ${h(item.food)}" onclick="nutritionRemoveMealDraftItem(${index})">×</button>
+      </div>
+      <div class="nutrition-meal-draft-item-details">
+        <label>Quantité (g)
+          <input id="nutrition-meal-draft-grams-${index}" class="inp" type="number" min="0.1" max="10000" step="1" inputmode="decimal" placeholder="ex. 150" value="${h(item.grams)}" oninput="nutritionUpdateMealDraftQuantity(${index},this.value)">
+        </label>
+        <span id="nutrition-meal-draft-metrics-${index}" class="nutrition-meal-draft-item-metrics">${nutritionMealDraftItemMetrics(item)}</span>
+      </div>
+    </article>`).join('');
+  const complete = items.length > 0 && items.every(nutritionMealDraftItemIsComplete);
+  save.disabled = !complete;
+  total.textContent = items.length ? nutritionMealDraftSummaryText() : '';
+}
+
+function nutritionUpdateMealDraftQuantity(index, value) {
+  const item = _nutritionMealDraftItems[index];
+  if (!item) return;
+  item.grams = value;
+  const metrics = document.getElementById(`nutrition-meal-draft-metrics-${index}`);
+  if (metrics) metrics.textContent = nutritionMealDraftItemMetrics(item);
+  const items = _nutritionMealDraftItems;
+  const save = document.getElementById('nutrition-save-meal-button');
+  if (save) save.disabled = !items.length || !items.every(nutritionMealDraftItemIsComplete);
+  const total = document.getElementById('nutrition-meal-draft-total');
+  if (total) total.textContent = nutritionMealDraftSummaryText();
+}
+
+function nutritionRemoveMealDraftItem(index) {
+  _nutritionMealDraftItems.splice(index, 1);
+  nutritionRenderMealDraft();
+  document.getElementById('nutrition-food')?.focus({ preventScroll: true });
+}
+
+function nutritionClearMealDraft() {
+  _nutritionMealDraftItems = [];
+  nutritionRenderMealDraft();
+  document.getElementById('nutrition-food')?.focus({ preventScroll: true });
+}
+
+async function nutritionSaveMealDraft() {
+  const clientId = nutritionClientId();
+  const items = _nutritionMealDraftItems;
+  if (!clientId || currentUser?.isCoach || !items.length) return;
+  if (!items.every(nutritionMealDraftItemIsComplete)) {
+    toast('Vérifie les quantités et les macros de chaque ingrédient avant d’enregistrer.', 'w');
+    return;
+  }
+  const date = document.getElementById('nutrition-date')?.value || nutritionLocalDate();
+  const meal = document.getElementById('nutrition-meal')?.value || 'snack';
+  const batch = window.fdb.writeBatch(window.db);
+  const updatedAt = new Date().toISOString();
+  const actorId = nutritionActorId();
+  items.forEach((item, index) => {
+    const grams = Number(item.grams);
+    const ratio = grams / 100;
+    const entryId = `nutr_${Date.now()}_${Math.random().toString(36).slice(2, 8)}_${index}`;
+    const ref = window.fdb.doc(window.db, 'apps', APP_ID, 'clients', clientId, 'nutritionEntries', entryId);
+    batch.set(ref, {
+      date,
+      meal,
+      food: item.food,
+      barcode: item.barcode || '',
+      grams,
+      kcalPer100: item.kcalPer100,
+      proteinPer100: item.proteinPer100,
+      carbsPer100: item.carbsPer100,
+      fatPer100: item.fatPer100,
+      calories: Math.round(item.kcalPer100 * ratio * 10) / 10,
+      protein: Math.round(item.proteinPer100 * ratio * 10) / 10,
+      carbs: Math.round(item.carbsPer100 * ratio * 10) / 10,
+      fat: Math.round(item.fatPer100 * ratio * 10) / 10,
+      source: item.source || 'manual',
+      ...(item.ciqualCode ? { ciqualCode: item.ciqualCode } : {}),
+      updatedAt,
+      createdAt: updatedAt,
+      ...(actorId ? { updatedBy: actorId } : {})
+    });
+  });
+  try {
+    await batch.commit();
+    const savedMeal = meal;
+    _nutritionMealDraftItems = [];
+    nutritionRenderMealDraft();
+    nutritionResetForm();
+    const mealSelect = document.getElementById('nutrition-meal');
+    if (mealSelect) mealSelect.value = savedMeal;
+    await loadClientNutritionEntries();
+    toast(`Repas enregistré (${items.length} ingrédients).`, 's');
+  } catch (error) {
+    console.error('Enregistrement du repas impossible', error);
+    toast('Repas non enregistré. Vérifie ta connexion puis réessaie.', 'e');
   }
 }
 
@@ -599,7 +836,24 @@ async function nutritionLookupBarcode() {
     document.getElementById('nutrition-fat-100').value = nutrients.fat_100g ?? '';
     _nutritionEntrySource = 'barcode';
     nutritionUpdatePreview();
-    toast('Produit trouvé. Vérifie les informations puis ajoute ta portion.', 's');
+    const values = ['nutrition-kcal-100', 'nutrition-protein-100', 'nutrition-carbs-100', 'nutrition-fat-100']
+      .map(id => document.getElementById(id)?.value ?? '');
+    if (values.every(value => String(value).trim() !== '' && Number.isFinite(Number(value)))) {
+      nutritionAddMealDraftItem({
+        food: name || `Produit ${barcode}`,
+        barcode: product.code || barcode,
+        grams: '',
+        kcalPer100: Number(values[0]),
+        proteinPer100: Number(values[1]),
+        carbsPer100: Number(values[2]),
+        fatPer100: Number(values[3]),
+        source: 'barcode'
+      });
+      toast('Produit ajouté au repas. Saisis sa quantité pour continuer.', 's');
+    } else {
+      document.getElementById('nutrition-manual-values').open = true;
+      toast('Produit trouvé, mais ses macros sont incomplètes. Complète les valeurs de l’étiquette.', 'w');
+    }
   } catch (error) {
     console.error('Recherche code-barres impossible', error);
     toast('Recherche indisponible. Vérifie ta connexion ou saisis les valeurs manuellement.', 'e');
@@ -658,17 +912,30 @@ async function nutritionEnsureZXingReader(status) {
 }
 
 async function nutritionStartZXingVideoReader(video, status) {
-  if (_nutritionZXingControls) return true;
+  if (_nutritionZXingReader) return true;
   if (!await nutritionEnsureZXingReader(status)) {
     if (status) status.textContent = 'Lecteur indisponible. Prends une photo du code ou saisis-le manuellement.';
+    nutritionStopBarcodeCamera();
     return false;
   }
   const reader = new window.ZXing.BrowserMultiFormatReader();
-  _nutritionZXingControls = await reader.decodeFromVideoElement(video, result => {
-    if (result) nutritionUseDetectedBarcode(result.getText());
-  });
-  if (status) status.textContent = 'Caméra active · centre le code dans le cadre.';
-  return true;
+  _nutritionZXingReader = reader;
+  try {
+    // The one-shot method resolves only after a barcode is found; the continuous
+    // method starts scanning immediately and reports each result to the callback.
+    await reader.decodeFromVideoElementContinuously(video, result => {
+      if (result) nutritionUseDetectedBarcode(result.getText());
+    });
+    if (status) status.textContent = 'Scanner prêt · cadre le code-barres bien à plat.';
+    return true;
+  } catch (error) {
+    console.warn('Démarrage du lecteur vidéo code-barres impossible', error);
+    _nutritionZXingReader = null;
+    reader.reset?.();
+    if (status) status.textContent = 'Lecteur vidéo indisponible. Prends une photo du code ou saisis-le manuellement.';
+    nutritionStopBarcodeCamera();
+    return false;
+  }
 }
 
 async function nutritionStartBarcodeScanner() {
@@ -749,10 +1016,12 @@ async function nutritionStartBarcodeScanner() {
     }
     if (!_nutritionBarcodeDetector) {
       if (status) status.textContent = 'Caméra active · chargement du lecteur de codes-barres…';
-      if (!await decoderReady || !await nutritionStartZXingVideoReader(video, status)) {
-        if (status) status.textContent = 'Caméra active, mais lecteur indisponible. Vérifie ta connexion ou prends une photo du code.';
+      if (!await decoderReady) {
+        if (status) status.textContent = 'Lecteur indisponible. Caméra arrêtée : prends une photo du code ou saisis-le manuellement.';
+        nutritionStopBarcodeCamera();
         return;
       }
+      if (!await nutritionStartZXingVideoReader(video, status)) return;
       return;
     }
     if (status) status.textContent = 'Caméra active · centre le code dans le cadre.';
@@ -815,8 +1084,8 @@ async function nutritionUseDetectedBarcode(value) {
 }
 
 function nutritionStopBarcodeCamera() {
-  _nutritionZXingControls?.stop?.();
-  _nutritionZXingControls = null;
+  _nutritionZXingReader?.reset?.();
+  _nutritionZXingReader = null;
   if (_nutritionBarcodeFrame) window.cancelAnimationFrame(_nutritionBarcodeFrame);
   _nutritionBarcodeFrame = 0;
   _nutritionBarcodeStream?.getTracks().forEach(track => track.stop());
@@ -1084,6 +1353,21 @@ async function nutritionSearchFoodInput() {
 function nutritionSelectFood(index) {
   const item = _nutritionFoodSearchResults[index];
   if (!item) return;
+  const editingEntry = document.getElementById('nutrition-entry-id')?.value;
+  if (!editingEntry) {
+    nutritionAddMealDraftItem({
+      food: item.name,
+      barcode: '',
+      grams: '',
+      kcalPer100: Number(item.kcal),
+      proteinPer100: Number(item.protein),
+      carbsPer100: Number(item.carbs),
+      fatPer100: Number(item.fat),
+      source: 'ciqual',
+      ciqualCode: item.code
+    });
+    return;
+  }
   document.getElementById('nutrition-food').value = item.name;
   document.getElementById('nutrition-kcal-100').value = item.kcal;
   document.getElementById('nutrition-protein-100').value = item.protein;
@@ -1093,6 +1377,7 @@ function nutritionSelectFood(index) {
   if (barcode) barcode.value = '';
   _nutritionEntrySource = 'ciqual';
   nutritionHideFoodSuggestions();
+  document.getElementById('nutrition-manual-values').open = true;
   nutritionUpdatePreview();
 }
 
@@ -1125,6 +1410,9 @@ function nutritionFoodSearchKeydown(event) {
 }
 
 function nutritionHideFoodSuggestions() {
+  _nutritionFoodSearchRequest++;
+  _nutritionFoodSearchResults = [];
+  _nutritionFoodSearchIndex = -1;
   const input = document.getElementById('nutrition-food');
   const list = document.getElementById('nutrition-food-suggestions');
   if (list) {
