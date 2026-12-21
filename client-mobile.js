@@ -671,8 +671,15 @@ function _renderClientCircuitWheel(activeIndex) {
     const angle = (activeIndex - index) * step - 90;
     const active = index === activeIndex;
     const nodeSize = Math.max(36, Math.min(84, Math.floor((2 * Math.PI * 88 / count) * 0.72)));
-    const prescription = [exercise?.sets ? `${exercise.sets} séries` : '', exercise?.reps ? `${exercise.reps} reps` : ''].filter(Boolean).join(' · ');
+    const { photo } = _clientExerciseMedia(exercise);
+    const loadUnit = { percent: '%', kg: ' kg', rpe: ' RPE', rir: ' RIR' }[exercise?.loadMode] || '';
+    const prescription = [
+      exercise?.sets ? `${exercise.sets} séries` : '',
+      exercise?.reps ? `${exercise.reps} reps` : '',
+      exercise?.loadValue ? `${exercise.loadValue}${loadUnit}` : ''
+    ].filter(Boolean).join(' · ');
     return `<button type="button" class="client-circuit-node ${active ? 'is-active' : ''}" style="--node-angle:${angle}deg;--node-index:${index};--node-size:${nodeSize}px" aria-current="${active ? 'step' : 'false'}" onclick="clientMobileSelectCircuitExercise(${index})">
+      ${active && photo ? `<img class="client-circuit-node-photo" src="${h(String(photo))}" alt="" onerror="this.remove()">` : ''}
       <b>${String(index + 1).padStart(2, '0')}</b><strong>${h(String(exercise?.name || 'Exercice'))}</strong><small>${h(prescription || 'Voir les paramètres')}</small>
     </button>`;
   }).join('');
@@ -692,26 +699,9 @@ function _renderClientCircuitWheel(activeIndex) {
 function _clientCircuitSlideMarkup(group, index) {
   const item = group.type === 'superset' ? group.items[0] : { ex: group.ex, idx: group.idx };
   const exercise = item.ex;
-  const { photo } = _clientExerciseMedia(exercise);
   const rest = exercise?.restSet || exercise?.restEx || '';
-  const targetUnit = exercise?.loadMode === 'percent' ? '%' : exercise?.loadMode === 'kg' ? ' kg' : '';
-  const metrics = [
-    exercise?.sets ? `<div><small>SÉRIES</small><strong>${h(String(exercise.sets))}</strong></div>` : '',
-    exercise?.reps ? `<div><small>RÉPÉTITIONS</small><strong>${h(String(exercise.reps))}</strong></div>` : '',
-    exercise?.loadValue ? `<div><small>CHARGE CIBLE</small><strong>${h(String(exercise.loadValue))}${targetUnit}</strong></div>` : '',
-    rest ? `<div><small>RÉCUP</small><strong>${h(String(rest))}</strong></div>` : '',
-    exercise?.rpeTarget ? `<div><small>RPE CIBLE</small><strong>${h(String(exercise.rpeTarget))}</strong></div>` : '',
-    exercise?.tst ? `<div><small>TEMPO</small><strong>${h(String(exercise.tst))}</strong></div>` : ''
-  ].filter(Boolean).join('');
   const restTimer = rest ? `<button type="button" data-rest-timer class="client-rest-timer" onclick="clientMobileStartRestTimer(this,${_clientRestSeconds(rest)})">⏱ Lancer la récupération · ${h(String(rest))}</button>` : '';
   return `<div class="client-circuit-layout" data-no-swipe>
-    <header class="client-circuit-active">
-      <div class="client-circuit-hero">
-        ${photo ? `<img src="${h(String(photo))}" alt="${h(String(exercise?.name || 'Exercice'))}" onerror="this.remove()">` : '<span class="client-circuit-photo-fallback">IMAGE EXERCICE</span>'}
-        <div><span class="mobile-eyebrow">EXERCICE ${String(index + 1).padStart(2, '0')} / ${String(_clientSwipeWorkout.groups.length).padStart(2, '0')} · CIRCUIT</span><h2>${h(String(exercise?.name || 'Exercice'))}</h2></div>
-      </div>
-      <div class="client-circuit-metrics">${metrics}</div>
-    </header>
     ${_renderClientCircuitWheel(index)}
     <div class="client-circuit-entry" data-no-swipe>${restTimer}${_clientQuickSetGrid(exercise, item.idx)}</div>
     ${index === _clientSwipeWorkout.groups.length - 1 ? `<button type="button" class="btn btn-primary client-circuit-finish" onclick="transitionClientSwipeSlide(${_clientSwipeWorkout.groups.length},'next')">Terminer le circuit · rapport →</button>` : ''}
@@ -926,7 +916,7 @@ function _attachClientSwipeGestures(stage, currentIndex) {
       const center = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
       const angle = Math.atan2(touch.clientY - center.y, touch.clientX - center.x) * 180 / Math.PI;
       _clientCircuitGestureStart = { wheel: circuitWheel, center, lastAngle: angle, rotation: 0 };
-      _clientSwipeTouchStart = { x: touch.clientX, y: touch.clientY };
+      _clientSwipeTouchStart = { x: touch.clientX, y: touch.clientY, startedAt: performance.now() };
       return;
     }
     if (event.target.closest('[data-no-swipe]')) {
@@ -941,7 +931,8 @@ function _attachClientSwipeGestures(stage, currentIndex) {
     }
     _clientSwipeTouchStart = {
       x: touch.clientX,
-      y: touch.clientY
+      y: touch.clientY,
+      startedAt: performance.now()
     };
   }, { passive: true });
   stage.addEventListener('touchmove', event => {
@@ -1036,8 +1027,11 @@ function _attachClientSwipeGestures(stage, currentIndex) {
       }
       return;
     }
-    if (Math.abs(dy) < 60 || Math.abs(dx) > Math.abs(dy) * .8) {
-      _clearClientSwipeDrag(stage);
+    const elapsed = Math.max(1, performance.now() - (start.startedAt || performance.now()));
+    const threshold = Math.min(220, Math.max(110, stage.getBoundingClientRect().height * .26));
+    const committed = Math.abs(dy) >= threshold || (Math.abs(dy) > 32 && Math.abs(dy) / elapsed >= .65);
+    if (!committed || Math.abs(dx) > Math.abs(dy) * .8) {
+      _clientSnapBackSwipe(stage);
       return;
     }
     if (dy < 0 && currentIndex < _clientSwipeWorkout.groups.length) {
@@ -1096,6 +1090,24 @@ function _clearClientSwipeDrag(stage) {
   wheel?.style.removeProperty('--circuit-drag-rotation');
 }
 
+function _clientSnapBackSwipe(stage) {
+  const next = stage?.parentElement?.querySelector('.client-swipe-live-next');
+  const previous = stage?.parentElement?.querySelector('.client-swipe-live-previous');
+  stage?.classList.remove('is-dragging-next', 'is-dragging-previous');
+  stage?.classList.add('is-snapping-back');
+  [next, previous].forEach(page => {
+    page?.classList.remove('is-dragging-next', 'is-dragging-previous');
+    page?.classList.add('is-snapping-back');
+    page?.style.setProperty('--client-swipe-offset', '0px');
+  });
+  stage?.style.setProperty('--client-swipe-offset', '0px');
+  window.setTimeout(() => {
+    _clearClientSwipeDrag(stage);
+    stage?.classList.remove('is-snapping-back');
+    next?.classList.remove('is-snapping-back');
+    previous?.classList.remove('is-snapping-back');
+  }, 240);
+}
 function _restoreClientReportCard() {
   const reportCard = document.getElementById('client-report-card');
   const slot = document.getElementById('client-report-slot');
