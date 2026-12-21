@@ -635,20 +635,64 @@ async function nutritionStartBarcodeScanner() {
     return;
   }
   try {
-    if (!window.BarcodeDetector) {
-      if (status) status.textContent = 'Chargement du lecteur de codes-barres…';
-      await nutritionLoadScriptOnce('nutrition-zxing-reader', 'https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js');
-      if (!window.ZXing?.BrowserMultiFormatReader) throw new Error('Lecteur de secours indisponible.');
-    } else {
+    if (window.BarcodeDetector) {
       const supported = await window.BarcodeDetector.getSupportedFormats?.();
       const formats = ['ean_13', 'ean_8', 'upc_a', 'upc_e'].filter(format => !supported || supported.includes(format));
-      if (!formats.length) throw new Error('Aucun format de code-barres compatible.');
-      _nutritionBarcodeDetector = new window.BarcodeDetector({ formats });
+      if (formats.length) {
+        try { _nutritionBarcodeDetector = new window.BarcodeDetector({ formats }); }
+        catch (error) { console.warn('BarcodeDetector indisponible, passage au lecteur de secours', error); }
+      }
     }
-    _nutritionBarcodeStream = await navigator.mediaDevices.getUserMedia({
+    if (!_nutritionBarcodeDetector) {
+      if (status) status.textContent = 'Chargement du lecteur de codes-barres…';
+      const sources = [
+        ['nutrition-zxing-jsdelivr', 'https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js'],
+        ['nutrition-zxing-unpkg', 'https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js']
+      ];
+      let loaded = Boolean(window.ZXing?.BrowserMultiFormatReader);
+      for (const [id, src] of sources) {
+        if (loaded) break;
+        try {
+          if (status) status.textContent = 'Chargement du lecteur de codes-barres…';
+          await nutritionLoadScriptOnce(id, src, 7000);
+          loaded = Boolean(window.ZXing?.BrowserMultiFormatReader);
+        } catch (error) {
+          console.warn('Lecteur code-barres indisponible sur cette source', error);
+        }
+      }
+      if (!loaded) throw new Error('Lecteur non chargé après les deux sources de secours.');
+    }
+    if (status) status.textContent = 'Demande l’autorisation de la caméra…';
+    video.muted = true;
+    video.autoplay = true;
+    video.playsInline = true;
+    video.setAttribute('playsinline', '');
+    let cameraPermissionTimedOut = false;
+    let permissionTimer = 0;
+    const cameraRequest = navigator.mediaDevices.getUserMedia({
       audio: false,
       video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }
+    }).then(stream => {
+      if (cameraPermissionTimedOut) {
+        stream.getTracks().forEach(track => track.stop());
+        return null;
+      }
+      return stream;
     });
+    try {
+      _nutritionBarcodeStream = await Promise.race([
+        cameraRequest,
+        new Promise((_, reject) => {
+          permissionTimer = window.setTimeout(() => {
+            cameraPermissionTimedOut = true;
+            reject(new Error('La demande d’autorisation caméra n’a pas abouti.'));
+          }, 15000);
+        })
+      ]);
+    } finally {
+      window.clearTimeout(permissionTimer);
+    }
+    if (!_nutritionBarcodeStream) throw new Error('Caméra indisponible.');
     video.srcObject = _nutritionBarcodeStream;
     await video.play();
     if (!_nutritionBarcodeDetector) {
@@ -764,16 +808,22 @@ async function nutritionDecodeBarcodePhoto(file) {
   }
 }
 
-function nutritionLoadScriptOnce(id, src) {
+function nutritionLoadScriptOnce(id, src, timeoutMs = 10000) {
   const existing = document.getElementById(id);
   if (existing?.dataset.loaded === 'true') return Promise.resolve();
   return new Promise((resolve, reject) => {
     const script = existing || document.createElement('script');
+    const timeout = window.setTimeout(() => {
+      script.remove();
+      reject(new Error('Délai dépassé pendant le chargement du lecteur.'));
+    }, timeoutMs);
     const onLoad = () => {
+      window.clearTimeout(timeout);
       script.dataset.loaded = 'true';
       resolve();
     };
     const onError = () => {
+      window.clearTimeout(timeout);
       script.remove();
       reject(new Error('La bibliothèque de reconnaissance ne peut pas être chargée.'));
     };

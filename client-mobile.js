@@ -1,4 +1,4 @@
-const CLIENT_MOBILE_TABS = ['home', 'programme', 'documents', 'tracking', 'nutrition', 'settings'];
+const CLIENT_MOBILE_TABS = ['home', 'programme', 'documents', 'tracking', 'nutrition', 'messages', 'settings'];
 let _clientSwipeWorkout = null;
 let _clientSwipeTouchStart = null;
 let _clientSwipeAnimating = false;
@@ -138,25 +138,40 @@ function _attachClientWorkoutTutorialPad(pad) {
 }
 
 function _clientMobileTabKey(tab) {
-  return ({ today: 'home', planning: 'planning', programme: 'planning' })[tab] || tab;
+  return ({ today: 'home', planning: 'home', programme: 'home' })[tab] || tab;
 }
 
 function switchClientMobileTab(tab) {
-  const normalized = tab === 'planning' ? 'programme' : tab === 'today' ? 'home' : tab;
+  const isPhone = window.matchMedia?.('(max-width: 760px)').matches;
+  const normalized = isPhone && ['planning', 'programme'].includes(tab)
+    ? 'home'
+    : tab === 'planning' ? 'programme' : tab === 'today' ? 'home' : tab;
   if (!CLIENT_MOBILE_TABS.includes(normalized)) return;
   if (document.getElementById('view-client')?.classList.contains('client-workout-active') && normalized !== 'home') {
     if (typeof toast === 'function') toast('Ta séance est en cours. Termine-la ou quitte-la avant de changer d’onglet.', 'w');
     return;
   }
   ['home', 'settings'].forEach(key => document.getElementById(`client-tab-${key}`)?.classList.add('hidden'));
-  if (normalized === 'home' || normalized === 'settings') {
-    ['programme', 'documents', 'tracking', 'nutrition'].forEach(key => {
+  if (normalized === 'messages') {
+    ['home', 'settings', 'programme', 'documents', 'tracking', 'nutrition'].forEach(key => {
+      document.getElementById(`client-tab-${key}`)?.classList.add('hidden');
+    });
+    document.getElementById('client-tab-messages')?.classList.remove('hidden');
+    if (typeof renderClientChat === 'function') renderClientChat();
+    if (typeof markClientMessagesAsRead === 'function') markClientMessagesAsRead();
+  } else if (normalized === 'home' || normalized === 'settings') {
+    ['programme', 'documents', 'tracking', 'nutrition', 'messages'].forEach(key => {
       document.getElementById(`client-tab-${key}`)?.classList.add('hidden');
       const button = document.getElementById(`ctab-${key}`);
       if (button) button.className = 'sub-tab-pill off';
     });
     document.getElementById(`client-tab-${normalized}`)?.classList.remove('hidden');
-    if (normalized === 'home') renderClientMobileHome();
+    if (normalized === 'home') {
+      renderClientMobileHome();
+      if (isPhone && ['planning', 'programme'].includes(tab)) {
+        window.setTimeout(() => document.getElementById('client-mobile-plan-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
+      }
+    }
     if (normalized === 'settings') {
       const clientId = currentUser?.isCoach ? currentClient?.id : currentUser?.id;
       if (clientId) renderClientEquipmentPanel('client-equipment-panel', clientId, !currentUser?.isCoach);
@@ -224,11 +239,22 @@ function _mobileSessionCandidates() {
 function renderClientMobileHome() {
   const root = document.getElementById('client-next-session-card');
   if (!root || (currentUser?.isCoach && !window._clientAppPreviewMode)) return;
-  const next = _mobileSessionCandidates()[0];
+  const candidates = _mobileSessionCandidates();
+  const next = candidates[0];
   const weekRoot = document.getElementById('client-mobile-week-summary');
+  const planRoot = document.getElementById('client-mobile-plan-list');
+  if (planRoot) {
+    const upcoming = candidates.slice(next ? 1 : 0, 9);
+    planRoot.innerHTML = upcoming.length ? upcoming.map(({ cycle, sessionKey }) => {
+      const session = getSessParams(cycle, sessionKey);
+      const exercises = getSessEx(cycle, sessionKey) || [];
+      const expression = `handleSess(${JSON.stringify(cycle.id)},${JSON.stringify(sessionKey)},${cycle.macroId == null ? 'null' : JSON.stringify(cycle.macroId)},${cycle.mesoId == null ? 'null' : JSON.stringify(cycle.mesoId)})`;
+      return `<button type="button" class="client-home-plan-row" onclick="${h(expression)}"><span><strong>${h(cycle.focus || `Cycle ${cycle.id}`)}</strong><small>Séance ${h(sessionKey)} · ${exercises.length} exercices</small></span><b>À FAIRE</b><i aria-hidden="true">→</i></button>`;
+    }).join('') : '<p class="client-home-plan-empty">Aucune autre séance déverrouillée à faire.</p>';
+  }
   if (!next) {
     root.innerHTML = `<h2>Aucune séance à faire</h2><p>Il n’y a pas de séance déverrouillée en attente. Si cela semble incorrect, contacte ton coach.</p>
-      <button class="btn btn-ghost" type="button" onclick="switchClientTab('planning')">Ouvrir le planning</button>`;
+      <button class="btn btn-ghost" type="button" onclick="document.getElementById('client-mobile-plan-panel')?.scrollIntoView({behavior:'smooth'})">Voir le planning</button>`;
     if (weekRoot) weekRoot.innerHTML = '<strong>0</strong><p>séance en attente dans ton programme.</p>';
     return;
   }
@@ -246,7 +272,7 @@ function renderClientMobileHome() {
       ${session.tours ? `<span>${h(session.tours)} tour${session.tours === '1' ? '' : 's'}</span>` : ''}
     </div>
     <button class="btn btn-primary" type="button" onclick="${h(startExpression)}">Commencer la séance <span aria-hidden="true">→</span></button>
-    <button class="mobile-link-button" type="button" onclick="switchClientTab('planning')">Voir tout le planning</button>`;
+    <button class="mobile-link-button" type="button" onclick="document.getElementById('client-mobile-plan-panel')?.scrollIntoView({behavior:'smooth'})">Voir les autres séances</button>`;
   if (weekRoot) {
     const count = _mobileSessionCandidates().length;
     weekRoot.innerHTML = `<strong>${count}</strong><p>${count === 1 ? 'séance déverrouillée reste à faire.' : 'séances déverrouillées restent à faire.'}</p>`;
@@ -286,6 +312,7 @@ function renderClientSwipeWorkout(sessionParams, exercises) {
     focus: cycle?.focus || '',
     originTab,
     carouselIndex: 0,
+    circuitLaps: 1,
     isCircuit: sessionParams.mode !== 'classic',
     isDesktop: !window._clientAppPreviewMode && window.matchMedia?.('(min-width: 900px)').matches
   };
@@ -727,7 +754,12 @@ function clientMobileSelectCircuitExercise(index, spinDirection = '', snapRotati
   }
   const target = Math.max(0, Math.min(Number(index), _clientSwipeWorkout?.groups?.length - 1));
   if (!Number.isFinite(target) || target === _clientSwipeWorkout?.index) return;
-  const direction = spinDirection || (target > _clientSwipeWorkout.index ? 'clockwise' : 'counterclockwise');
+  if (_clientSwipeWorkout.index === _clientSwipeWorkout.groups.length - 1 && target === 0) {
+    _clientSwipeWorkout.circuitLaps = Math.max(1, Number(_clientSwipeWorkout.circuitLaps) || 1) + 1;
+  }
+  const forward = target > _clientSwipeWorkout.index ||
+    (_clientSwipeWorkout.index === _clientSwipeWorkout.groups.length - 1 && target === 0);
+  const direction = spinDirection || (forward ? 'clockwise' : 'counterclockwise');
   _clientSwipeWorkout.circuitSpin = direction;
   const step = 360 / _clientSwipeWorkout.groups.length;
   _clientSwipeWorkout.circuitSnapRotation = snapRotation == null
@@ -754,7 +786,7 @@ function _renderClientCircuitWheel(activeIndex) {
       exercise?.reps ? `${exercise.reps} reps` : '',
       exercise?.loadValue ? `${exercise.loadValue}${loadUnit}` : ''
     ].filter(Boolean).join(' · ');
-    return `<button type="button" class="client-circuit-node ${active ? 'is-active' : ''}" style="--node-angle:${angle}deg;--node-index:${index};--node-size:${nodeSize}px" aria-current="${active ? 'step' : 'false'}" onclick="clientMobileSelectCircuitExercise(${index})">
+    return `<button type="button" class="client-circuit-node ${active ? 'is-active' : ''}" data-base-angle="${angle}" data-node-index="${index}" style="--node-angle:${angle}deg;--node-size:${nodeSize}px;--drag-node-size:${active ? 112 : 76}px" aria-current="${active ? 'step' : 'false'}" onclick="clientMobileSelectCircuitExercise(${index})">
       ${photo ? `<img class="client-circuit-node-photo" src="${h(String(photo))}" alt="" loading="lazy" onerror="this.remove()">` : ''}
       <b>${String(index + 1).padStart(2, '0')}</b><strong>${h(String(exercise?.name || 'Exercice'))}</strong><small>${h(prescription || 'Voir les paramètres')}</small>
     </button>`;
@@ -765,7 +797,8 @@ function _renderClientCircuitWheel(activeIndex) {
     <div class="client-circuit-orbit" aria-hidden="true"></div>
     ${nodes}
     <div class="client-circuit-clock">
-      <small>CHRONO</small><strong data-circuit-clock>${_clientFormatClock(elapsed)}</strong>
+      <small>TOUR</small><strong class="client-circuit-lap" data-circuit-lap>${Number(_clientSwipeWorkout.circuitLaps) || 1}</strong>
+      <span class="client-circuit-clock-time" data-circuit-clock>${_clientFormatClock(elapsed)}</span>
       <button type="button" data-circuit-clock-toggle onclick="clientMobileCircuitTimerToggle()">${timer.running ? 'Pause' : timer.elapsedMs ? 'Reprendre' : 'Démarrer'}</button>
       <button type="button" class="client-circuit-clock-reset" onclick="clientMobileCircuitTimerReset()">Réinitialiser</button>
     </div>
@@ -1050,7 +1083,18 @@ function _attachClientSwipeGestures(stage, currentIndex) {
       if (delta < -180) delta += 360;
       _clientCircuitGestureStart.rotation += delta;
       _clientCircuitGestureStart.lastAngle = angle;
-      wheel.style.setProperty('--circuit-drag-rotation', `${_clientCircuitGestureStart.rotation}deg`);
+      wheel.querySelectorAll('.client-circuit-node').forEach(node => {
+        const baseAngle = Number(node.dataset.baseAngle) || 0;
+        const offset = Number(node.dataset.nodeIndex) - currentIndex - _clientCircuitGestureStart.rotation / (360 / _clientSwipeWorkout.groups.length);
+        const wrappedOffset = ((offset + _clientSwipeWorkout.groups.length / 2) % _clientSwipeWorkout.groups.length + _clientSwipeWorkout.groups.length) % _clientSwipeWorkout.groups.length - _clientSwipeWorkout.groups.length / 2;
+        const focus = Math.max(0, 1 - Math.abs(wrappedOffset));
+        node.style.setProperty('--node-angle', `${baseAngle + _clientCircuitGestureStart.rotation}deg`);
+        node.style.setProperty('--drag-node-size', `${76 + focus * 36}px`);
+        const label = node.querySelector('strong');
+        const photo = node.querySelector('.client-circuit-node-photo');
+        if (label) label.style.fontSize = `${0.56 + focus * 0.2}rem`;
+        if (photo) photo.style.height = `${2.3 + focus * 1.5}rem`;
+      });
       wheel.classList.add('is-dragging');
       event.preventDefault();
       return;
@@ -1199,6 +1243,12 @@ function _clearClientSwipeDrag(stage) {
   const wheel = stage?.querySelector('.client-circuit-wheel');
   wheel?.classList.remove('is-dragging');
   wheel?.style.removeProperty('--circuit-drag-rotation');
+  wheel?.querySelectorAll('.client-circuit-node').forEach(node => {
+    node.style.setProperty('--node-angle', `${Number(node.dataset.baseAngle) || 0}deg`);
+    node.style.setProperty('--drag-node-size', node.classList.contains('is-active') ? '112px' : '76px');
+    node.querySelector('.client-circuit-node-photo')?.style.removeProperty('height');
+    node.querySelector('strong')?.style.removeProperty('font-size');
+  });
 }
 
 function _clientSnapBackSwipe(stage) {
