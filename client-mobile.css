@@ -6,6 +6,8 @@
 .client-bottom-nav { display: none; }
 .client-bottom-icon { display: grid; place-items: center; }
 .client-bottom-icon svg { width: 1.3rem; height: 1.3rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#client-bottom-nav [data-client-bottom-tab="programme"] .client-bottom-icon svg { display: none; }
+#client-bottom-nav [data-client-bottom-tab="programme"] .client-bottom-icon::after { content: "▦"; font-size: 1.25rem; line-height: 1.3rem; }
 body.client-mode { overflow-x: clip; }
 body.client-app-preview-mode { max-width: 100vw; overflow-x: clip; }
 body.client-app-preview-mode #screen-app { max-width: 100vw; overflow-x: clip; }
@@ -24,7 +26,7 @@ body.client-mode #nav-actions #btn-client-data,
 body.client-mode #nav-actions #btn-logout { display: none!important; }
 body.client-mode #nav-actions #nav-mobile-settings { display: grid!important; place-items: center; width: 2.35rem; height: 2.35rem; padding: .4rem; }
 body.client-mode #nav-mobile-settings svg { width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-body.client-mode #nav-name { max-width: 12ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.client-mode #nav-name { max-width: none; overflow: visible; text-overflow: clip; white-space: nowrap; }
 body.client-mode .main { width: 100%; max-width: 1400px; min-width: 0; padding-bottom: calc(var(--mobile-nav-height) + 2rem); }
 body.client-mode #view-client, body.client-mode #client-grid-view { width: 100%; max-width: 900px; min-width: 0; margin-inline: auto; overflow-x: clip; }
 body.client-mode #client-desktop-tabs { display: none!important; }
@@ -37,7 +39,7 @@ body.client-mode #client-bottom-nav {
   bottom: 1rem;
   left: 50%;
   display: grid;
-  grid-template-columns: repeat(5,minmax(0,1fr));
+  grid-template-columns: repeat(4,minmax(0,1fr));
   gap: .1rem;
   width: min(34rem,calc(100vw - 2rem));
   height: var(--mobile-nav-height);
@@ -89,6 +91,9 @@ body.client-mode #client-detail-view.swipe-active .client-mobile-exercise-media>
   letter-spacing: .16em;
   text-transform: uppercase;
 }
+.client-programme-intro { margin: .3rem 0 1rem; padding: 1rem; border: 1px solid rgba(240,165,0,.2); border-radius: 1.1rem; background: radial-gradient(ellipse at 100% 0%,rgba(240,165,0,.13),transparent 48%),var(--surface); }
+.client-programme-intro h2 { margin: .35rem 0; font: 900 1.3rem/.95 'Barlow Condensed',sans-serif; font-style: italic; text-transform: uppercase; }
+.client-programme-intro p { margin: 0; color: var(--muted); font-size: .7rem; line-height: 1.4; }
 .mobile-next-session h2 {
   max-width: 13ch;
   margin: .45rem 0;
@@ -276,6 +281,8 @@ body.client-mode #client-detail-view.swipe-active .client-mobile-exercise-media>
 .client-workout-brandname strong { color: var(--gold); }
 .client-workout-brandname small { color: var(--muted); font-size: .5rem; letter-spacing: .16em; }
 .client-workout-live-dot { width: .48rem; height: .48rem; margin-left: auto; border-radius: 50%; background: #79cf9c; box-shadow: 0 0 0 .3rem rgba(121,207,156,.12); }
+.client-workout-exit { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; min-height: 2.25rem; margin-left: auto; padding: .35rem .65rem; border: 1px solid var(--border); border-radius: .75rem; background: var(--card); color: var(--text); font: 800 .7rem 'Barlow Condensed',sans-serif; }
+.client-workout-exit svg { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .nutrition-capture-sheet { position: fixed; z-index: 1300; inset: 0; display: none; align-items: end; justify-items: center; padding: 1rem .7rem max(.75rem,env(safe-area-inset-bottom)); background: rgba(3,8,15,.56); backdrop-filter: blur(12px); }
 .nutrition-capture-sheet:not(.hidden) { display: grid; }
 .nutrition-capture-panel { width: min(100%,32rem); padding: 1.1rem; border: 1px solid var(--border); border-radius: 1.7rem; background: var(--surface); box-shadow: 0 24px 80px rgba(0,0,0,.35); animation: client-sheet-in .28s cubic-bezier(.2,.8,.2,1) both; }
@@ -443,7 +450,7 @@ body.nutrition-barcode-scanning { overflow: hidden; }
     width: auto;
     transform: none;
     display: grid;
-    grid-template-columns: repeat(5,minmax(0,1fr));
+    grid-template-columns: repeat(4,minmax(0,1fr));
     gap: .1rem;
     height: var(--mobile-nav-height) !important;
     min-height: var(--mobile-nav-height);
@@ -486,6 +493,12 @@ body.nutrition-barcode-scanning { overflow: hidden; }
   #client-detail-view.swipe-active>.client-workout-native-bar { position: sticky; z-index: 6; top: 0; display: flex; align-items: center; gap: .6rem; min-height: 3rem; margin: -.3rem -.2rem .25rem; padding: .25rem .35rem; border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--bg) 90%, transparent); backdrop-filter: blur(16px); }
   #client-detail-view.swipe-active>.btn { position: sticky; z-index: 5; top: 0; margin: 0 0 .5rem!important; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(10px); }
   #client-detail-view.swipe-active>.btn { top: 3rem; }
+  #client-detail-view.swipe-active>.btn { display: none!important; }
+  #client-detail-view.swipe-active>.client-workout-native-bar .client-workout-exit { display: inline-flex; }
+  body.client-mode .nav-brand { font-size: 1rem; }
+  body.client-mode .nav-brand>span { display: none; }
+  body.client-mode #nav-actions { flex: 1 1 auto; justify-content: flex-end; }
+  body.client-mode #nav-name { max-width: none; min-width: 0; flex: 0 1 auto; overflow: visible; text-overflow: clip; white-space: normal; text-align: right; line-height: 1.05; font-size: .76rem!important; }
   #client-detail-view.swipe-active .client-detail-card>div[style*="padding:2.5rem"] { padding: .85rem!important; }
   #client-detail-view.swipe-active .client-detail-card .detail-heading { gap: .65rem!important; padding-bottom: .8rem!important; margin-bottom: .8rem!important; }
   #client-detail-view.swipe-active .client-detail-card #detail-bar,
@@ -554,7 +567,7 @@ body.nutrition-barcode-scanning { overflow: hidden; }
   bottom: .55rem;
   left: .6rem;
   display: grid;
-  grid-template-columns: repeat(5,minmax(0,1fr));
+  grid-template-columns: repeat(4,minmax(0,1fr));
   gap: .1rem;
   min-height: var(--mobile-nav-height);
   height: var(--mobile-nav-height);
@@ -610,6 +623,7 @@ body.nutrition-barcode-scanning { overflow: hidden; }
   backdrop-filter: blur(16px);
 }
 #client-app-preview-mount #client-detail-view.swipe-active>.btn { position: sticky; z-index: 5; top: 3rem; margin: 0 0 .5rem!important; }
+#client-app-preview-mount #client-detail-view.swipe-active>.btn { display: none!important; }
 #client-app-preview-mount #client-detail-view.swipe-active .client-detail-card #detail-bar,
 #client-app-preview-mount #client-detail-view.swipe-active .client-detail-card .detail-heading { display: none!important; }
 #client-app-preview-mount #client-detail-view.swipe-active #exercise-list { min-height: 50vh; margin-bottom: 1rem!important; }
@@ -626,7 +640,7 @@ body.nutrition-barcode-scanning { overflow: hidden; }
   body.client-mode .nav-logo { width: 1.6rem; height: 1.6rem; }
   body.client-mode .nav-brand span { display: none; }
   body.client-mode #nav-badge { display: none; }
-  body.client-mode #nav-name { max-width: 8ch; font-size: .72rem!important; }
+  body.client-mode #nav-name { max-width: none; font-size: .72rem!important; }
   body.client-mode #nav-actions { gap: .2rem!important; }
 }
 

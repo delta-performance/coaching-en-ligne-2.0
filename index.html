@@ -7,7 +7,7 @@
 <link rel="icon" type="image/jpeg" href="Source%20de%20donne%CC%81es/LOGO%20DELTA%202023.jpg?v=523f951e41ee">
 <link rel="manifest" href="manifest.json?v=0c06a06c7f7a">
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=e71ccd590474">
-<link rel="stylesheet" href="client-mobile.css?v=3f5292e69b00">
+<link rel="stylesheet" href="client-mobile.css?v=6ed08d67352f">
 <meta name="theme-color" content="#080c12">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -969,6 +969,11 @@ select.inp option{background:var(--surface);}
         </div>
         <!-- Tab: Programme -->
         <div id="client-tab-programme" style="width:100%;max-width:100%;">
+          <section class="client-programme-intro">
+            <span class="mobile-eyebrow">PLANIFICATION</span>
+            <h2>Macrocycles · mésocycles · cycles</h2>
+            <p>Ouvre les cycles pour retrouver les séances prévues et leur progression.</p>
+          </section>
           <div id="cycles-grid" style="width:100%;"></div>
           <div id="archive-section" class="hidden" style="margin-top:2rem">
             <button onclick="toggleArchive()" style="display:flex;align-items:center;gap:.75rem;color:var(--muted);background:none;border:none;cursor:pointer;font-family:'Barlow Condensed',sans-serif;font-weight:700;font-style:italic;font-size:.75rem;text-transform:uppercase;letter-spacing:.1em;margin-bottom:1.5rem">
@@ -1060,8 +1065,8 @@ select.inp option{background:var(--surface);}
         <button type="button" data-client-bottom-tab="tracking" onclick="switchClientTab('tracking')">
           <span class="client-bottom-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 19V5m0 14h17M7 15l4-4 3 2 5-7"/><circle cx="7" cy="15" r="1"/><circle cx="11" cy="11" r="1"/><circle cx="14" cy="13" r="1"/></svg></span><span>Tests & suivi</span>
         </button>
-        <button type="button" data-client-bottom-tab="settings" onclick="switchClientTab('settings')">
-          <span class="client-bottom-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/><path d="m19.4 15 .1.1 1.4 1.1-1.5 2.6-1.7-.6-.2.1a8 8 0 0 1-1.5.9l-.2.1-.3 1.8h-3l-.3-1.8-.2-.1a8 8 0 0 1-1.5-.9l-.2-.1-1.7.6-1.5-2.6 1.4-1.1.1-.2a8 8 0 0 1 0-1.8l-.1-.2-1.4-1.1 1.5-2.6 1.7.6.2-.1a8 8 0 0 1 1.5-.9l.2-.1.3-1.8h3l.3 1.8.2.1a8 8 0 0 1 1.5.9l.2.1 1.7-.6 1.5 2.6-1.4 1.1-.1.2a8 8 0 0 1 0 1.8Z"/></svg></span><span>Réglages</span>
+        <button type="button" data-client-bottom-tab="programme" onclick="switchClientTab('planning')">
+          <span class="client-bottom-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/><path d="m19.4 15 .1.1 1.4 1.1-1.5 2.6-1.7-.6-.2.1a8 8 0 0 1-1.5.9l-.2.1-.3 1.8h-3l-.3-1.8-.2-.1a8 8 0 0 1-1.5-.9l-.2-.1-1.7.6-1.5-2.6 1.4-1.1.1-.2a8 8 0 0 1 0-1.8l-.1-.2-1.4-1.1 1.5-2.6 1.7.6.2-.1a8 8 0 0 1 1.5-.9l.2-.1.3-1.8h3l.3 1.8.2.1a8 8 0 0 1 1.5.9l.2.1 1.7-.6 1.5 2.6-1.4 1.1-.1.2a8 8 0 0 1 0 1.8Z"/></svg></span><span>Planif</span>
         </button>
       </nav>
       <!-- DETAIL -->
@@ -1070,6 +1075,9 @@ select.inp option{background:var(--surface);}
           <img class="client-workout-brandmark" src="Source%20de%20donne%CC%81es/LOGO%20DELTA%202023.jpg" alt="DELTA">
           <span class="client-workout-brandname">DELTA <strong>PERFORMANCE</strong><small>MODE SÉANCE</small></span>
           <span class="client-workout-live-dot" aria-hidden="true"></span>
+          <button type="button" class="client-workout-exit" onclick="clientMobileReturnToMenu(event)" aria-label="Quitter la séance">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6M9 12h11"/><path d="M4 5v14"/></svg><span>Quitter</span>
+          </button>
         </div>
         <button type="button" onclick="clientMobileReturnToMenu(event)" class="btn btn-ghost btn-sm" style="margin-bottom:1.5rem;display:flex;align-items:center;gap:.5rem">
           <svg style="width:1rem;height:1rem" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M15 19l-7-7 7-7"/></svg>
@@ -2254,7 +2262,7 @@ select.inp option{background:var(--surface);}
 <!-- Scripts (ordre important) -->
 <script src="state.js?v=ec6d960a4e0b"></script>
 <script src="utils.js?v=22a6d5f31b32"></script>
-<script src="auth.js?v=f706558dbe59"></script>
+<script src="auth.js?v=4d2c9fdad445"></script>
 <script src="client.js?v=7b5cfe9c8814"></script>
 <script src="client-equipment.js?v=940acb0dfb7d"></script>
 <script src="client-workout.js?v=a9ef9f81d13d"></script>
@@ -2270,7 +2278,7 @@ select.inp option{background:var(--surface);}
 <script src="coach-visu.js?v=e404773e4b43"></script>
 <script src="coach-profiles.js?v=8397ab4d6fc7"></script>
 <script src="coach-extras.js?v=b19388cb54cf"></script>
-<script src="nutrition.js?v=59f04335abcd"></script>
+<script src="nutrition.js?v=29f195d3e1ac"></script>
 <script src="coach-database.js?v=4004e82875dd"></script>
 <!-- Modal add base program -->
 <div id="modal-add-baseprogram" class="modal-bg hidden">
@@ -2296,7 +2304,7 @@ select.inp option{background:var(--surface);}
 <script src="coach-baseprograms-editor.js?v=ccd019ddc2cc"></script>
 <script src="coach-baseprograms-visu.js?v=d3f420550949"></script>
 <script src="coach-baseprograms.js?v=515a321287af"></script>
-<script src="chat.js?v=914b7cf50c58"></script>
+<script src="chat.js?v=d03b507afe2b"></script>
 <script src="tunnel-config.js?v=6fe7d5e55678"></script>
 <script src="quiz-default.js?v=11321a809427"></script>
 <script src="quiz-editor.js?v=342d46c6c86c"></script>
@@ -2321,6 +2329,6 @@ select.inp option{background:var(--surface);}
 </div>
 
 <script src="pwa.js?v=ecd794cc9afa"></script>
-<script src="client-mobile.js?v=eae55b5f25bb"></script>
+<script src="client-mobile.js?v=2c5ce8165d3d"></script>
 </body>
 </html>

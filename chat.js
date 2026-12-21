@@ -213,11 +213,11 @@ async function sendClientMessage(text) {
     // Vider l'input
     if (input) input.value = '';
     
-    // Forcer le rafraîchissement immédiat
-    setTimeout(() => {
-      chatMessages.push({ ...messageData, id: 'temp_' + Date.now() });
-      renderClientChat();
-    }, 100);
+    // Reuse the persisted ID so the local render cannot duplicate the snapshot.
+    chatMessages = chatMessages.filter(message => message.id !== docRef.id);
+    chatMessages.push({ ...messageData, id: docRef.id });
+    chatMessages.sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+    renderClientChat();
     
   } catch (e) {
     console.error('Erreur envoi message client:', e);
@@ -330,11 +330,10 @@ async function sendCoachMessage(text) {
     // Vider l'input
     if (input) input.value = '';
     
-    // Forcer le rafraîchissement immédiat
-    setTimeout(() => {
-      chatMessages.push({ ...messageData, id: 'temp_' + Date.now() });
-      renderCoachChat();
-    }, 100);
+    chatMessages = chatMessages.filter(message => message.id !== docRef.id);
+    chatMessages.push({ ...messageData, id: docRef.id });
+    chatMessages.sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+    renderCoachChat();
     
   } catch (e) {
     console.error('Erreur envoi message coach:', e);
@@ -785,6 +784,7 @@ window.showClientChatButton = showClientChatButton;
 let clientChatListeners = [];
 let clientsUnreadCounts = {};
 let chatListenerMessageIds = {};
+let clientsLatestMessages = {};
 
 function updateGlobalChatBadge() {
   const badge = document.getElementById('global-chat-badge');
@@ -816,7 +816,7 @@ function notifyIncomingChatMessage(client, message) {
   const chatIsOpen = currentChatClientId === client.id && chatPanel && !chatPanel.classList.contains('hidden');
   if (chatIsOpen) return;
 
-  toast(`Nouveau message de ${h(clientName)}`, 'i', 5000);
+  toast(`Nouveau message de ${h(clientName)} : ${h(messageText || 'Nouveau message')}`, 'i', 8000);
   window.deltaDesktopNotifications?.showMessage({
     title: `DELTA Performance · ${clientName}`,
     body: messageText || 'Nouveau message'
@@ -828,6 +828,7 @@ function setupGlobalChatListeners(clients) {
   clientChatListeners = [];
   clientsUnreadCounts = {};
   chatListenerMessageIds = {};
+  clientsLatestMessages = {};
   updateGlobalChatBadge();
 
   if (!currentUser?.isCoach || !APP_ID) return;
@@ -849,10 +850,19 @@ function setupGlobalChatListeners(clients) {
         knownIds.add(doc.id);
       });
 
+      const latestMessage = snapshot.docs
+        .map(doc => ({ id: doc.id, ...doc.data() }))
+        .sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp))
+        .pop();
+      if (latestMessage) clientsLatestMessages[client.id] = latestMessage;
+      else delete clientsLatestMessages[client.id];
+
       chatListenerMessageIds[client.id] = knownIds;
       clientsUnreadCounts[client.id] = unreadCount;
       isInitialSnapshot = false;
       updateGlobalChatBadge();
+      const messagesTabButton = document.getElementById('ctab-messages');
+      if (messagesTabButton?.classList.contains('on')) renderAllMessages();
     }, error => {
       console.error(`Erreur notifications chat (${client.id}):`, error);
     });
@@ -879,35 +889,47 @@ async function renderAllMessages() {
     return;
   }
   
-  // Test visuel immédiat
-  container.innerHTML = '<p style="color:var(--gold);text-align:center;padding:2rem;font-weight:bold">Chargement en cours...</p>';
-  
   try {
     const coaches = Object.fromEntries((coachesList || []).map(coach => [coach.uid, coach.name]));
-    const clients = (Array.isArray(allClients) ? allClients : []).filter(client => !client.archived);
+    const clients = (Array.isArray(allClients) ? allClients : [])
+      .filter(client => !client.archived)
+      .sort((a, b) => {
+        const unreadDiff = (clientsUnreadCounts[b.id] || 0) - (clientsUnreadCounts[a.id] || 0);
+        if (unreadDiff) return unreadDiff;
+        return new Date(clientsLatestMessages[b.id]?.timestamp || 0) - new Date(clientsLatestMessages[a.id]?.timestamp || 0);
+      });
     
     if (clients.length === 0) {
       container.innerHTML = '<p style="color:var(--muted);text-align:center;padding:2rem">Aucun client trouvé dans Firestore.</p>';
       return;
     }
     
-    // Afficher les clients immédiatement (même sans messages)
     const html = clients.map(client => {
       const coachName = client.coachUid && coaches[client.coachUid] 
         ? coaches[client.coachUid] 
         : 'Sans coach';
+      const unreadCount = clientsUnreadCounts[client.id] || 0;
+      const latestMessage = clientsLatestMessages[client.id];
+      const preview = latestMessage
+        ? `${latestMessage.sender === 'client' ? 'Client' : 'Vous'} : ${latestMessage.text || ''}`
+        : 'Aucun message pour le moment';
+      const latestTime = latestMessage ? formatTimeAgo(latestMessage.timestamp) : '';
       return `
         <div onclick="openClientChatFromMessages('${client.id}')" 
-             style="display:flex;align-items:center;gap:1rem;padding:1rem;background:var(--card);border:1px solid var(--border);border-radius:1rem;cursor:pointer;margin-bottom:.5rem;">
+             style="display:flex;align-items:center;gap:1rem;padding:1rem;background:var(--card);border:1px solid ${unreadCount ? 'var(--brand)' : 'var(--border)'};border-radius:1rem;cursor:pointer;margin-bottom:.5rem;">
           <div style="width:3rem;height:3rem;border-radius:50%;background:var(--brand);display:flex;align-items:center;justify-content:center;font-size:1.25rem;font-weight:900;color:white;">
             ${(client.name || client.code || '?')[0].toUpperCase()}
           </div>
           <div style="flex:1">
             <div style="display:flex;justify-content:space-between;align-items:center;">
               <div style="font-weight:900;font-size:1rem;text-transform:uppercase">${h(client.name || client.code)}</div>
-              <div style="font-size:.7rem;color:var(--muted);background:var(--surface);padding:.2rem .5rem;border-radius:.25rem;">👤 ${h(coachName)}</div>
+              <div style="display:flex;align-items:center;gap:.5rem">
+                <span style="font-size:.7rem;color:var(--muted);background:var(--surface);padding:.2rem .5rem;border-radius:.25rem;">👤 ${h(coachName)}</span>
+                ${unreadCount ? `<span aria-label="${unreadCount} message(s) non lu(s)" style="min-width:1.5rem;height:1.5rem;padding:0 .35rem;border-radius:99px;background:var(--brand);color:white;display:inline-flex;align-items:center;justify-content:center;font-size:.75rem;font-weight:900">${unreadCount}</span>` : ''}
+              </div>
             </div>
-            <p style="font-size:.85rem;color:var(--muted);margin:0;">Cliquez pour ouvrir le chat</p>
+            <p style="font-size:.85rem;color:${unreadCount ? 'var(--text)' : 'var(--muted)'};font-weight:${unreadCount ? '700' : '400'};margin:.35rem 0 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${h(preview)}</p>
+            <p style="font-size:.7rem;color:var(--muted);margin:.2rem 0 0">${latestTime || 'Clique pour ouvrir la conversation'}</p>
           </div>
         </div>
       `;

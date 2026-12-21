@@ -290,7 +290,7 @@ function enterApp() {
     document.getElementById('nav-badge').className = 'badge badge-client';
     document.getElementById('nav-badge').innerText = 'CLIENT';
     document.getElementById('nav-name').innerText = currentUser.name || currentUser.code;
-    document.getElementById('client-greeting').innerText = 'SALUT, ' + (currentUser.name || currentUser.code).split(' ')[0].toUpperCase() + '.';
+    document.getElementById('client-greeting').innerText = 'SALUT, ' + (currentUser.name || currentUser.code).toUpperCase() + '.';
     document.getElementById('view-client').classList.remove('hidden');
     // Afficher le bouton de chat flottant
     if (typeof showClientChatButton === 'function') showClientChatButton();

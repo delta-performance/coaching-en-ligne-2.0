@@ -680,6 +680,7 @@ async function nutritionStartBarcodeScanner() {
     if (_nutritionBarcodeDetector) return true;
 
     const sources = [
+      ['nutrition-zxing-local', 'zxing-barcode.js'],
       ['nutrition-zxing-jsdelivr', 'https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js'],
       ['nutrition-zxing-unpkg', 'https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js']
     ];

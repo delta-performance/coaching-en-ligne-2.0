@@ -138,14 +138,11 @@ function _attachClientWorkoutTutorialPad(pad) {
 }
 
 function _clientMobileTabKey(tab) {
-  return ({ today: 'home', planning: 'home', programme: 'home' })[tab] || tab;
+  return ({ today: 'home', planning: 'programme' })[tab] || tab;
 }
 
 function switchClientMobileTab(tab) {
-  const isPhone = window.matchMedia?.('(max-width: 760px)').matches;
-  const normalized = isPhone && ['planning', 'programme'].includes(tab)
-    ? 'home'
-    : tab === 'planning' ? 'programme' : tab === 'today' ? 'home' : tab;
+  const normalized = tab === 'planning' ? 'programme' : tab === 'today' ? 'home' : tab;
   if (!CLIENT_MOBILE_TABS.includes(normalized)) return;
   if (document.getElementById('view-client')?.classList.contains('client-workout-active') && normalized !== 'home') {
     if (typeof toast === 'function') toast('Ta séance est en cours. Termine-la ou quitte-la avant de changer d’onglet.', 'w');
@@ -168,9 +165,6 @@ function switchClientMobileTab(tab) {
     document.getElementById(`client-tab-${normalized}`)?.classList.remove('hidden');
     if (normalized === 'home') {
       renderClientMobileHome();
-      if (isPhone && ['planning', 'programme'].includes(tab)) {
-        window.setTimeout(() => document.getElementById('client-mobile-plan-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
-      }
     }
     if (normalized === 'settings') {
       const clientId = currentUser?.isCoach ? currentClient?.id : currentUser?.id;
