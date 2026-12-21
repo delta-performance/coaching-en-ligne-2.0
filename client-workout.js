@@ -317,8 +317,8 @@ function buildWorkoutLogSnapshot() {
   return Object.entries(workoutData || {}).map(([index, result]) => {
     const exercise = exercises[Number(index)];
     const loggedSets = result.type === 'same'
-      ? Array(Math.max(1, Number(exercise?.sets) || 3)).fill(result.sets?.[0] || {}).map((set, setIndex) => ({ ...set, kind: `S${setIndex + 1}` }))
-      : (Array.isArray(result.sets) ? result.sets : []);
+      ? Array(Math.max(1, Number(result.setCount) || Number(exercise?.sets) || 3)).fill(result.sets?.[0] || {}).map((set, setIndex) => ({ ...set, kind: `S${setIndex + 1}` }))
+      : (Array.isArray(result.sets) ? result.sets.filter(set => set.weight || set.reps) : []);
     return {
       exercise: exercise?.name || `Exercice ${Number(index) + 1}`,
       type: result.type,
@@ -339,7 +339,7 @@ function calcTonnage() {
     const ex = exs[parseInt(idx)];
     if (data.type === 'same') {
       const s = data.sets[0] || {};
-      const setsCount = parseInt(ex?.sets) || 3;
+      const setsCount = Number(data.setCount) || parseInt(ex?.sets) || 3;
       total += (s.weight||0) * (s.reps||0) * setsCount;
     } else {
       data.sets.forEach(s => { total += (s.weight||0) * (s.reps||0); });
@@ -362,7 +362,7 @@ async function saveWorkoutAndPR(cid, key) {
       const ex = exs[parseInt(idx)]; if (!ex || !ex.name) return;
       if (data.type === 'energetique') return;
       const allSets = data.type === 'same'
-        ? Array(parseInt(ex.sets)||3).fill(null).map(()=>({...data.sets[0]}))
+        ? Array(Number(data.setCount) || parseInt(ex.sets) || 3).fill(null).map(()=>({...data.sets[0]}))
         : data.sets;
       allSets.forEach(s => {
         if (!s || (!s.weight && !s.reps)) return;
