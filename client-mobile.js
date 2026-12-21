@@ -727,11 +727,11 @@ function renderClientMobileExercise(exercise, index, isSuperset = false) {
   const { photo, video } = _clientExerciseMedia(exercise);
   const rest = exercise?.restSet || exercise?.restEx || '';
   const loadUnit = { percent: '% 1RM', kg: 'kg', rpe: 'RPE', rir: 'RIR' }[exercise?.loadMode] || '';
+  const restButton = rest ? `<button type="button" class="client-inline-rest-timer" data-rest-timer onclick="clientMobileStartRestTimer(this,${_clientRestSeconds(rest)})" aria-label="Lancer la récupération de ${h(String(rest))}">⏱ Lancer · ${h(String(rest))}</button>` : '';
   const prescription = [
     exercise?.sets ? `${String(exercise.sets)} séries` : '',
     exercise?.reps ? `${String(exercise.reps)} répétitions` : '',
     exercise?.loadValue && loadUnit ? `Charge cible ${String(exercise.loadValue)} ${loadUnit}` : '',
-    rest ? `Repos ${String(rest)}` : '',
     exercise?.rpeTarget ? `RPE cible ${String(exercise.rpeTarget)}` : '',
     exercise?.tst ? `Tempo ${String(exercise.tst)}` : ''
   ].filter(Boolean).map(value => `<span>${h(value)}</span>`).join('');
@@ -747,7 +747,7 @@ function renderClientMobileExercise(exercise, index, isSuperset = false) {
     </div>
     <div class="client-mobile-exercise-body">
       <div class="client-exercise-prescription-panel">
-        <div><span>OBJECTIF DE L'EXERCICE</span><strong>${h(String(exercise?.sets || '—'))}<small> séries</small> <i>×</i> ${h(String(exercise?.reps || 'Libre'))}<small> reps</small></strong></div>
+        <div><span>${rest ? 'RÉCUPÉRATION' : "OBJECTIF DE L'EXERCICE"}</span>${rest ? restButton : `<strong>${h(String(exercise?.sets || '—'))}<small> séries</small> <i>×</i> ${h(String(exercise?.reps || 'Libre'))}<small> reps</small></strong>`}</div>
         ${prescription ? `<div class="client-exercise-prescription">${prescription}</div>` : ''}
       </div>
       ${exercise?.desc ? `<p class="client-exercise-coach-note">${h(String(exercise.desc))}</p>` : ''}
@@ -1357,9 +1357,10 @@ function renderClientSwipeSlide(index, direction = 'next', animate = true) {
   document.getElementById('client-detail-view')?.classList.toggle('client-workout-finished', bounded === groups.length);
   _clientSwipeWorkout.index = bounded;
   const progressValue = Math.round(Math.min(groups.length, bounded + 1) / groups.length * 100);
+  const stepDots = Array.from({ length: groups.length }, (_, step) => `<i class="${step === bounded ? 'is-current' : step < bounded ? 'is-done' : ''}" style="top:${groups.length > 1 ? step / (groups.length - 1) * 100 : 0}%" aria-hidden="true"></i>`).join('');
   const progress = `<div class="client-swipe-progress" role="progressbar" aria-label="Progression de la séance"
       aria-valuemin="0" aria-valuemax="${groups.length}" aria-valuenow="${Math.min(groups.length, bounded + 1)}">
-    <div class="client-swipe-progress-track"><span style="width:${progressValue}%"></span></div>
+    <div class="client-swipe-progress-track"><span style="height:${progressValue}%"></span>${stepDots}</div>
     <small>${String(Math.min(groups.length, bounded + 1)).padStart(2, '0')} / ${String(groups.length).padStart(2, '0')}</small>
   </div>`;
   if (bounded === groups.length) {
@@ -1411,15 +1412,9 @@ function renderClientSwipeSlide(index, direction = 'next', animate = true) {
   } else {
     cards = renderClientMobileExercise(group.ex, group.idx, false);
   }
-  const restEx = group.type === 'superset'
-    ? group.items[group.items.length - 1]?.ex?.restEx || group.items[group.items.length - 1]?.ex?.restSet
-    : group.ex?.restEx || group.ex?.restSet;
-  const restMarkup = restEx && !_clientSwipeWorkout.isCircuit ? `<div class="client-swipe-rest">
-    <button type="button" data-rest-timer onclick="clientMobileStartRestTimer(this,${_clientRestSeconds(restEx)})" aria-label="Démarrer le chrono de récupération">⏱ ${h(String(restEx))}</button>
-  </div>` : '';
   list.innerHTML = `${progress}<section class="client-swipe-stage ${_clientSwipeWorkout.isCircuit ? 'client-circuit-stage' : ''} ${animate ? 'client-page-enter' : ''}" data-swipe-stage data-swipe-index="${bounded}" data-swipe-direction="${direction}">
     <div class="client-swipe-stage-head"><strong>${group.type === 'superset' ? 'Superset' : 'Exercice'} ${bounded + 1} / ${groups.length}</strong>
-      <span class="badge">${h(String(_clientSwipeWorkout.cycleId))} · ${h(type)}</span>${restMarkup}</div>
+      <span class="badge">${h(String(_clientSwipeWorkout.cycleId))} · ${h(type)}</span></div>
     ${cards}
   </section>`;
   _clientSwipeWorkout.circuitSpin = '';

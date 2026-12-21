@@ -851,3 +851,74 @@ body.client-mode #client-detail-view.swipe-active .client-workout-intro,
   .client-page-enter .client-entry-reveal,.client-page-enter .client-exercise-prescription span,
   .client-page-enter .client-superset-banner { animation: none!important; }
 }
+
+@media(max-width:760px) {
+  body.client-mode #client-detail-view.swipe-active { overflow: hidden; }
+  body.client-mode #client-detail-view.swipe-active #exercise-list {
+    height: calc(100dvh - env(safe-area-inset-top) - 3.6rem);
+    min-height: 0;
+    margin: 0!important;
+    overflow: hidden;
+  }
+  body.client-mode #client-detail-view.swipe-active .client-swipe-stage {
+    height: calc(100dvh - env(safe-area-inset-top) - 4.5rem);
+    min-height: 0;
+    max-height: none;
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding: .25rem .5rem 1rem .25rem;
+    scrollbar-width: none;
+  }
+  body.client-mode #client-detail-view.swipe-active .client-entry-scroll,
+  body.client-mode #client-detail-view.swipe-active .client-same-set-fields { touch-action: pan-y; }
+  body.client-mode #client-detail-view.swipe-active .client-exercise-prescription-panel { grid-template-columns: minmax(0,1fr); }
+  body.client-mode #client-detail-view.swipe-active .client-exercise-prescription { display:flex; flex-wrap:wrap; gap:.3rem .5rem; }
+  body.client-mode #client-detail-view.swipe-active .client-exercise-prescription span { padding:0; border:0; background:none; font-size:.65rem; }
+  body.client-mode #client-detail-view.swipe-active .client-swipe-progress {
+    position: fixed;
+    top: 50%;
+    right: .18rem;
+    z-index: 20;
+    display: grid;
+    grid-template-columns: 1fr;
+    justify-items: center;
+    gap: .25rem;
+    width: .8rem;
+    margin: 0;
+    padding: .3rem .2rem;
+    border: 0;
+    background: transparent;
+    transform: translateY(-50%);
+  }
+  body.client-mode #client-detail-view.swipe-active .client-swipe-progress-track {
+    position: relative;
+    display: flex;
+    width: .16rem;
+    height: min(42vh,20rem);
+    flex-direction: column-reverse;
+    overflow: visible;
+    background: var(--border);
+  }
+  body.client-mode #client-detail-view.swipe-active .client-swipe-progress-track>span {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: 100%!important;
+    border-radius: 9px;
+    background: var(--gold);
+  }
+  .client-swipe-progress-track>i { position:absolute; left:50%; width:.32rem; height:.32rem; border:1px solid var(--muted); border-radius:50%; background:var(--surface); transform:translate(-50%,50%); }
+  .client-swipe-progress-track>i.is-current { width:.48rem; height:.48rem; border-color:var(--gold); background:var(--gold); }
+  .client-swipe-progress-track>i.is-done { border-color:var(--gold); background:var(--gold); }
+  .client-swipe-progress small { position:absolute; right:1rem; white-space:nowrap; }
+  .client-page-enter .client-mobile-exercise-media { animation:none!important; }
+  .client-page-enter .client-mobile-exercise-label strong,
+  .client-page-enter .client-exercise-prescription-panel { animation:client-soft-bump .42s cubic-bezier(.2,.8,.25,1) both; }
+  .client-page-enter .client-exercise-prescription-panel { animation-delay:.08s; }
+  .client-page-enter .client-entry-reveal { animation:client-entry-reveal .32s .28s ease-out both; }
+  .client-page-enter .client-superset-banner { animation:client-soft-bump .45s cubic-bezier(.2,.8,.25,1) both; }
+}
+.client-inline-rest-timer { display:inline-flex; align-items:center; gap:.35rem; margin-top:.3rem; padding:.4rem .7rem; border:1px solid color-mix(in srgb,var(--gold) 45%,var(--border)); border-radius:999px; background:color-mix(in srgb,var(--gold) 12%,var(--surface)); color:var(--gold); font:900 .82rem 'Barlow Condensed',sans-serif; }
+.client-superset-banner>span { display:inline-grid; width:2.3rem; height:2.3rem; place-items:center; border-radius:50%; background:color-mix(in srgb,var(--gold) 15%,transparent); font-size:1.25rem; }
+@keyframes client-soft-bump { 0% { transform:scale(.97); } 55% { transform:scale(1.045); } 100% { transform:scale(1); } }
