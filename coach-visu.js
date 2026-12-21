@@ -679,8 +679,8 @@ function renderMusculationOverview() {
       !isEnergetic && params.workoutConfig?.intervals ? `${h(params.workoutConfig.intervals)} intervalles` : ''
     ].filter(Boolean).join(' · ');
     return `<article class="musculation-tree-session-card">
-      <button type="button" class="musculation-tree-session-main" aria-label="Aperçu de l’application client pour la séance ${h(session)}" onclick="${preview}">
-        <span class="musculation-tree-session-card-heading"><span class="musculation-tree-session-letter">${h(session)}</span><span><strong>Séance ${h(session)}</strong><small>${h(formatName)}${sessionMeta ? ` · ${sessionMeta}` : ''}</small><small>Voir dans l’application client</small></span><span class="musculation-session-open-hint">↗</span></span>
+      <button type="button" class="musculation-tree-session-main" aria-label="Modifier la séance ${h(session)}" onclick="${open}">
+        <span class="musculation-tree-session-card-heading"><span class="musculation-tree-session-letter">${h(session)}</span><span><strong>Séance ${h(session)}</strong><small>${h(formatName)}${sessionMeta ? ` · ${sessionMeta}` : ''}</small><small>Ouvrir l’éditeur</small></span><span class="musculation-session-open-hint">↗</span></span>
         <span class="musculation-session-exercise-list">${cardRows || '<span class="musculation-tree-empty">Aucun bloc ou exercice énergétique</span>'}</span>
         ${exercises.length > 5 ? `<span class="musculation-session-more">+ ${exercises.length - 5} autres mouvements</span>` : ''}
       </button>

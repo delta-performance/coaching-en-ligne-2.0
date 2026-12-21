@@ -7,7 +7,7 @@
 <link rel="icon" type="image/jpeg" href="Source%20de%20donne%CC%81es/LOGO%20DELTA%202023.jpg?v=523f951e41ee">
 <link rel="manifest" href="manifest.json?v=0c06a06c7f7a">
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=e71ccd590474">
-<link rel="stylesheet" href="client-mobile.css?v=4167fdf9688c">
+<link rel="stylesheet" href="client-mobile.css?v=a785ee3182be">
 <meta name="theme-color" content="#080c12">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -603,6 +603,10 @@ select.inp option{background:var(--surface);}
 .ed-ex-name input:focus,.ed-ex-cell input:focus{outline:none;border-color:var(--gold);background:var(--surface);box-shadow:0 0 0 2px rgba(240,165,0,.1)}
 .ed-ex-cell{display:block;min-width:0}
 .ed-ex-cell input{text-align:center;font-variant-numeric:tabular-nums}
+.ed-ex-quick-settings{grid-column:2/-1;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.35rem;padding:.15rem 0 .25rem}
+.ed-ex-quick-field{display:flex;min-width:0;flex-direction:column;gap:.12rem;color:var(--muted);font-size:.52rem;font-weight:800}
+.ed-ex-quick-field .inp{width:100%;height:1.75rem;min-width:0;margin:0;padding:.2rem .35rem;border:1px solid rgba(255,255,255,.07);border-radius:.4rem;background:rgba(0,0,0,.12);color:var(--text);font:inherit;font-size:.65rem}
+.ed-ex-quick-field .inp:focus{outline:none;border-color:var(--gold);background:var(--surface);box-shadow:0 0 0 2px rgba(240,165,0,.1)}
 .ed-field-label{display:none}
 .ed-ex-actions{display:flex;justify-content:flex-end;align-items:center;gap:.15rem}
 .ed-row-icon{width:1.7rem;height:1.7rem;display:grid;place-items:center;border:1px solid transparent;border-radius:.45rem;background:transparent;color:var(--muted);cursor:pointer;font-size:.72rem}
@@ -793,6 +797,9 @@ select.inp option{background:var(--surface);}
   .ed-field-label{display:block;padding-left:.45rem;color:var(--muted);font-size:.48rem;line-height:1.1}
   .ed-ex-name input{height:1.7rem;font-size:.69rem}
   .ed-ex-cell input{height:1.7rem;padding:.2rem;font-size:.68rem}
+  .ed-ex-quick-settings{grid-template-columns:repeat(2,minmax(0,1fr));gap:.3rem .4rem;padding:.2rem 0 .35rem}
+  .ed-ex-quick-field{font-size:.5rem}
+  .ed-ex-quick-field .inp{height:1.8rem;font-size:.65rem}
   .ed-row-icon{width:1.55rem;height:1.55rem}
   .ed-ex-action-move,.ed-ex-action-superset,.ed-ex-actions>.ed-ex-action-copy,.ed-ex-actions>.ed-ex-action-delete{display:none}
   .ed-ex-actions{width:auto}
@@ -2268,14 +2275,14 @@ select.inp option{background:var(--surface);}
 <script src="coach-cycles.js?v=b764fc46c186"></script>
 <script src="coach-cycles-hierarchy.js?v=99d5ee9acad8"></script>
 <script src="coach-planning.js?v=213f3cbd2ee6"></script>
-<script src="coach-editor.js?v=a69ad03fde49"></script>
+<script src="coach-editor.js?v=61bc1c6aa773"></script>
 <script src="energetic-field.js?v=19f6f4c8429e"></script>
 <script src="gemini-coach.js?v=4fa9c69ec71f"></script>
 <script src="rugby-import.js?v=34f70e55b2ca"></script>
-<script src="coach-visu.js?v=e404773e4b43"></script>
+<script src="coach-visu.js?v=21b7f4e54ca2"></script>
 <script src="coach-profiles.js?v=8397ab4d6fc7"></script>
 <script src="coach-extras.js?v=b19388cb54cf"></script>
-<script src="nutrition.js?v=b0257ceaf1df"></script>
+<script src="nutrition.js?v=c53054eb5ff6"></script>
 <script src="coach-database.js?v=4004e82875dd"></script>
 <!-- Modal add base program -->
 <div id="modal-add-baseprogram" class="modal-bg hidden">
@@ -2326,6 +2333,6 @@ select.inp option{background:var(--surface);}
 </div>
 
 <script src="pwa.js?v=ecd794cc9afa"></script>
-<script src="client-mobile.js?v=73761968323d"></script>
+<script src="client-mobile.js?v=ba21febdd804"></script>
 </body>
 </html>

@@ -10,6 +10,9 @@ let _coachNutritionMealDraft = null;
 let _coachNutritionMealDraftClientId = null;
 let _nutritionFoodItems = null;
 let _nutritionFoodItemsPromise = null;
+let _nutritionFoodSearchResults = [];
+let _nutritionFoodSearchIndex = -1;
+let _nutritionFoodSearchRequest = 0;
 let _nutritionSegmenter = null;
 let _nutritionSegmenterPromise = null;
 let _nutritionBarcodeStream = null;
@@ -317,7 +320,7 @@ function renderClientNutrition() {
 
     <div class="card" style="padding:1.25rem">
       <h4 style="font-family:'Barlow Condensed',sans-serif;font-size:1.1rem;font-weight:900;text-transform:uppercase;margin-bottom:.9rem">
-        <span id="nutrition-form-title">Ajouter un aliment</span>
+        <span id="nutrition-form-title">Ajouter un ingrédient</span>
       </h4>
       <input id="nutrition-entry-id" type="hidden">
       <div class="grid-2" style="gap:.75rem">
@@ -326,8 +329,11 @@ function renderClientNutrition() {
             ${NUTRITION_MEALS.map(([key, label]) => `<option value="${key}">${label}</option>`).join('')}
           </select>
         </label>
-        <label style="font-size:.68rem;color:var(--muted)">Aliment ou produit
-          <input id="nutrition-food" class="inp" maxlength="120" placeholder="Ex. yaourt nature" style="margin-top:.3rem">
+        <label style="font-size:.68rem;color:var(--muted)">Ingrédient de base
+          <input id="nutrition-food" class="inp" maxlength="120" placeholder="Ex. poulet, riz cru, pâte à pizza" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="nutrition-food-suggestions" aria-expanded="false" oninput="nutritionSearchFoodInput()" onkeydown="nutritionFoodSearchKeydown(event)" onblur="setTimeout(nutritionHideFoodSuggestions,150)" style="margin-top:.3rem">
+          <span style="display:block;margin-top:.25rem;font-size:.58rem">Base Ciqual ANSES · sélectionne un aliment pour remplir automatiquement ses macros / 100 g.</span>
+          <div id="nutrition-food-suggestions" class="nutrition-food-suggestions hidden" role="listbox" aria-label="Aliments correspondants"></div>
+          <span id="nutrition-food-search-status" class="nutrition-food-search-status" role="status" aria-live="polite"></span>
         </label>
       </div>
       <div style="display:flex;gap:.55rem;align-items:flex-end;flex-wrap:wrap;margin-top:.8rem">
@@ -464,9 +470,12 @@ function nutritionResetForm() {
   if (grams) grams.value = '100';
   const meal = document.getElementById('nutrition-meal');
   if (meal) meal.value = 'breakfast';
+  _nutritionFoodSearchResults = [];
+  _nutritionFoodSearchIndex = -1;
+  nutritionHideFoodSuggestions();
   const save = document.getElementById('nutrition-save-button');
   if (save) save.textContent = 'Ajouter au journal';
-  document.getElementById('nutrition-form-title').textContent = 'Ajouter un aliment';
+  document.getElementById('nutrition-form-title').textContent = 'Ajouter un ingrédient';
   document.getElementById('nutrition-cancel-edit')?.classList.add('hidden');
   _nutritionEntrySource = 'manual';
   nutritionUpdatePreview();
@@ -623,14 +632,21 @@ function _nutritionBarcodeScannerUi() {
   return scanner;
 }
 
-async function nutritionEnsureZXingReader() {
+async function nutritionEnsureZXingReader(status) {
   if (window.ZXing?.BrowserMultiFormatReader) return true;
+  const nutritionScript = [...document.scripts].find(script => /(?:^|\/)nutrition\.js(?:[?#]|$)/.test(script.src));
+  const localReaderUrl = new URL('zxing-barcode.js', nutritionScript?.src || document.baseURI).href;
   const sources = [
-    ['nutrition-zxing-local', 'zxing-barcode.js'],
+    ['nutrition-zxing-local', localReaderUrl],
     ['nutrition-zxing-jsdelivr', 'https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js'],
     ['nutrition-zxing-unpkg', 'https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js']
   ];
-  for (const [id, src] of sources) {
+  for (const [index, [id, src]] of sources.entries()) {
+    if (status) {
+      status.textContent = index === 0
+        ? 'Caméra active · préparation du lecteur de codes-barres…'
+        : 'Caméra active · nouvel essai de chargement du lecteur…';
+    }
     try {
       await nutritionLoadScriptOnce(id, src, id === 'nutrition-zxing-local' ? 5000 : 7000);
       if (window.ZXing?.BrowserMultiFormatReader) return true;
@@ -643,7 +659,7 @@ async function nutritionEnsureZXingReader() {
 
 async function nutritionStartZXingVideoReader(video, status) {
   if (_nutritionZXingControls) return true;
-  if (!await nutritionEnsureZXingReader()) {
+  if (!await nutritionEnsureZXingReader(status)) {
     if (status) status.textContent = 'Lecteur indisponible. Prends une photo du code ou saisis-le manuellement.';
     return false;
   }
@@ -716,7 +732,7 @@ async function nutritionStartBarcodeScanner() {
     }
     if (_nutritionBarcodeDetector) return true;
 
-    return nutritionEnsureZXingReader();
+    return nutritionEnsureZXingReader(status);
   })();
 
   try {
@@ -986,14 +1002,137 @@ function nutritionFindFoodByCode(code) {
 function nutritionSearchFoods(value, limit = 5) {
   const query = nutritionNormalizeFoodName(value);
   if (!query || query.length < 2 || !_nutritionFoodItems) return [];
-  const terms = query.split(/\s+/).filter(Boolean);
+  const wantsFreshCream = /\bcreme\b/.test(query) && /\bfraiche\b/.test(query);
+  const terms = query.split(/\s+/).filter(term => !(term === 'fraiche' && query.includes('creme')));
+  const searchableQuery = terms.join(' ');
   return _nutritionFoodItems.map(item => {
     const name = nutritionNormalizeFoodName(item.name);
     const matches = terms.filter(term => name.includes(term)).length;
     if (matches !== terms.length) return null;
+    if (wantsFreshCream && (!name.startsWith('creme ') ||
+        !(/\b\d{1,2}.*mg\b/.test(name) || name.includes('base de creme legere')))) return null;
     const prepared = /\b(cuit|cuite|bouilli|bouillie|grille|grillee|roti|rotie)\b/.test(name);
-    return { item, score: (name.startsWith(query) ? 100 : 0) + (prepared ? 5 : 0) - name.length };
+    const startsAtWordBoundary = name === searchableQuery || name.startsWith(`${searchableQuery} `) ||
+      name.startsWith(`${searchableQuery},`);
+    const freshCreamPriority = wantsFreshCream
+      ? (name.startsWith('creme 30 ') ? 100 : name.startsWith('creme 12 ') || name.startsWith('creme 25 ') ? 70 : 0)
+      : 0;
+    const milkPriority = query === 'lait'
+      ? (name.startsWith('lait demi ecreme ') ? 100 : name.startsWith('lait entier ') ? 80 : name.startsWith('lait ecreme ') ? 50 : 0)
+      : 0;
+    const staplePriority = query === 'poulet' && name.includes('filet') ? 35
+      : query === 'boeuf' && name.includes('steak hache') ? 35
+        : 0;
+    const rawPriority = /\b(cru|crue)\b/.test(name) ? 8 : 0;
+    return {
+      item,
+      score: (startsAtWordBoundary ? 100 : 0) + freshCreamPriority + milkPriority +
+        staplePriority + rawPriority + (prepared ? 5 : 0) - name.length
+    };
   }).filter(Boolean).sort((a, b) => b.score - a.score).slice(0, limit).map(result => result.item);
+}
+
+async function nutritionSearchFoodInput() {
+  const input = document.getElementById('nutrition-food');
+  const list = document.getElementById('nutrition-food-suggestions');
+  const status = document.getElementById('nutrition-food-search-status');
+  if (!input || !list) return;
+  const query = input.value.trim();
+  const request = ++_nutritionFoodSearchRequest;
+  _nutritionFoodSearchIndex = -1;
+  _nutritionFoodSearchResults = [];
+  if (_nutritionEntrySource === 'ciqual' || _nutritionEntrySource === 'barcode') {
+    ['nutrition-kcal-100', 'nutrition-protein-100', 'nutrition-carbs-100', 'nutrition-fat-100']
+      .forEach(id => { const field = document.getElementById(id); if (field) field.value = ''; });
+    const barcode = document.getElementById('nutrition-barcode');
+    if (barcode) barcode.value = '';
+    _nutritionEntrySource = 'manual';
+    nutritionUpdatePreview();
+  }
+  if (query.length < 2) {
+    nutritionHideFoodSuggestions();
+    if (status) status.textContent = '';
+    return;
+  }
+
+  list.classList.remove('hidden');
+  list.innerHTML = '<div class="nutrition-food-search-note">Recherche dans la base Ciqual…</div>';
+  input.setAttribute('aria-expanded', 'true');
+  try {
+    await nutritionLoadFoodDatabase();
+    if (request !== _nutritionFoodSearchRequest) return;
+    _nutritionFoodSearchResults = nutritionSearchFoods(query, 8);
+    if (!_nutritionFoodSearchResults.length) {
+      list.innerHTML = '<div class="nutrition-food-search-note">Aucun résultat. Essaie un nom plus simple ou continue en saisie manuelle.</div>';
+      if (status) status.textContent = 'Aucun aliment trouvé dans la base Ciqual.';
+      return;
+    }
+    list.innerHTML = _nutritionFoodSearchResults.map((item, index) => `
+      <button type="button" id="nutrition-food-option-${index}" class="nutrition-food-option" role="option" aria-selected="false" onclick="nutritionSelectFood(${index})">
+        <span class="nutrition-food-option-name">${h(item.name)}</span>
+        <span class="nutrition-food-option-macros">${nutritionFormat(item.kcal)} kcal · P ${nutritionFormat(item.protein)} g · G ${nutritionFormat(item.carbs)} g · L ${nutritionFormat(item.fat)} g / 100 g</span>
+      </button>`).join('');
+    if (status) status.textContent = `${_nutritionFoodSearchResults.length} aliments trouvés.`;
+  } catch (error) {
+    console.error('Chargement de la base Ciqual impossible', error);
+    if (request !== _nutritionFoodSearchRequest) return;
+    list.innerHTML = '<div class="nutrition-food-search-note">Base alimentaire indisponible. Tu peux saisir les valeurs manuellement.</div>';
+    if (status) status.textContent = 'La base alimentaire est indisponible.';
+  }
+}
+
+function nutritionSelectFood(index) {
+  const item = _nutritionFoodSearchResults[index];
+  if (!item) return;
+  document.getElementById('nutrition-food').value = item.name;
+  document.getElementById('nutrition-kcal-100').value = item.kcal;
+  document.getElementById('nutrition-protein-100').value = item.protein;
+  document.getElementById('nutrition-carbs-100').value = item.carbs;
+  document.getElementById('nutrition-fat-100').value = item.fat;
+  const barcode = document.getElementById('nutrition-barcode');
+  if (barcode) barcode.value = '';
+  _nutritionEntrySource = 'ciqual';
+  nutritionHideFoodSuggestions();
+  nutritionUpdatePreview();
+}
+
+function nutritionFoodSearchKeydown(event) {
+  if (event.key === 'Escape') {
+    nutritionHideFoodSuggestions();
+    return;
+  }
+  if (!['ArrowDown', 'ArrowUp', 'Enter'].includes(event.key) || !_nutritionFoodSearchResults.length) return;
+  if (event.key === 'Enter') {
+    if (_nutritionFoodSearchIndex >= 0) {
+      event.preventDefault();
+      nutritionSelectFood(_nutritionFoodSearchIndex);
+    }
+    return;
+  }
+  event.preventDefault();
+  const direction = event.key === 'ArrowDown' ? 1 : -1;
+  _nutritionFoodSearchIndex = (_nutritionFoodSearchIndex + direction + _nutritionFoodSearchResults.length)
+    % _nutritionFoodSearchResults.length;
+  _nutritionFoodSearchResults.forEach((_, index) => {
+    const option = document.getElementById(`nutrition-food-option-${index}`);
+    const active = index === _nutritionFoodSearchIndex;
+    option?.setAttribute('aria-selected', String(active));
+    if (active) {
+      document.getElementById('nutrition-food')?.setAttribute('aria-activedescendant', option.id);
+      option.scrollIntoView({ block: 'nearest' });
+    }
+  });
+}
+
+function nutritionHideFoodSuggestions() {
+  const input = document.getElementById('nutrition-food');
+  const list = document.getElementById('nutrition-food-suggestions');
+  if (list) {
+    list.classList.add('hidden');
+    list.innerHTML = '';
+  }
+  input?.setAttribute('aria-expanded', 'false');
+  input?.removeAttribute('aria-activedescendant');
 }
 
 function nutritionPreviewMealPhoto(file) {

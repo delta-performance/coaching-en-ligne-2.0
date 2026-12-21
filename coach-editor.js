@@ -558,21 +558,7 @@ function singleExEditorCard(e, i, col, isCircuit, inSuperset = false) {
             <label>Temps d’effort<input class="inp" type="text" value="${h(e.workTime || '')}" placeholder="30 s" oninput="editorExos[${i}].workTime=this.value;if(typeof markEditorDirty==='function')markEditorDirty()"></label>
             <label>Temps de récupération<input class="inp" type="text" value="${h(e.restTime || '')}" placeholder="15 s" oninput="editorExos[${i}].restTime=this.value;if(typeof markEditorDirty==='function')markEditorDirty()"></label>
             <label>Type de terrain<select class="inp" onchange="editorExos[${i}].fieldType=this.value;if(typeof markEditorDirty==='function')markEditorDirty()">${fieldOptions}</select></label>` : ''}
-            <label>Type de travail<select class="inp" onchange="editorExos[${i}].exType=this.value;if(typeof markEditorDirty==='function')markEditorDirty()">
-              <option value="musculaire" ${(e.exType || 'musculaire') === 'musculaire' ? 'selected' : ''}>Musculaire</option>
-              <option value="energetique" ${e.exType === 'energetique' ? 'selected' : ''}>Énergétique</option>
-            </select></label>
-            <label>Type de charge<select class="inp" onchange="editorExos[${i}].loadMode=this.value;if(typeof markEditorDirty==='function')markEditorDirty()">
-              <option value="" ${!e.loadMode ? 'selected' : ''}>Sans cible</option>
-              <option value="percent" ${e.loadMode === 'percent' ? 'selected' : ''}>% du 1RM</option>
-              <option value="kg" ${e.loadMode === 'kg' ? 'selected' : ''}>Charge en kg</option>
-              <option value="rpe" ${e.loadMode === 'rpe' ? 'selected' : ''}>RPE cible</option>
-              <option value="rir" ${e.loadMode === 'rir' ? 'selected' : ''}>Répétitions en réserve (RIR)</option>
-            </select></label>
-            <label>Cible<input class="inp" type="text" value="${h(e.loadValue || '')}" placeholder="90, 80-85, 100 kg…" oninput="editorExos[${i}].loadValue=this.value;if(typeof markEditorDirty==='function')markEditorDirty()"></label>
             ${editorBlocks.length > 1 ? `<label>Bloc${editorMoveSelectHTML(i)}</label>` : ''}
-            <label>Tempo<input class="inp" type="text" value="${h(e.tst || '')}" placeholder="2-0-2" oninput="editorExos[${i}].tst=this.value;if(typeof markEditorDirty==='function')markEditorDirty()"></label>
-            <label>Repos après le mouvement<input class="inp" type="text" value="${h(e.restEx || '')}" placeholder="2 min" oninput="editorExos[${i}].restEx=this.value;if(typeof markEditorDirty==='function')markEditorDirty()"></label>
             ${!isEnergetic && e.exType === 'energetique' ? `<label>Temps d’effort<input class="inp" type="text" value="${h(e.workTime || '')}" placeholder="30 s" oninput="editorExos[${i}].workTime=this.value;if(typeof markEditorDirty==='function')markEditorDirty()"></label>
               <label>Temps de récupération<input class="inp" type="text" value="${h(e.restTime || '')}" placeholder="15 s" oninput="editorExos[${i}].restTime=this.value;if(typeof markEditorDirty==='function')markEditorDirty()"></label>` : ''}
           </div>
@@ -590,6 +576,22 @@ function singleExEditorCard(e, i, col, isCircuit, inSuperset = false) {
       </details>
       <button type="button" class="ed-row-icon ed-ex-action-copy" title="Copier les paramètres" aria-label="Copier les paramètres" onclick="edShowCopyParams(${i})">⧉</button>
       <button type="button" class="ed-row-icon ed-ex-action-delete danger" title="Supprimer le mouvement" aria-label="Supprimer le mouvement" onclick="edRemoveEx(${i})">🗑</button>
+    </div>
+    <div class="ed-ex-quick-settings" aria-label="Réglages rapides du mouvement">
+      <label class="ed-ex-quick-field"><span>Travail</span><select class="inp" aria-label="Type de travail" onchange="editorExos[${i}].exType=this.value;if(typeof markEditorDirty==='function')markEditorDirty()">
+        <option value="musculaire" ${(e.exType || 'musculaire') === 'musculaire' ? 'selected' : ''}>Musculaire</option>
+        <option value="energetique" ${e.exType === 'energetique' ? 'selected' : ''}>Énergétique</option>
+      </select></label>
+      <label class="ed-ex-quick-field"><span>Charge</span><select class="inp" aria-label="Type de charge" onchange="editorExos[${i}].loadMode=this.value;if(typeof markEditorDirty==='function')markEditorDirty()">
+        <option value="" ${!e.loadMode ? 'selected' : ''}>Sans cible</option>
+        <option value="percent" ${e.loadMode === 'percent' ? 'selected' : ''}>% 1RM</option>
+        <option value="kg" ${e.loadMode === 'kg' ? 'selected' : ''}>kg</option>
+        <option value="rpe" ${e.loadMode === 'rpe' ? 'selected' : ''}>RPE</option>
+        <option value="rir" ${e.loadMode === 'rir' ? 'selected' : ''}>RIR</option>
+      </select></label>
+      <label class="ed-ex-quick-field"><span>Cible</span><input class="inp" type="text" value="${h(e.loadValue || '')}" placeholder="80-85" aria-label="Cible de charge" oninput="editorExos[${i}].loadValue=this.value;if(typeof markEditorDirty==='function')markEditorDirty()"></label>
+      <label class="ed-ex-quick-field"><span>Tempo</span><input class="inp" type="text" value="${h(e.tst || '')}" placeholder="2-0-2" aria-label="Tempo" oninput="editorExos[${i}].tst=this.value;if(typeof markEditorDirty==='function')markEditorDirty()"></label>
+      <label class="ed-ex-quick-field"><span>Repos mouvement</span><input class="inp" type="text" value="${h(e.restEx || '')}" placeholder="2 min" aria-label="Repos après le mouvement" oninput="editorExos[${i}].restEx=this.value;if(typeof markEditorDirty==='function')markEditorDirty()"></label>
     </div>
   </div>`;
 }

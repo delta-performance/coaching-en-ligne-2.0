@@ -862,6 +862,9 @@ function _renderClientCircuitWheel(activeIndex) {
   const elapsed = timer.elapsedMs + (timer.running ? Date.now() - timer.startedAt : 0);
   return `<div class="client-circuit-wheel ${directionClass}" style="--circuit-step:${step}deg;--circuit-snap-start:${Number(_clientSwipeWorkout.circuitSnapRotation) || 0}deg" aria-label="Roue des exercices du circuit">
     <div class="client-circuit-orbit" aria-hidden="true"></div>
+    <svg class="client-circuit-direction-arrows" viewBox="0 0 100 100" aria-hidden="true">
+      <path d="M53 16 46 12 46 20Z M84 53 88 46 80 46Z M47 84 54 88 54 80Z M16 47 12 54 20 54Z"></path>
+    </svg>
     ${nodes}
     <div class="client-circuit-clock">
       <small>TOUR</small><strong class="client-circuit-lap" data-circuit-lap>${Number(_clientSwipeWorkout.circuitLaps) || 1}</strong>
