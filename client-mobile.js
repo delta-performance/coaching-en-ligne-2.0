@@ -744,7 +744,7 @@ function _renderClientCircuitWheel(activeIndex) {
     : _clientSwipeWorkout.circuitSpin === 'counterclockwise' ? 'is-counterclockwise' : '';
   const nodes = groups.map((item, index) => {
     const exercise = item.type === 'superset' ? item.items[0]?.ex : item.ex;
-    const angle = (activeIndex - index) * step - 90;
+    const angle = (activeIndex - index) * step;
     const active = index === activeIndex;
     const nodeSize = Math.max(36, Math.min(84, Math.floor((2 * Math.PI * 88 / count) * 0.72)));
     const { photo } = _clientExerciseMedia(exercise);
@@ -777,11 +777,7 @@ function _clientCircuitSlideMarkup(group, index) {
   const exercise = item.ex;
   const rest = exercise?.restSet || exercise?.restEx || '';
   const restTimer = rest ? `<button type="button" data-rest-timer class="client-rest-timer" onclick="clientMobileStartRestTimer(this,${_clientRestSeconds(rest)})">⏱ Lancer la récupération · ${h(String(rest))}</button>` : '';
-  const { photo } = _clientExerciseMedia(exercise);
-  const loadUnit = { percent: '%', kg: ' kg', rpe: ' RPE', rir: ' RIR' }[exercise?.loadMode] || '';
-  const target = [exercise?.sets ? `${exercise.sets} séries` : '', exercise?.reps ? `${exercise.reps} reps` : '', exercise?.loadValue ? `${exercise.loadValue}${loadUnit}` : ''].filter(Boolean).join(' · ');
   return `<div class="client-circuit-layout" data-no-swipe>
-    <header class="client-circuit-focus">${photo ? `<img src="${h(String(photo))}" alt="" onerror="this.remove()">` : ''}<div><strong>${h(String(exercise?.name || 'Exercice'))}</strong><small>${h(target || 'Circuit')}</small></div></header>
     ${_renderClientCircuitWheel(index)}
     <div class="client-circuit-entry" data-no-swipe>${restTimer}${_clientQuickSetGrid(exercise, item.idx)}</div>
     ${index === _clientSwipeWorkout.groups.length - 1 ? `<button type="button" class="btn btn-primary client-circuit-finish" onclick="transitionClientSwipeSlide(${_clientSwipeWorkout.groups.length},'next')">Terminer le circuit · rapport →</button>` : ''}
@@ -808,16 +804,22 @@ function renderClientMobileExercise(exercise, index, isSuperset = false) {
   const rest = exercise?.restSet || exercise?.restEx || '';
   const loadUnit = { percent: '% 1RM', kg: 'kg', rpe: 'RPE', rir: 'RIR' }[exercise?.loadMode] || '';
   const restButton = rest ? `<button type="button" class="client-inline-rest-timer" data-rest-timer onclick="clientMobileStartRestTimer(this,${_clientRestSeconds(rest)})" aria-label="Lancer la récupération de ${h(String(rest))}">⏱ Lancer · ${h(String(rest))}</button>` : '';
-  const prescription = [
-    exercise?.loadValue && loadUnit ? `Charge cible ${String(exercise.loadValue)} ${loadUnit}` : '',
-    exercise?.rpeTarget ? `RPE cible ${String(exercise.rpeTarget)}` : '',
-    exercise?.tst ? `Tempo ${String(exercise.tst)}` : ''
-  ].filter(Boolean).map(h).join(' · ');
+  const targetIntensity = exercise?.rpeTarget
+    ? (/pdc/i.test(String(exercise.rpeTarget)) ? 'PDC' : /^rpe/i.test(String(exercise.rpeTarget)) ? String(exercise.rpeTarget) : `RPE ${String(exercise.rpeTarget)}`)
+    : exercise?.loadMode === 'percent' && exercise?.loadValue
+      ? `${String(exercise.loadValue)}% 1RM`
+      : exercise?.loadMode === 'rpe' && exercise?.loadValue
+        ? `RPE ${String(exercise.loadValue)}`
+        : exercise?.loadMode === 'rir' && exercise?.loadValue
+          ? `RIR ${String(exercise.loadValue)}`
+          : exercise?.loadMode === 'kg' && exercise?.loadValue
+            ? `${String(exercise.loadValue)} kg`
+            : '';
   return `<article class="client-mobile-exercise-card">
     <div class="client-mobile-exercise-media">
       ${photo
         ? `<button type="button" class="client-exercise-photo" onclick="openClientExercisePhoto(${index})" aria-label="Voir la photo de ${h(String(exercise?.name || 'l’exercice'))}">
-            <img class="client-exercise-photo-backdrop" src="${h(String(photo))}" alt="" aria-hidden="true" onerror="this.remove()">
+            <img class="client-exercise-photo-backdrop" src="${h(String(photo))}" alt="" aria-hidden="true" loading="lazy" onerror="this.remove()">
             <img class="client-exercise-photo-main" src="${h(String(photo))}" alt="Démonstration : ${h(String(exercise?.name || 'exercice'))}" onerror="this.closest('button').classList.add('is-missing');this.remove()">
             <span>Voir la photo</span>
           </button>`
@@ -827,10 +829,12 @@ function renderClientMobileExercise(exercise, index, isSuperset = false) {
     <div class="client-mobile-exercise-body">
       <div class="client-exercise-prescription-panel">
         <div class="client-exercise-target-row">
-          <div><span>OBJECTIF DE L'EXERCICE</span><strong>${h(String(exercise?.sets || '—'))}<small> séries</small> <i>×</i> ${h(String(exercise?.reps || 'Libre'))}<small> reps</small></strong></div>
+          <div class="client-exercise-target-copy">
+            <strong>${h(String(exercise?.sets || '—'))}<small> séries</small> <i>×</i> ${h(String(exercise?.reps || 'Libre'))}<small> reps</small></strong>
+            ${targetIntensity ? `<span class="client-exercise-intensity">${h(targetIntensity)}</span>` : ''}
+          </div>
           ${restButton}
         </div>
-        ${prescription ? `<p class="client-exercise-prescription-line">${prescription}</p>` : ''}
       </div>
       ${exercise?.desc ? `<p class="client-exercise-coach-note">${h(String(exercise.desc))}</p>` : ''}
       ${video ? `<a class="client-exercise-video" href="${h(String(video))}" target="_blank" rel="noopener">▶ Voir la démo vidéo</a>` : ''}
@@ -1552,6 +1556,27 @@ function clientLeaveWorkoutUnvalidated() {
   window._clientWorkoutExitApproved = true;
   closeDetail();
   window._clientWorkoutExitApproved = false;
+}
+
+function clientMobileReturnToMenu(event) {
+  event?.preventDefault();
+  event?.stopPropagation();
+  const active = _clientSwipeWorkout && _clientSwipeWorkout.index >= 0 &&
+    !_clientSwipeWorkout.isDesktop &&
+    !document.getElementById('client-detail-view')?.classList.contains('client-workout-finished') &&
+    !(currentUser?.isCoach && window._clientAppPreviewMode);
+  if (active) {
+    openModal('modal-exit-workout');
+    return false;
+  }
+  window._clientWorkoutExitApproved = true;
+  if (typeof window.closeDetail === 'function') window.closeDetail();
+  else {
+    document.getElementById('client-detail-view')?.classList.add('hidden');
+    document.getElementById('client-grid-view')?.classList.remove('hidden');
+    _clientSwipeWorkout = null;
+  }
+  return false;
 }
 
 function _installClientMobileWrappers() {

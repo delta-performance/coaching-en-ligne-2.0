@@ -1010,6 +1010,38 @@ body.client-mode #client-detail-view.swipe-active .client-workout-intro,
 #client-set-entry-content .client-quick-set-heading { padding-top:.8rem; }
 @keyframes client-set-sheet-up { from { transform:translateY(100%); } to { transform:translateY(0); } }
 @keyframes client-set-sheet-fade { from { opacity:0; } to { opacity:1; } }
+.client-exercise-photo .client-exercise-photo-backdrop { position:absolute!important; z-index:0!important; inset:-12%!important; width:124%!important; height:124%!important; object-fit:cover!important; filter:blur(22px)!important; opacity:.32!important; transform:scale(1.08); }
+.client-exercise-photo .client-exercise-photo-main { position:absolute!important; z-index:3!important; inset:0!important; display:block!important; width:100%!important; height:100%!important; object-fit:contain!important; object-position:center center!important; background:transparent!important; }
+.client-exercise-photo>span { z-index:4; }
+.client-mobile-exercise-label { background:linear-gradient(180deg,transparent,rgba(5,10,18,.38))!important; backdrop-filter:none!important; }
+.client-exercise-target-copy { display:grid; gap:.22rem; }
+.client-exercise-target-copy>strong { color:var(--text); font:900 clamp(1.55rem,8vw,2.35rem)/.95 'Barlow Condensed',sans-serif; white-space:nowrap; }
+.client-exercise-target-copy>strong small { color:var(--muted); font-size:.44em; text-transform:uppercase; }
+.client-exercise-target-copy>strong i { padding:0 .12rem; color:var(--gold); font-style:normal; }
+.client-exercise-intensity { width:fit-content; padding:.18rem .48rem; border-radius:999px; background:color-mix(in srgb,var(--gold) 14%,transparent); color:var(--gold); font:900 .68rem 'Barlow Condensed',sans-serif; letter-spacing:.05em; }
+.client-exercise-target-row { align-items:center; }
+.client-exercise-target-row .client-inline-rest-timer { margin-left:auto; }
+.client-circuit-wheel { --node-radius:clamp(5rem,24vw,6rem)!important; }
+.client-circuit-node { width:4.8rem!important; min-height:5rem!important; }
+.client-circuit-node.is-active { width:6.2rem!important; min-height:6.2rem!important; padding:.32rem; }
+.client-circuit-node.is-active .client-circuit-node-photo { height:3rem; }
+.client-circuit-node.is-active>strong { font-size:.7rem; }
+.client-circuit-clock { z-index:5; }
+@media(max-width:760px) {
+  body.client-mode #client-detail-view.swipe-active .client-swipe-stage:not(.client-circuit-stage):not(.client-tutorial-full-page) { display:flex; flex-direction:column; }
+  body.client-mode #client-detail-view.swipe-active .client-swipe-stage>.client-mobile-exercise-card { display:flex; flex:1 1 auto; min-height:0; flex-direction:column; }
+  body.client-mode #client-detail-view.swipe-active .client-mobile-exercise-media { flex:1 1 auto; min-height:0; }
+  body.client-mode #client-detail-view.swipe-active .client-mobile-exercise-media>.client-exercise-photo,
+  body.client-mode #client-detail-view.swipe-active .client-mobile-exercise-media>.client-exercise-photo-placeholder { height:100%; max-height:none!important; min-height:0!important; aspect-ratio:auto; }
+  body.client-mode #client-detail-view.swipe-active .client-mobile-exercise-body { flex:0 0 auto; }
+  body.client-mode #client-detail-view.swipe-active .client-entry-reveal { margin-top:auto; }
+  body.client-mode #client-detail-view.swipe-active .client-superset-section { display:flex; flex:1 1 auto; min-height:0; flex-direction:column; }
+  body.client-mode #client-detail-view.swipe-active .client-superset-carousel-viewport { flex:1 1 auto; min-height:0; }
+  body.client-mode #client-detail-view.swipe-active .client-superset-carousel-item,
+  body.client-mode #client-detail-view.swipe-active .client-superset-carousel-item>.client-mobile-exercise-card { height:100%; }
+  body.client-mode #client-detail-view.swipe-active .client-superset-carousel-item>.client-mobile-exercise-card { display:flex; flex-direction:column; }
+  body.client-mode #client-detail-view.swipe-active .client-superset-carousel-item .client-mobile-exercise-media { flex:1 1 auto; min-height:0; }
+}
 @media(max-height:700px) {
   .client-tutorial-full-page,.client-tutorial-full-page.client-tutorial-confirmation { height:100%; min-height:0; max-height:100%; overflow-y:auto; padding-bottom:.4rem; }
   .client-tutorial-live-screen { min-height:12rem; }
