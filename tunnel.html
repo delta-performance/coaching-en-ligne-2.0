@@ -196,7 +196,7 @@ body.editing [data-opt]:empty::before{content:attr(data-ph);color:#56677d;font-s
       </form>
     </div>
   </div>
-  <div id="bridge" class="success quiz"><h2 data-k="bridgeTitle">C’est réservé, {prenom} !</h2><p class="when" id="bridge-when"></p><p data-k="bridgeText">Pour que je prépare ton bilan sur mesure, réponds à quelques questions sur toi, ton sport et ton quotidien. Environ 2 minutes.</p><div class="frow center"><button type="button" class="btn primary" id="b-go"><span data-k="bridgeGo">C’est parti</span> →</button></div><button type="button" class="skip" id="b-later"><span data-k="bridgeLater">Plus tard</span></button></div>
+  <div id="bridge" class="success quiz"><h2 data-k="bridgeTitle">C’est réservé, {prenom} !</h2><p class="when" id="bridge-when"></p><p data-k="bridgeText">Pour que je prépare ton bilan sur mesure, réponds à quelques questions sur toi, ton sport et ton quotidien. Environ 2 minutes.</p><div class="frow center"><a class="btn ghost" id="bridge-calendar" download="bilan-delta.ics">Ajouter à mon agenda</a><button type="button" class="btn primary" id="b-go"><span data-k="bridgeGo">C’est parti</span> →</button></div><button type="button" class="skip" id="b-later"><span data-k="bridgeLater">Plus tard</span></button></div>
   <div id="later" class="success quiz"><h2 data-k="laterTitle">Pas de souci, {prenom} !</h2><p data-k="laterText">Ton créneau est bien réservé. Reviens sur cette page quand tu veux pour finir le questionnaire : tes réponses sont gardées.</p><div class="frow center"><button type="button" class="btn ghost" id="l-resume"><span data-k="laterGo">Reprendre le questionnaire</span></button></div></div>
   <div id="success" class="success quiz"><h2 data-k="successTitle">Merci {prenom}, j’ai tout ce qu’il me faut !</h2><p data-k="successText">Je prépare ton bilan à partir de tes réponses. À très vite !</p></div>
   <div id="closed" class="closed quiz"><h2 data-k="closedTitle">Les réservations sont momentanément fermées.</h2><p data-k="closedText">Reviens très vite !</p></div>
@@ -422,10 +422,28 @@ function restore(){
   go(i);
 }
 const fmtDate=d=>new Date(d+'T12:00:00').toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});
+let bookingCalendarUrl='';
+function prepareBookingCalendar(){
+  if(!booking)return;
+  const [hours,minutes]=String(booking.time||'09:00').split(':').map(Number);
+  const start=new Date(`${booking.date}T${String(hours||0).padStart(2,'0')}:${String(minutes||0).padStart(2,'0')}:00`);
+  const end=new Date(start.getTime()+30*60*1000);
+  const stamp=date=>`${date.getFullYear()}${String(date.getMonth()+1).padStart(2,'0')}${String(date.getDate()).padStart(2,'0')}T${String(date.getHours()).padStart(2,'0')}${String(date.getMinutes()).padStart(2,'0')}00`;
+  const esc=value=>String(value||'').replace(/\\/g,'\\\\').replace(/\n/g,'\\n').replace(/[,;]/g,'\\$&');
+  const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//DELTA Performance//Bilan découverte//FR','BEGIN:VEVENT',
+    `UID:${esc(booking.id)}@delta-performance`,`DTSTAMP:${new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,'')}`,
+    `DTSTART:${stamp(start)}`,`DTEND:${stamp(end)}`,`SUMMARY:${esc('Bilan découverte DELTA Performance')}`,
+    `DESCRIPTION:${esc('Rendez-vous de découverte avec DELTA Performance.')}`,'END:VEVENT','END:VCALENDAR'];
+  if(bookingCalendarUrl)URL.revokeObjectURL(bookingCalendarUrl);
+  bookingCalendarUrl=URL.createObjectURL(new Blob([lines.join('\r\n')],{type:'text/calendar;charset=utf-8'}));
+  const link=$('bridge-calendar');
+  if(link){link.href=bookingCalendarUrl;link.download=`bilan-delta-${booking.date}.ics`;}
+}
 function showBridge(resume){
   $('form-wrap').style.display='none';$('later').style.display='none';
   if(!flow().length){$('success').style.display='block';personalize($('success'));return;}
   $('bridge-when').textContent='📅 '+fmtDate(booking.date)+' à '+booking.time;
+  prepareBookingCalendar();
   personalize($('bridge'));$('bridge').style.display='block';
   if(!resume)$('reserver').scrollIntoView({behavior:'smooth',block:'start'});
 }
@@ -508,7 +526,7 @@ $('lead-form').addEventListener('submit',async e=>{
   const btn=$('t-cta');if(btn.disabled)return;btn.disabled=true;
   const id='tunnel_'+Date.now()+'_'+Math.random().toString(36).slice(2,8);
   const createdAt=new Date().toISOString();
-  const base={name:data.name,email:data.email,phone:data.phone,objectiveType:data.objectiveType,level:'',objective:'',blocker:'',answers:[],date:data.date,time:data.time,status:'booked',source:'tunnel',createdAt};
+  const base={name:data.name,email:data.email,phone:data.phone,objectiveType:data.objectiveType,level:'',objective:'',blocker:'',answers:[],date:data.date,time:data.time,status:'booked',source:'tunnel',ownerUid:cfg.ownerUid||'',createdAt};
   try{
     await window.db.runTransaction(async tx=>{
       const slotRef=col('tunnel_slots').doc(data.date+'_'+data.time);

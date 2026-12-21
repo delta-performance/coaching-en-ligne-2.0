@@ -56,10 +56,11 @@ async function loadAllData() {
       try {
         const savedClientId = localStorage.getItem(`delta-last-client:${encodeURIComponent(currentUser.uid || currentUser.id || 'coach')}`);
         if (savedClientId && allClients.some(client => String(client.id) === savedClientId && canManageClient(client))) {
-          setTimeout(() => openClientFiche(savedClientId), 0);
+          window._coachLastClientId = savedClientId;
         }
       } catch (e) {}
     }
+    if (typeof renderCoachToday === 'function') renderCoachToday();
   } catch(e) { console.error(e); toast('Erreur chargement','e'); }
 }
 
@@ -144,12 +145,19 @@ function renderClientsGrid() {
   const g = document.getElementById('clients-grid'); if (!g) return;
   const filterGroup = document.getElementById('filter-group').value;
   const showArchived = document.getElementById('show-archived').checked;
+  const search = (document.getElementById('client-search')?.value || '').trim().toLocaleLowerCase('fr');
+  const sort = document.getElementById('client-sort')?.value || 'name';
   const base = getVisibleClients();
   let list = base.filter(c => {
     if (!showArchived && c.archived) return false;
     if (filterGroup && c.group !== filterGroup) return false;
+    if (search && ![c.name, c.email, c.phone, c.objectif, c.code]
+      .some(value => String(value || '').toLocaleLowerCase('fr').includes(search))) return false;
     return true;
   });
+  list.sort((a, b) => sort === 'newest'
+    ? String(b.createdAt || '').localeCompare(String(a.createdAt || ''))
+    : String(a.name || a.code || '').localeCompare(String(b.name || b.code || ''), 'fr', { sensitivity: 'base' }));
   if (!list.length) { g.innerHTML = '<p style="color:var(--muted);font-style:italic">Aucun client.</p>'; return; }
   g.innerHTML = list.map(c => `
     <div class="card-hover" onclick="openClientFiche('${c.id}')" style="${c.archived?'opacity:.6':''}">
@@ -162,10 +170,20 @@ function renderClientsGrid() {
       </div>
       ${c.group?`<span class="badge badge-group" style="margin-bottom:.75rem;display:inline-block">${h(allGroups.find(g=>g.id===c.group)?.name||c.group)}</span>`:''}
       ${c.archived?`<span class="badge badge-archived" style="margin-bottom:.75rem;display:inline-block;margin-left:.5rem">Archivé</span>`:''}
+      ${c.onboardingStatus==='invite-pending'?`<span class="badge" style="margin-bottom:.75rem;display:inline-block;margin-left:.5rem;color:var(--orange)">Invitation à renvoyer</span>`:''}
       ${c.objectif?`<p style="font-size:.75rem;color:var(--muted);font-style:italic;margin-bottom:.875rem">${h(c.objectif)}</p>`:''}
-      ${isAdminUser() ? `<div style="display:flex;justify-content:flex-end;gap:.5rem" onclick="event.stopPropagation()">
-        <button class="btn btn-ghost btn-sm" onclick="toggleArchiveClient('${c.id}')">${c.archived?'Désarchiver':'Archiver'}</button>
-        <button class="btn btn-danger btn-sm" onclick="deleteClient('${c.id}')">Suppr.</button>
+      <div style="display:flex;align-items:center;gap:.5rem;margin:.5rem 0" onclick="event.stopPropagation()">
+        <span style="font-size:.7rem;color:var(--muted)">Suivi</span>
+        <select class="inp" style="width:auto;padding:.35rem .55rem;font-size:.72rem" onchange="updateClientCoachStatus('${c.id}',this.value)">
+          <option value="active"${(c.coachStatus || 'active') === 'active' ? ' selected' : ''}>Actif</option>
+          <option value="followup"${c.coachStatus === 'followup' ? ' selected' : ''}>À relancer</option>
+          <option value="paused"${c.coachStatus === 'paused' ? ' selected' : ''}>En pause</option>
+        </select>
+      </div>
+      ${isAdminUser() || c.onboardingStatus==='invite-pending' ? `<div style="display:flex;justify-content:flex-end;gap:.5rem" onclick="event.stopPropagation()">
+        ${c.onboardingStatus==='invite-pending'?`<button class="btn btn-gold btn-sm" onclick="resendClientInvite('${c.id}')">Renvoyer l’invitation</button>`:''}
+        ${isAdminUser()?`<button class="btn btn-ghost btn-sm" onclick="toggleArchiveClient('${c.id}')">${c.archived?'Désarchiver':'Archiver'}</button>
+        <button class="btn btn-danger btn-sm" onclick="deleteClient('${c.id}')">Suppr.</button>`:''}
       </div>` : ''}
     </div>`).join('');
 }
@@ -181,9 +199,7 @@ async function openClientFiche(clientId) {
   document.getElementById('ctab-fiche').style.display = '';
   switchCoachTab('fiche');
   await loadClientData(clientId);
-  await loadClientPR();
-  await loadClientDocuments();
-  await loadWeightHistory();
+  await Promise.all([loadClientPR(), loadClientDocuments(), loadWeightHistory()]);
   
   rebuildEditorSelects();
   const savedWorkspace = readMusculationWorkspaceState(clientId);
@@ -196,6 +212,54 @@ async function openClientFiche(clientId) {
   
   // Afficher le bouton de chat flottant pour ce client
   if (typeof showCoachChatButton === 'function') showCoachChatButton(clientId);
+}
+
+async function resendClientInvite(clientId) {
+  const client = allClients.find(item => item.id === clientId);
+  if (!client || !canManageClient(client) || !client.email) {
+    toast('Adresse email client introuvable.', 'w');
+    return;
+  }
+  const sent = await sendClientSetupEmail(client.email);
+  if (!sent) {
+    toast(`Impossible d’envoyer l’email à ${h(client.email)}.`, 'e');
+    return;
+  }
+  const inviteSentAt = new Date().toISOString();
+  client.onboardingStatus = 'invited';
+  client.inviteSentAt = inviteSentAt;
+  try {
+    await window.fdb.doc(window.db,'apps',APP_ID,'clients',clientId).set({
+      onboardingStatus: 'invited',
+      inviteSentAt
+    }, { merge: true });
+    renderClientsGrid();
+    toast(`Lien de création du mot de passe envoyé à ${h(client.email)}.`, 's');
+  } catch (e) {
+    console.error(e);
+    toast('Email envoyé, mais statut non actualisé. Actualise les clients.', 'w');
+  }
+}
+
+async function updateClientCoachStatus(clientId, status) {
+  const allowed = ['active', 'followup', 'paused'];
+  if (!allowed.includes(status)) return;
+  const client = allClients.find(item => item.id === clientId);
+  if (!client || !canManageClient(client)) return;
+  const previous = client.coachStatus || 'active';
+  client.coachStatus = status;
+  try {
+    await window.fdb.doc(window.db,'apps',APP_ID,'clients',clientId).set({
+      coachStatus: status,
+      coachStatusUpdatedAt: new Date().toISOString()
+    }, { merge: true });
+    if (typeof renderCoachToday === 'function') renderCoachToday();
+  } catch (e) {
+    client.coachStatus = previous;
+    console.error(e);
+    toast('Impossible de modifier le statut de suivi.', 'e');
+    renderClientsGrid();
+  }
 }
 
 async function toggleArchiveClient(clientId) {
@@ -264,15 +328,14 @@ async function createClient() {
   if (!currentUser || !currentUser.isCoach) return;
   const name = document.getElementById('nc-prenom').value.trim();
   const email = document.getElementById('nc-email')?.value.trim().toLowerCase() || '';
-  const password = document.getElementById('nc-password')?.value || '';
+  const password = generateClientPassword();
   const code = document.getElementById('nc-code').value.trim().toUpperCase() || generateClientAccessCode();
   const objectif = document.getElementById('nc-objectif').value.trim();
   const phone = document.getElementById('nc-phone')?.value.trim() || '';
   const group = document.getElementById('nc-group').value;
   const selectedCoachUid = document.getElementById('nc-coach')?.value || '';
   
-  if (!name || !email || !password) { toast('Nom, email et mot de passe requis','w'); return; }
-  if (password.length < 6) { toast('Mot de passe : minimum 6 caractères','w'); return; }
+  if (!name || !email) { toast('Nom et email requis','w'); return; }
   if (!/^[A-Z0-9]{8,32}$/.test(code)) { toast('Le code doit contenir 8 à 32 lettres ou chiffres','w'); return; }
   if (code && allClients.find(c => c.code === code)) { toast('Code déjà utilisé','w'); return; }
   if (allClients.find(c => String(c.email || '').toLowerCase() === email)) { toast('Email déjà utilisé','w'); return; }
@@ -293,7 +356,9 @@ async function createClient() {
     objectif,
     group,
     coachUid, 
-    archived:false, 
+    archived:false,
+    coachStatus:'active',
+    onboardingStatus:'invite-pending',
     createdAt:new Date().toISOString()
   };
   
@@ -349,11 +414,19 @@ async function createClient() {
   
   await window.fdb.setDoc(window.fdb.doc(window.db,'apps',APP_ID,'clients',newId,'data','hierarchy'), initHierarchy);
   await window.fdb.setDoc(window.fdb.doc(window.db,'apps',APP_ID,'clients',newId,'data','unlock'), { unlocked: ['1-1-1'], archived: [] });
+  const invitationSent = await sendClientSetupEmail(email);
+  const onboardingStatus = invitationSent ? 'invited' : 'invite-pending';
+  await window.fdb.doc(window.db,'apps',APP_ID,'clients',newId).set({
+    onboardingStatus,
+    ...(invitationSent ? { inviteSentAt: new Date().toISOString() } : {})
+  }, { merge: true });
   
   closeModal('modal-add-client');
-  ['nc-prenom','nc-email','nc-phone','nc-password','nc-code','nc-objectif'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
-  const pwdEl = document.getElementById('nc-password'); if (pwdEl) pwdEl.type = 'password';
-  toast(h(name) + ' créé ! Identifiants : ' + h(email) + ' / ' + h(password) + ' · Code : ' + h(code), 's', 10000);
+  ['nc-prenom','nc-email','nc-phone','nc-code','nc-objectif'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+  toast(invitationSent
+    ? `${h(name)} créé·e : email d’activation envoyé à ${h(email)}. Code : ${h(code)}`
+    : `${h(name)} créé·e, mais l’email d’activation n’a pas pu être envoyé. Renvoie le lien à ${h(email)} depuis sa fiche.`,
+  invitationSent ? 's' : 'w', 10000);
   if (typeof crmAfterClientCreated === 'function') crmAfterClientCreated(email, newId);
   await loadAllData();
 }
@@ -612,7 +685,7 @@ function switchCoachTab(tab) {
   }
   
   console.log('>>> Step 2: Toggling tabs');
-  ['clients','tests','fiche','groupes','transfer','database','coachs','baseprograms','crm','messages'].forEach(t => {
+  ['today','clients','tests','fiche','groupes','transfer','database','coachs','baseprograms','crm','messages'].forEach(t => {
     const el = document.getElementById('coach-'+t); 
     if (el) {
       el.classList.toggle('hidden', t!==tab);
@@ -626,6 +699,7 @@ function switchCoachTab(tab) {
   });
   
   console.log('>>> Step 3: Running tab-specific functions');
+  if (tab === 'today' && typeof renderCoachToday === 'function') renderCoachToday();
   if (tab==='crm' && typeof crmLoad === 'function') {
     crmLoad();
     openCrmTab('prospects');

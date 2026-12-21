@@ -9,6 +9,8 @@ let _deltaClientQuestionnaireResponses = {};
 let _deltaClientTestOpen = null;
 let _deltaClientTestRenderToken = 0;
 let _deltaClientSharedSeenIds = new Set();
+let _deltaQuestionnaireDraft = [];
+let _deltaQuestionnaireSelectedTemplateId = '';
 
 function deltaTestEscape(value) {
   return typeof h === 'function' ? h(String(value ?? '')) : String(value ?? '');
@@ -66,21 +68,150 @@ function deltaTestQuestionnaireTemplates() {
   }
 }
 
+function deltaTestNewQuestion() {
+  return { id: deltaTestId('field'), label: '', type: 'open', required: true, options: [], min: 1, max: 5, minLabel: '', maxLabel: '' };
+}
+
+function deltaTestQuestionnaireUpdate(index, field, value) {
+  const question = _deltaQuestionnaireDraft[index];
+  if (!question) return;
+  if (field === 'options') question.options = String(value).split('\n').map(option => option.trim()).filter(Boolean).slice(0, 10);
+  else if (field === 'required') question.required = value === true || value === 'true';
+  else if (field === 'min' || field === 'max') question[field] = Math.max(0, Math.min(10, Number(value) || 0));
+  else question[field] = String(value ?? '').slice(0, field === 'label' ? 250 : 120);
+  if (field === 'type') deltaTestQuestionnaireRenderQuestions();
+}
+
+function deltaTestQuestionnaireAddQuestion() {
+  if (_deltaQuestionnaireDraft.length >= 50) return;
+  _deltaQuestionnaireDraft.push(deltaTestNewQuestion());
+  deltaTestQuestionnaireRenderQuestions();
+  document.querySelector('.delta-question-editor:last-child input[data-question-label]')?.focus();
+}
+
+function deltaTestQuestionnaireRemoveQuestion(index) {
+  _deltaQuestionnaireDraft.splice(index, 1);
+  if (!_deltaQuestionnaireDraft.length) _deltaQuestionnaireDraft.push(deltaTestNewQuestion());
+  deltaTestQuestionnaireRenderQuestions();
+}
+
+function deltaTestQuestionnaireRenderQuestions() {
+  const root = document.getElementById('coach-test-questionnaire-questions');
+  if (!root) return;
+  root.innerHTML = _deltaQuestionnaireDraft.map((question, index) => `
+    <fieldset class="delta-question-editor">
+      <legend>Question ${index + 1}</legend>
+      <label>Intitulé
+        <input class="inp" data-question-label maxlength="250" value="${deltaTestEscape(question.label)}"
+          oninput="deltaTestQuestionnaireUpdate(${index},'label',this.value)" placeholder="Écris ta question">
+      </label>
+      <div class="client-assessment-fields">
+        <label>Type de réponse
+          <select class="inp" onchange="deltaTestQuestionnaireUpdate(${index},'type',this.value)">
+            <option value="open"${question.type === 'open' ? ' selected' : ''}>Réponse ouverte</option>
+            <option value="multiple"${question.type === 'multiple' ? ' selected' : ''}>Choix multiples (cases à cocher)</option>
+            <option value="scale"${question.type === 'scale' ? ' selected' : ''}>Échelle</option>
+            <option value="yes-no"${question.type === 'yes-no' ? ' selected' : ''}>Oui / Non</option>
+          </select>
+        </label>
+        <label class="delta-question-required"><input type="checkbox" ${question.required ? 'checked' : ''}
+          onchange="deltaTestQuestionnaireUpdate(${index},'required',this.checked)"> Réponse obligatoire</label>
+      </div>
+      ${question.type === 'multiple' ? `<label>Choix proposés (un par ligne, 2 à 10)
+        <textarea class="inp" rows="3" maxlength="1200" oninput="deltaTestQuestionnaireUpdate(${index},'options',this.value)"
+          placeholder="Option 1&#10;Option 2">${deltaTestEscape(question.options.join('\n'))}</textarea>
+      </label>` : ''}
+      ${question.type === 'scale' ? `<div class="client-assessment-fields">
+        <label>Minimum<input class="inp" type="number" min="0" max="10" value="${question.min}"
+          oninput="deltaTestQuestionnaireUpdate(${index},'min',this.value)"></label>
+        <label>Maximum<input class="inp" type="number" min="1" max="10" value="${question.max}"
+          oninput="deltaTestQuestionnaireUpdate(${index},'max',this.value)"></label>
+        <label>Libellé du minimum<input class="inp" maxlength="120" value="${deltaTestEscape(question.minLabel)}"
+          oninput="deltaTestQuestionnaireUpdate(${index},'minLabel',this.value)" placeholder="Pas du tout"></label>
+        <label>Libellé du maximum<input class="inp" maxlength="120" value="${deltaTestEscape(question.maxLabel)}"
+          oninput="deltaTestQuestionnaireUpdate(${index},'maxLabel',this.value)" placeholder="Tout à fait"></label>
+      </div>` : ''}
+      <button type="button" class="btn btn-ghost btn-sm" onclick="deltaTestQuestionnaireRemoveQuestion(${index})">Retirer cette question</button>
+    </fieldset>`).join('');
+}
+
+function deltaTestQuestionnairePrepared() {
+  const questions = _deltaQuestionnaireDraft.filter(question => question.label.trim()).slice(0, 50)
+    .map((question, index) => ({
+      ...question,
+      id: `q${index + 1}`,
+      label: question.label.trim().slice(0, 250),
+      options: question.type === 'multiple'
+        ? [...new Set(question.options.map(option => option.trim().slice(0, 120)).filter(Boolean))].slice(0, 10)
+        : []
+    }));
+  if (!questions.length) {
+    toast('Ajoute au moins une question avec un intitulé.', 'w');
+    return null;
+  }
+  if (questions.some(question => question.type === 'multiple' && question.options.length < 2)) {
+    toast('Chaque question à choix multiples doit proposer au moins deux options.', 'w');
+    return null;
+  }
+  if (questions.some(question => question.type === 'scale' && question.min >= question.max)) {
+    toast('Pour chaque échelle, le maximum doit être supérieur au minimum.', 'w');
+    return null;
+  }
+  return questions;
+}
+
+function deltaTestFormatAnswer(question, value) {
+  if (Array.isArray(value)) return value.join(', ');
+  if (value === null || value === undefined || value === '') return '—';
+  return question.type === 'scale' ? `${value} / ${question.max}` : String(value);
+}
+
+function deltaClientQuestionMarkup(question) {
+  const questionId = deltaTestEscape(question.id);
+  const required = question.required !== false;
+  if (question.type === 'multiple') {
+    return `<div class="delta-question-options" role="group" aria-label="${deltaTestEscape(question.label)}">
+      ${(question.options || []).map(option => `<label><input type="checkbox" data-question-id="${questionId}" value="${deltaTestEscape(option)}"><span>${deltaTestEscape(option)}</span></label>`).join('')}
+    </div>`;
+  }
+  if (question.type === 'scale') {
+    const min = Number.isFinite(Number(question.min)) ? Number(question.min) : 1;
+    const max = Number.isFinite(Number(question.max)) ? Number(question.max) : 5;
+    const values = Array.from({ length: Math.max(0, max - min + 1) }, (_, index) => min + index);
+    return `<div class="delta-question-scale" role="radiogroup" aria-label="${deltaTestEscape(question.label)}">
+      <div>${values.map(value => `<label><input type="radio" name="answer-${questionId}" data-question-id="${questionId}" value="${value}" ${required ? 'required' : ''}><span>${value}</span></label>`).join('')}</div>
+      <small><span>${deltaTestEscape(question.minLabel || String(min))}</span><span>${deltaTestEscape(question.maxLabel || String(max))}</span></small>
+    </div>`;
+  }
+  if (question.type === 'yes-no') {
+    return `<select class="inp" aria-label="${deltaTestEscape(question.label)}" data-question-id="${questionId}" ${required ? 'required' : ''}><option value="">Choisir</option><option value="non">Non</option><option value="oui">Oui</option></select>`;
+  }
+  return `<textarea class="inp" aria-label="${deltaTestEscape(question.label)}" rows="3" maxlength="1000" data-question-id="${questionId}" ${required ? 'required' : ''} placeholder="Ta réponse"></textarea>`;
+}
+
 function deltaTestSaveQuestionnaireTemplate() {
   const title = document.getElementById('coach-test-questionnaire-title')?.value.trim() || '';
   const description = document.getElementById('coach-test-questionnaire-description')?.value.trim() || '';
-  const rawQuestions = document.getElementById('coach-test-questionnaire-questions')?.value || '';
-  const questions = rawQuestions.split('\n').map(label => label.trim()).filter(Boolean)
-    .slice(0, 50).map((label, index) => ({ id: `q${index + 1}`, label: label.slice(0, 250), type: 'text', required: true }));
-  if (title.length < 2 || !questions.length) {
-    toast('Ajoute un titre et au moins une question.', 'w');
+  const questions = deltaTestQuestionnairePrepared();
+  if (title.length < 2 || !questions) {
+    if (title.length < 2) toast('Ajoute un titre au questionnaire.', 'w');
     return;
   }
   const templates = deltaTestQuestionnaireTemplates();
-  templates.unshift({ id: deltaTestId('questionnaire'), title: title.slice(0, 120), description: description.slice(0, 500), questions });
+  const saved = {
+    id: _deltaQuestionnaireSelectedTemplateId || deltaTestId('questionnaire'),
+    title: title.slice(0, 120),
+    description: description.slice(0, 500),
+    sensitive: document.getElementById('coach-test-questionnaire-sensitive')?.checked === true,
+    questions
+  };
+  const existingIndex = templates.findIndex(template => template.id === saved.id);
+  if (existingIndex >= 0) templates[existingIndex] = saved;
+  else templates.unshift(saved);
   try {
     localStorage.setItem(`${DELTA_TEST_TEMPLATE_KEY}:${clientAssessmentActorId() || 'coach'}`, JSON.stringify(templates.slice(0, 30)));
-    deltaTestRenderQuestionnaireTemplateOptions();
+    _deltaQuestionnaireSelectedTemplateId = saved.id;
+    deltaTestRenderQuestionnaireTemplateOptions(saved.id);
     toast('Questionnaire enregistré sur cet appareil.', 's');
   } catch (error) {
     console.warn('Enregistrement local du modèle impossible', error);
@@ -101,43 +232,38 @@ function deltaTestLoadQuestionnaireTemplate(templateId) {
   const template = deltaTestQuestionnaireTemplates().find(item => item.id === templateId);
   const title = document.getElementById('coach-test-questionnaire-title');
   const description = document.getElementById('coach-test-questionnaire-description');
-  const questions = document.getElementById('coach-test-questionnaire-questions');
   if (!template) {
+    _deltaQuestionnaireSelectedTemplateId = '';
     if (title) title.value = '';
     if (description) description.value = '';
-    if (questions) questions.value = '';
+    const sensitive = document.getElementById('coach-test-questionnaire-sensitive');
+    if (sensitive) sensitive.checked = true;
+    _deltaQuestionnaireDraft = [deltaTestNewQuestion()];
+    deltaTestQuestionnaireRenderQuestions();
     return;
   }
+  _deltaQuestionnaireSelectedTemplateId = template.id;
   if (title) title.value = template.title || '';
   if (description) description.value = template.description || '';
-  if (questions) questions.value = (template.questions || []).map(question => question.label).join('\n');
-}
-
-function deltaTestCoachClientOptions() {
-  const clients = (typeof getVisibleClients === 'function' ? getVisibleClients() : allClients || [])
-    .filter(client => !client.archived && (!currentUser?.isCoach || typeof canManageClient !== 'function' || canManageClient(client)));
-  if (currentClient && !clients.some(client => String(client.id) === String(currentClient.id))) clients.unshift(currentClient);
-  return clients;
-}
-
-function deltaTestClientPickerMarkup() {
-  const clients = deltaTestCoachClientOptions();
-  return `<fieldset class="delta-test-client-picker">
-    <legend>Envoyer à</legend>
-    <div class="delta-test-client-list">${clients.length ? clients.map((client, index) => `
-      <label><input type="checkbox" name="coach-test-target-client" value="${deltaTestEscape(client.id)}" ${String(client.id) === String(currentClient?.id) ? 'checked' : ''}>
-      <span>${deltaTestEscape(client.name || client.code || 'Client')}</span></label>`).join('') : '<p>Aucun client accessible.</p>'}</div>
-    <button type="button" class="btn btn-ghost btn-sm" onclick="deltaTestToggleAllClients(true)">Tout sélectionner</button>
-    <button type="button" class="btn btn-ghost btn-sm" onclick="deltaTestToggleAllClients(false)">Tout désélectionner</button>
-  </fieldset>`;
-}
-
-function deltaTestToggleAllClients(checked) {
-  document.querySelectorAll('input[name="coach-test-target-client"]').forEach(input => { input.checked = checked; });
+  const sensitive = document.getElementById('coach-test-questionnaire-sensitive');
+  if (sensitive && typeof template.sensitive === 'boolean') sensitive.checked = template.sensitive;
+  _deltaQuestionnaireDraft = (template.questions || []).map((question, index) => ({
+    id: `q${index + 1}`,
+    label: question.label || '',
+    type: ['multiple', 'scale', 'yes-no'].includes(question.type) ? question.type : 'open',
+    required: question.required !== false,
+    options: Array.isArray(question.options) ? question.options : [],
+    min: Number.isFinite(Number(question.min)) ? Number(question.min) : 1,
+    max: Number.isFinite(Number(question.max)) ? Number(question.max) : 5,
+    minLabel: question.minLabel || '',
+    maxLabel: question.maxLabel || ''
+  }));
+  if (!_deltaQuestionnaireDraft.length) _deltaQuestionnaireDraft = [deltaTestNewQuestion()];
+  deltaTestQuestionnaireRenderQuestions();
 }
 
 function deltaTestSelectedClientIds() {
-  return [...document.querySelectorAll('input[name="coach-test-target-client"]:checked')].map(input => input.value);
+  return currentClient?.id ? [String(currentClient.id)] : [];
 }
 
 function deltaTestRenderCoachCatalog() {
@@ -150,7 +276,7 @@ function deltaTestRenderCoachCatalog() {
     (!category || test.category === category) && (!objective || test.objectives.includes(objective))
   );
   select.innerHTML = `<option value="">Créer un test personnalisé</option>${filtered.map(test =>
-    `<option value="${deltaTestEscape(test.id)}">${test.maximal ? '⚠ ' : ''}${deltaTestEscape(test.name)} · ${deltaTestEscape(test.category)}</option>`
+    `<option value="${deltaTestEscape(test.id)}">${deltaTestEscape(test.name)} · ${deltaTestEscape(test.category)}${test.maximal ? ' · EFFORT MAXIMAL' : ''}</option>`
   ).join('')}`;
 }
 
@@ -195,7 +321,7 @@ function deltaTestQuestionnaireComposerMarkup() {
   return `<section class="delta-test-builder">
     <span class="mobile-eyebrow">QUESTIONNAIRE RÉUTILISABLE</span>
     <h4>Créer un questionnaire</h4>
-    <p>Écris une question par ligne. Le modèle est conservé sur cet appareil et peut être envoyé à plusieurs clients.</p>
+    <p>Crée un modèle réutilisable. Dans une fiche client, l’envoi cible uniquement la cliente ouverte ; sélectionne le même modèle depuis une autre fiche pour le lui envoyer aussi.</p>
     <label>Modèles enregistrés
       <select id="coach-test-questionnaire-template" class="inp" onchange="deltaTestLoadQuestionnaireTemplate(this.value)"></select>
     </label>
@@ -204,11 +330,12 @@ function deltaTestQuestionnaireComposerMarkup() {
       <label>Échéance facultative<input id="coach-test-questionnaire-due" class="inp" type="date"></label>
     </div>
     <label>Description<textarea id="coach-test-questionnaire-description" class="inp" rows="2" maxlength="500" placeholder="Contexte et consignes"></textarea></label>
-    <label>Questions (une par ligne)<textarea id="coach-test-questionnaire-questions" class="inp" rows="5" maxlength="12000" placeholder="As-tu ressenti une douleur cette semaine ?&#10;Comment évalues-tu ta récupération ?"></textarea></label>
+    <div id="coach-test-questionnaire-questions" class="delta-question-list"></div>
+    <button type="button" class="btn btn-ghost btn-sm" onclick="deltaTestQuestionnaireAddQuestion()">Ajouter une question</button>
     <label class="client-assessment-consent"><input id="coach-test-questionnaire-sensitive" type="checkbox" checked> Les réponses peuvent contenir des données de santé (consentement requis côté client).</label>
     <div class="delta-test-actions">
       <button type="button" class="btn btn-ghost btn-sm" onclick="deltaTestSaveQuestionnaireTemplate()">Enregistrer le modèle</button>
-      <button type="button" class="btn btn-primary btn-sm" onclick="deltaTestAssignQuestionnaire()">Envoyer le questionnaire</button>
+      <button type="button" class="btn btn-primary btn-sm" onclick="deltaTestAssignQuestionnaire()">Envoyer à ${deltaTestEscape(currentClient?.name || 'la cliente')}</button>
     </div>
   </section>`;
 }
@@ -241,7 +368,7 @@ async function renderCoachPhysicalTests() {
     const responseMap = Object.fromEntries(questionnaireResponses);
     root.innerHTML = `<div class="card client-assessment-panel">
       <header><span class="mobile-eyebrow">SUIVI DE PERFORMANCE</span><h3>Tests et questionnaires</h3>
-      <p>Choisis un test du catalogue ou prépare un questionnaire réutilisable. Tu peux sélectionner plusieurs clients.</p></header>
+      <p>Tu es dans la fiche de <strong>${deltaTestEscape(currentClient.name || 'la cliente')}</strong> : les envois ci-dessous ne ciblent qu’elle. Pour réutiliser un questionnaire, ouvre une autre fiche et sélectionne son modèle.</p></header>
       <form class="delta-test-builder" onsubmit="event.preventDefault();deltaTestAssignCatalogTest()">
         <span class="mobile-eyebrow">ASSIGNER UN TEST</span>
         <div class="client-assessment-fields">${deltaTestCategoriesMarkup()}
@@ -254,9 +381,10 @@ async function renderCoachPhysicalTests() {
         </div>
         <label>Consignes<textarea id="coach-test-instructions" class="inp" rows="3" maxlength="500" placeholder="Décris le protocole et les conditions."></textarea></label>
         <label>Message au client<textarea id="coach-test-message" class="inp" rows="2" maxlength="300" placeholder="Petit mot facultatif"></textarea></label>
-        <label class="client-assessment-consent"><input id="coach-test-maximal" type="checkbox" disabled> J’active explicitement ce test maximal pour les clients sélectionnés.</label>
-        ${deltaTestClientPickerMarkup()}
-        <button class="btn btn-primary btn-sm" type="submit">Envoyer le test</button>
+        <p class="delta-test-effort-note">Les tests indiqués « effort maximal » demandent un effort intense : ils restent désactivés tant que tu ne les confirmes pas.</p>
+        <label class="client-assessment-consent"><input id="coach-test-maximal" type="checkbox" disabled> J’active explicitement ce test maximal pour cette cliente.</label>
+        <p class="delta-test-current-recipient">Ce test sera envoyé uniquement à <strong>${deltaTestEscape(currentClient.name || 'cette cliente')}</strong>.</p>
+        <button class="btn btn-primary btn-sm" type="submit">Envoyer à ${deltaTestEscape(currentClient.name || 'la cliente')}</button>
       </form>
       ${deltaTestQuestionnaireComposerMarkup()}
       <h4>Tests assignés à ${deltaTestEscape(currentClient.name || 'ce client')}</h4>
@@ -288,14 +416,16 @@ async function renderCoachPhysicalTests() {
         return `<article class="client-assessment-assignment">
           <div><strong>${deltaTestEscape(questionnaire.title)}</strong><small>${response ? 'Réponse reçue' : 'En attente'}${questionnaire.dueDate ? ` · échéance ${deltaTestEscape(questionnaire.dueDate)}` : ''}</small>
           <p>${deltaTestEscape(questionnaire.description || '')}</p>
-          ${response ? (questionnaire.questions || []).map(question => `<p><b>${deltaTestEscape(question.label)}</b><br>${deltaTestEscape(response.answers?.[question.id] || '—')}</p>`).join('') : ''}
+          ${response ? (questionnaire.questions || []).map(question => `<p><b>${deltaTestEscape(question.label)}</b><br>${deltaTestEscape(deltaTestFormatAnswer(question, response.answers?.[question.id]))}</p>`).join('') : ''}
           </div>
         </article>`;
       }).join('') : '<p class="client-assessment-empty">Aucun questionnaire envoyé.</p>'}
       <p class="client-assessment-privacy">Les modèles créés restent sur cet appareil. Chaque test et questionnaire assigné est conservé dans son propre document Firestore.</p>
     </div>${clientAssessmentWellnessMarkup(wellnessEntries, 'Wellness pré-séance')}`;
     deltaTestRenderCoachCatalog();
-    deltaTestRenderQuestionnaireTemplateOptions();
+    deltaTestRenderQuestionnaireTemplateOptions(_deltaQuestionnaireSelectedTemplateId);
+    if (!_deltaQuestionnaireDraft.length) _deltaQuestionnaireDraft = [deltaTestNewQuestion()];
+    deltaTestQuestionnaireRenderQuestions();
   } catch (error) {
     console.error('Chargement des tests physiques impossible', error);
     root.innerHTML = '<div class="card client-assessment-empty">Impossible de charger les tests. Vérifie les règles Firestore pour les données client.</div>';
@@ -370,8 +500,9 @@ async function deltaTestAssignCatalogTest() {
   const message = document.getElementById('coach-test-message')?.value.trim() || '';
   const dueDate = document.getElementById('coach-test-due')?.value || '';
   const targets = deltaTestSelectedClientIds();
-  if (!targets.length || name.length < 2 || !resultLabel || !unit || instructions.length < 20 || instructions.length > 500) {
-    toast('Sélectionne au moins un client et complète le protocole, la mesure et l’unité.', 'w');
+  if (!targets.length || (typeof canManageClient === 'function' && !canManageClient(currentClient)) ||
+      name.length < 2 || !resultLabel || !unit || instructions.length < 20 || instructions.length > 500) {
+    toast('Vérifie la cliente ouverte, le protocole, la mesure et son unité.', 'w');
     return;
   }
   if (catalogTest?.maximal && !maximalEffort) {
@@ -422,7 +553,7 @@ async function deltaTestAssignCatalogTest() {
     }));
     const sent = outcomes.filter(item => item.status === 'fulfilled').length;
     const failed = outcomes.length - sent;
-    toast(failed ? `${sent} test envoyé(s), ${failed} échec(s).` : `Test envoyé à ${sent} client${sent > 1 ? 's' : ''}.`, failed ? 'w' : 's');
+    toast(failed ? `Envoi du test impossible pour ${currentClient.name || 'la cliente'}.` : `Test envoyé à ${currentClient.name || 'la cliente'}.`, failed ? 'w' : 's');
     await renderCoachPhysicalTests();
   } catch (error) {
     console.error('Assignation des tests impossible', error);
@@ -432,33 +563,26 @@ async function deltaTestAssignCatalogTest() {
 
 async function deltaTestAssignQuestionnaire() {
   if (!currentUser?.isCoach) return;
+  const targetId = currentClient?.id;
   const title = document.getElementById('coach-test-questionnaire-title')?.value.trim() || '';
   const description = document.getElementById('coach-test-questionnaire-description')?.value.trim() || '';
-  const rawQuestions = document.getElementById('coach-test-questionnaire-questions')?.value || '';
-  const questions = rawQuestions.split('\n').map((label, index) => ({ label: label.trim().slice(0, 250), index }))
-    .filter(question => question.label).slice(0, 50)
-    .map((question, index) => ({ id: `q${index + 1}`, label: question.label, type: 'text', required: true }));
-  const targets = deltaTestSelectedClientIds();
+  const questions = deltaTestQuestionnairePrepared();
   const dueDate = document.getElementById('coach-test-questionnaire-due')?.value || '';
   const sensitive = document.getElementById('coach-test-questionnaire-sensitive')?.checked === true;
-  if (!targets.length || title.length < 2 || !questions.length) {
-    toast('Sélectionne un ou plusieurs clients et ajoute au moins une question.', 'w');
+  if (!targetId || (typeof canManageClient === 'function' && !canManageClient(currentClient)) || title.length < 2 || !questions) {
+    if (title.length < 2) toast('Ajoute un titre au questionnaire.', 'w');
+    else if (!targetId || (typeof canManageClient === 'function' && !canManageClient(currentClient))) toast('Aucune cliente accessible n’est ouverte.', 'w');
     return;
   }
   try {
-    const outcomes = await Promise.allSettled(targets.map(async clientId => {
-      const now = new Date().toISOString();
-      const questionnaireId = deltaTestId('q');
-      const payload = {
-        title: title.slice(0, 120), description: description.slice(0, 500), dueDate,
-        sensitive, questions, version: 1, createdAt: now, updatedAt: now
-      };
-      await window.fdb.setDoc(window.fdb.doc(window.db, 'apps', APP_ID, 'clients', clientId, 'questionnaires', questionnaireId), payload);
-      return clientId;
-    }));
-    const sent = outcomes.filter(item => item.status === 'fulfilled').length;
-    const failed = outcomes.length - sent;
-    toast(failed ? `${sent} questionnaire(s) envoyé(s), ${failed} échec(s).` : `Questionnaire envoyé à ${sent} client${sent > 1 ? 's' : ''}.`, failed ? 'w' : 's');
+    const now = new Date().toISOString();
+    const questionnaireId = deltaTestId('q');
+    const payload = {
+      title: title.slice(0, 120), description: description.slice(0, 500), dueDate,
+      sensitive, questions, version: 1, createdAt: now, updatedAt: now
+    };
+    await window.fdb.setDoc(window.fdb.doc(window.db, 'apps', APP_ID, 'clients', targetId, 'questionnaires', questionnaireId), payload);
+    toast(`Questionnaire envoyé à ${currentClient.name || 'la cliente'}.`, 's');
     await renderCoachPhysicalTests();
   } catch (error) {
     console.error('Envoi du questionnaire impossible', error);
@@ -776,11 +900,9 @@ async function renderClientPhysicalTests() {
         ${response ? '<div class="client-assessment-result is-complete"><strong>Réponse envoyée</strong></div>' : '<div class="client-assessment-result"><strong>À remplir</strong></div>'}
         ${preview ? '<span class="client-assessment-preview-note">Aperçu en lecture seule</span>' : currentUser?.isCodeLogin ? '<span class="client-assessment-preview-note">Connexion e-mail requise pour répondre.</span>' : `<button class="btn btn-primary btn-sm" type="button" onclick="deltaClientToggleAssignedItem('${deltaTestEscape(questionnaire.id)}','questionnaire')">${response ? 'Voir les réponses' : isOpen ? 'Fermer' : 'Répondre'}</button>`}
         ${isOpen ? response
-          ? `<div class="delta-test-answers">${questions.map(question => `<p><b>${deltaTestEscape(question.label)}</b><br>${deltaTestEscape(response.answers?.[question.id] || '—')}</p>`).join('')}</div>`
+          ? `<div class="delta-test-answers">${questions.map(question => `<p><b>${deltaTestEscape(question.label)}</b><br>${deltaTestEscape(deltaTestFormatAnswer(question, response.answers?.[question.id]))}</p>`).join('')}</div>`
           : `<form class="client-assessment-result-form" onsubmit="event.preventDefault();deltaClientSubmitQuestionnaire('${deltaTestEscape(questionnaire.id)}')">
-              ${questions.map(question => `<label>${deltaTestEscape(question.label)}${question.type === 'yes-no'
-                ? `<select class="inp" data-question-id="${deltaTestEscape(question.id)}" required><option value="">Choisir</option><option value="non">Non</option><option value="oui">Oui</option></select>`
-                : `<textarea class="inp" rows="2" maxlength="1000" data-question-id="${deltaTestEscape(question.id)}" required></textarea>`}</label>`).join('')}
+              ${questions.map(question => `<fieldset class="delta-client-question"><legend>${deltaTestEscape(question.label)}</legend>${deltaClientQuestionMarkup(question)}</fieldset>`).join('')}
               ${questionnaire.sensitive ? '<label class="client-assessment-consent"><input type="checkbox" id="client-questionnaire-consent"> J’accepte de transmettre ces réponses à mon coach.</label>' : ''}
               <button class="btn btn-primary btn-sm" type="submit">Envoyer mes réponses</button>
             </form>` : ''}
@@ -810,14 +932,23 @@ async function deltaClientSubmitQuestionnaire(questionnaireId) {
   const root = document.getElementById(`client-assigned-questionnaire-${questionnaireId}`);
   const answers = {};
   for (const question of questionnaire.questions || []) {
-    const input = root?.querySelector(`[data-question-id="${question.id}"]`);
-    const value = input?.value.trim() || '';
-    if (question.required && !value) {
-      input?.focus();
+    const controls = [...(root?.querySelectorAll(`[data-question-id="${question.id}"]`) || [])];
+    let value;
+    if (question.type === 'multiple') {
+      value = controls.filter(input => input.checked).map(input => input.value);
+    } else if (question.type === 'scale') {
+      const selected = controls.find(input => input.checked);
+      value = selected ? Number(selected.value) : '';
+    } else {
+      value = controls[0]?.value.trim() || '';
+    }
+    const unanswered = question.type === 'multiple' ? value.length === 0 : value === '';
+    if (question.required !== false && unanswered) {
+      controls[0]?.focus();
       toast('Réponds à toutes les questions obligatoires.', 'w');
       return;
     }
-    answers[question.id] = value.slice(0, 1000);
+    answers[question.id] = typeof value === 'string' ? value.slice(0, 1000) : value;
   }
   const consentAccepted = questionnaire.sensitive ? document.getElementById('client-questionnaire-consent')?.checked === true : false;
   if (questionnaire.sensitive && !consentAccepted) {

@@ -95,6 +95,17 @@ async function main() {
   await seed(`${base}/users`, admin.localId, { role: 'admin', managedClientIds: [] });
   await seed(`${base}/users`, coach.localId, { role: 'coach', managedClientIds: [] });
   await seed(`${base}/users`, otherCoach.localId, { role: 'coach', managedClientIds: [] });
+  await seed(`${base}/settings`, 'tunnel', { ownerUid: coach.localId });
+  await seed(`${base}/prospects`, 'coach_owned_prospect', {
+    name: 'Owned Prospect', email: 'owned@example.test', status: 'new', ownerUid: coach.localId
+  });
+  await seed(`${base}/prospects`, 'other_owned_prospect', {
+    name: 'Other Prospect', email: 'other@example.test', status: 'new', ownerUid: otherCoach.localId
+  });
+  await seed(`${base}/appointments`, 'other_owned_appointment', {
+    name: 'Other Appointment', email: 'other@example.test', date: '2030-01-01',
+    time: '09:00', status: 'booked', ownerUid: otherCoach.localId
+  });
   await seed(`${base}/clients`, clientId, {
     authUid: client.localId, email: client.email, coachUid: coach.localId, code: 'ABCD2345'
   });
@@ -280,7 +291,8 @@ async function main() {
   const lead = {
     name: 'Test Prospect', email: 'prospect@example.test', phone: '',
     objectiveType: 'Préparation physique', objective: 'Test', blocker: '',
-    date: '2030-01-01', time: '09:00', status: 'booked', source: 'tunnel', createdAt
+    date: '2030-01-01', time: '09:00', status: 'booked', source: 'tunnel',
+    ownerUid: coach.localId, createdAt
   };
   await expectStatus('public tunnel prospect uses the allowed schema',
     await call('POST', `${base}/prospects?documentId=${leadId}`, null, fields(lead)), [200]);
@@ -290,6 +302,17 @@ async function main() {
   await expectStatus('public tunnel prospect rejects unexpected fields',
     await call('POST', `${base}/prospects?documentId=${leadId}_extra`, null,
       fields({ ...lead, privateNote: 'not allowed' })), [403]);
+  await expectStatus('public tunnel cannot assign a lead to another coach',
+    await call('POST', `${base}/prospects?documentId=${leadId}_wrong_owner`, null,
+      fields({ ...lead, ownerUid: otherCoach.localId })), [403]);
+  await expectStatus('CRM owner reads own prospect',
+    await call('GET', `${base}/prospects/coach_owned_prospect`, coach.idToken), [200]);
+  await expectStatus('coach cannot read another coach prospect',
+    await call('GET', `${base}/prospects/other_owned_prospect`, coach.idToken), [403]);
+  await expectStatus('coach cannot read another coach appointment',
+    await call('GET', `${base}/appointments/other_owned_appointment`, coach.idToken), [403]);
+  await expectStatus('admin can read another coach prospect',
+    await call('GET', `${base}/prospects/other_owned_prospect`, admin.idToken), [200]);
 
   const query = await call('POST', ':runQuery', coach.idToken, {
     structuredQuery: {

@@ -16,9 +16,11 @@ Application web statique (HTML/JS + Firebase) : espace coach/admin, espace clien
 - Notification email : clé gratuite [Web3Forms](https://web3forms.com) à coller dans l'onglet Tunnel.
 - Données Firestore (`apps/delta-perf-v2/…`) : `settings/tunnel`, `tunnel_slots/{date}_{heure}`, `prospects`, `appointments`.
 
-### Règles Firestore à ajouter (une seule fois)
+### Règles Firestore
 
-Console Firebase → Firestore Database → Règles : coller le contenu de `firestore-tunnel.rules` à l'intérieur du bloc `match /databases/{database}/documents { … }`, à côté des règles existantes, puis **Publier**.
+`firestore.rules` est le fichier source déclaré dans `firebase.json`. Avant de publier ses changements, compare-le aux règles réellement actives dans Firebase Console, puis fusionne et publie les règles cohérentes avec l'environnement de production. Ne colle pas `firestore-tunnel.rules` en plus : ce fragment historique contient des permissions CRM plus larges et ne reflète pas le cloisonnement actuel par coach.
+
+Le CRM filtre désormais les prospects et rendez-vous par `ownerUid`. Les premières ouvertures de l'app par un admin renseignent le propriétaire du tunnel et rattachent à ce compte les anciennes réservations du tunnel sans propriétaire. Vérifier les comptes/règles avant cette migration et publier les règles mises à jour avant d'activer un parcours de réservation.
 
 ## Reconnaissance photo des repas
 

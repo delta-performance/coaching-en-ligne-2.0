@@ -413,6 +413,25 @@ body.client-mode #client-detail-view.swipe-active .client-mobile-exercise-media>
 .delta-test-builder { display: grid; gap: .75rem; padding: 1rem; border: 1px solid var(--border); border-radius: 1rem; background: color-mix(in srgb,var(--surface) 88%,transparent); }
 .delta-test-builder h4 { margin: 0; }
 .delta-test-builder>p { margin: 0; }
+.delta-test-current-recipient { color: var(--muted); font-size: 12px; }
+.delta-test-effort-note { color: var(--muted); font-size: 12px; line-height: 1.45; }
+.delta-question-list { display: grid; gap: .65rem; }
+.delta-question-editor { display: grid; gap: .65rem; min-width: 0; margin: 0; padding: .8rem; border: 1px solid var(--border); border-radius: .8rem; background: var(--card); }
+.delta-client-question { display: grid; gap: .45rem; min-width: 0; margin: 0; padding: .65rem 0; border: 0; border-bottom: 1px solid var(--border); }
+.delta-client-question legend { display: block; width: 100%; padding: 0 0 .35rem; color: var(--text); font-size: 12px; font-weight: 800; }
+.delta-client-question>textarea,.delta-client-question>select { margin-top: .25rem; }
+.delta-question-editor legend { padding: 0 .25rem; color: var(--gold); font-size: 12px; font-weight: 900; }
+.delta-question-editor>label,.delta-question-editor .client-assessment-fields>label { display: grid; gap: .3rem; color: var(--muted); font-size: 12px; }
+.delta-question-editor .delta-question-required { display: flex!important; align-items: center; gap: .45rem!important; min-height: 44px; }
+.delta-question-editor .delta-question-required input { width: 1.1rem; height: 1.1rem; accent-color: var(--gold); }
+.delta-question-options { display: grid; gap: .35rem; margin-top: .35rem; }
+.delta-question-options label { display: flex; align-items: center; gap: .55rem; min-height: 44px; padding: .45rem .6rem; border: 1px solid var(--border); border-radius: .55rem; background: var(--surface); font-size: 12px; }
+.delta-question-options input { flex: 0 0 auto; width: 1.1rem; height: 1.1rem; accent-color: var(--gold); }
+.delta-question-scale { display: grid; gap: .5rem; margin-top: .4rem; }
+.delta-question-scale>div { display: flex; flex-wrap: wrap; gap: .35rem; }
+.delta-question-scale label { display: grid; justify-items: center; gap: .15rem; min-width: 44px; min-height: 44px; padding: .35rem; border: 1px solid var(--border); border-radius: .55rem; background: var(--surface); font-size: 12px; }
+.delta-question-scale input { width: 1rem; height: 1rem; accent-color: var(--gold); }
+.delta-question-scale small { display: flex; justify-content: space-between; gap: .5rem; color: var(--muted); font-size: 12px; }
 .delta-test-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 .delta-test-client-picker { display: flex; flex-wrap: wrap; gap: .4rem; padding: .75rem; border: 1px solid var(--border); border-radius: .8rem; }
 .delta-test-client-picker legend { padding: 0 .3rem; color: var(--muted); font-size: 12px; font-weight: 800; }

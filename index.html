@@ -7,7 +7,7 @@
 <link rel="icon" type="image/jpeg" href="Source%20de%20donne%CC%81es/LOGO%20DELTA%202023.jpg?v=523f951e41ee">
 <link rel="manifest" href="manifest.json?v=0c06a06c7f7a">
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=e71ccd590474">
-<link rel="stylesheet" href="client-mobile.css?v=28927566f7b1">
+<link rel="stylesheet" href="client-mobile.css?v=ae90c267e481">
 <meta name="theme-color" content="#080c12">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1202,7 +1202,8 @@ select.inp option{background:var(--surface);}
       </div>
       <!-- Coach tabs (style tab-pill = design fort) -->
       <div style="display:flex;gap:.75rem;flex-wrap:wrap;margin-bottom:1.5rem">
-        <button class="tab-pill on"  id="ctab-clients"  onclick="switchCoachTab('clients')">Clients</button>
+        <button class="tab-pill on" id="ctab-today" onclick="switchCoachTab('today')">Aujourd’hui</button>
+        <button class="tab-pill off" id="ctab-clients" onclick="switchCoachTab('clients')">Clients</button>
         <button class="tab-pill off" id="ctab-tests" onclick="switchCoachTab('tests')">Tests physiques</button>
         <button class="tab-pill off" id="ctab-fiche"    onclick="switchCoachTab('fiche')" style="display:none">Fiche client</button>
         <button class="tab-pill off admin-only" id="ctab-coachs"   onclick="switchCoachTab('coachs')" style="display:none">Coachs</button>
@@ -1214,6 +1215,10 @@ select.inp option{background:var(--surface);}
         <button class="tab-pill off" id="ctab-messages" onclick="switchCoachTab('messages')">💬 Messages <span id="global-chat-badge" class="chat-badge" style="display:none;margin-left:.5rem;font-size:.65rem;min-width:1rem;height:1rem">0</span></button>
       </div>
 
+      <div id="coach-today">
+        <div id="coach-today-content" aria-live="polite"></div>
+      </div>
+
       <!-- TAB CRM -->
       <div id="coach-crm" class="hidden">
         <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:1.5rem">
@@ -1222,7 +1227,7 @@ select.inp option{background:var(--surface);}
           <button class="tab-pill off" data-crm-tab="tunnel" onclick="openCrmTab('tunnel')">Tunnel</button>
         </div>
         <div data-crm-view="prospects">
-          <div class="card" style="padding:1.5rem;margin-bottom:1.5rem"><h3 style="font-size:1.5rem;font-weight:900;font-style:italic;text-transform:uppercase;margin-bottom:1rem">Ajouter un prospect</h3><div class="grid-2" style="gap:.75rem"><input id="prospect-name" class="inp" placeholder="Nom complet"><input id="prospect-email" type="email" class="inp" placeholder="Email"><input id="prospect-phone" class="inp" placeholder="Téléphone"><input id="prospect-objective" class="inp" placeholder="Objectif principal"></div><button class="btn btn-primary" style="margin-top:1rem" onclick="createProspect()">AJOUTER AU PIPELINE</button></div>
+          <div class="card" style="padding:1.5rem;margin-bottom:1.5rem"><h3 style="font-size:1.5rem;font-weight:900;font-style:italic;text-transform:uppercase;margin-bottom:1rem">Ajouter un prospect</h3><div class="grid-2" style="gap:.75rem"><input id="prospect-name" class="inp" placeholder="Nom complet"><input id="prospect-email" type="email" class="inp" placeholder="Email"><input id="prospect-phone" class="inp" placeholder="Téléphone"><input id="prospect-objective" class="inp" placeholder="Objectif principal"><select id="prospect-source" class="inp"><option value="manual">Ajout manuel</option><option value="recommendation">Recommandation</option><option value="social">Réseaux sociaux</option><option value="website">Site web</option><option value="event">Événement</option></select><input id="prospect-next-action" class="inp" placeholder="Prochaine action (ex. appeler)"><input id="prospect-follow-up-date" type="date" class="inp" aria-label="Date de relance"></div><button class="btn btn-primary" style="margin-top:1rem" onclick="createProspect()">AJOUTER AU PIPELINE</button></div>
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem"><h3 style="font-size:1.5rem;font-weight:900;font-style:italic;text-transform:uppercase">Pipeline commercial</h3></div><div id="prospects-list" style="display:flex;flex-direction:column;gap:.75rem"></div>
         </div>
         <div data-crm-view="appointments" class="hidden"><div class="card" style="padding:1.5rem;margin-bottom:1.5rem"><h3 style="font-size:1.5rem;font-weight:900;font-style:italic;text-transform:uppercase;margin-bottom:1rem">Ajouter un rendez-vous</h3><div class="grid-2" style="gap:.75rem"><input id="appointment-name" class="inp" placeholder="Nom du prospect"><input id="appointment-email" type="email" class="inp" placeholder="Email"><input id="appointment-phone" class="inp" placeholder="Téléphone (optionnel)"><div style="display:flex;gap:.75rem"><input id="appointment-date" type="date" class="inp"><input id="appointment-time" type="time" class="inp"></div></div><button class="btn btn-primary" style="margin-top:1rem" onclick="createAppointment()">ENREGISTRER LE RDV</button></div><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;gap:1rem;flex-wrap:wrap"><h3 style="font-size:1.5rem;font-weight:900;font-style:italic;text-transform:uppercase">Rendez-vous</h3><select id="appointments-filter" class="inp" style="width:auto" onchange="renderAppointments()"><option value="upcoming">À venir</option><option value="tunnel">Réservations tunnel</option><option value="past">Passés</option><option value="all">Tous</option></select></div><div id="appointments-list" style="display:flex;flex-direction:column;gap:.75rem"></div></div>
@@ -1240,12 +1245,17 @@ select.inp option{background:var(--surface);}
       </div>
 
       <!-- TAB CLIENTS -->
-      <div id="coach-clients">
+      <div id="coach-clients" class="hidden">
         <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:1rem;margin-bottom:1.5rem">
           <div style="display:flex;align-items:center;gap:1rem;flex-wrap:wrap">
             <h3 style="font-size:1.75rem;font-weight:900;font-style:italic;text-transform:uppercase">MES CLIENTS</h3>
+            <input id="client-search" class="inp" type="search" placeholder="Rechercher nom, email, téléphone…" oninput="renderClientsGrid()" style="width:min(100%,320px);padding:.55rem .75rem;font-size:.8rem">
             <select id="filter-group" class="inp" style="width:auto;padding:.4rem .875rem;font-size:.75rem" onchange="renderClientsGrid()">
               <option value="">Tous les groupes</option>
+            </select>
+            <select id="client-sort" class="inp" style="width:auto;padding:.4rem .875rem;font-size:.75rem" onchange="renderClientsGrid()" aria-label="Trier les clients">
+              <option value="name">Nom A–Z</option>
+              <option value="newest">Nouveaux d’abord</option>
             </select>
             <label style="display:flex;align-items:center;gap:.5rem;font-size:.75rem;color:var(--muted);cursor:pointer">
               <input type="checkbox" id="show-archived" onchange="renderClientsGrid()" style="accent-color:var(--gold)"> Voir archivés
@@ -1923,7 +1933,7 @@ select.inp option{background:var(--surface);}
       <div><label style="display:block;font-size:.65rem;font-family:'Barlow Condensed',sans-serif;font-weight:900;font-style:italic;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);margin-bottom:.5rem">Prénom / Nom</label><input type="text" id="nc-prenom" class="inp" placeholder="Emmanuel Martin"></div>
       <div><label style="display:block;font-size:.65rem;font-family:'Barlow Condensed',sans-serif;font-weight:900;font-style:italic;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);margin-bottom:.5rem">Email du client</label><input type="email" id="nc-email" class="inp" placeholder="client@email.com" autocomplete="off"></div>
       <div><label style="display:block;font-size:.65rem;font-family:'Barlow Condensed',sans-serif;font-weight:900;font-style:italic;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);margin-bottom:.5rem">Téléphone</label><input type="tel" id="nc-phone" class="inp" placeholder="06..." autocomplete="off"></div>
-      <div><label style="display:flex;justify-content:space-between;font-size:.65rem;font-family:'Barlow Condensed',sans-serif;font-weight:900;font-style:italic;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);margin-bottom:.5rem"><span>Mot de passe initial</span><a href="#" onclick="generateClientPassword();return false" style="color:var(--gold);text-transform:none;font-style:normal">Générer</a></label><input type="password" id="nc-password" class="inp" placeholder="Minimum 6 caractères" autocomplete="new-password"></div>
+      <p style="margin:0;color:var(--muted);font-size:.8rem;line-height:1.5">Le client recevra un email sécurisé pour définir lui-même son mot de passe. Aucun identifiant provisoire ne sera affiché ici.</p>
       <div><label style="display:block;font-size:.65rem;font-family:'Barlow Condensed',sans-serif;font-weight:900;font-style:italic;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);margin-bottom:.5rem">Code historique (optionnel)</label><input type="text" id="nc-code" class="inp" placeholder="EMMA2024" style="text-transform:uppercase;font-family:'Barlow Condensed',sans-serif;font-size:1.25rem;font-weight:900;font-style:italic;letter-spacing:.1em"></div>
       <div><label style="display:block;font-size:.65rem;font-family:'Barlow Condensed',sans-serif;font-weight:900;font-style:italic;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);margin-bottom:.5rem">Objectif</label><input type="text" id="nc-objectif" class="inp" placeholder="Renforcement..."></div>
       <div><label style="display:block;font-size:.65rem;font-family:'Barlow Condensed',sans-serif;font-weight:900;font-style:italic;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);margin-bottom:.5rem">Groupe</label>
@@ -2283,12 +2293,12 @@ select.inp option{background:var(--surface);}
 <script src="state.js?v=ec6d960a4e0b"></script>
 <script src="utils.js?v=22a6d5f31b32"></script>
 <script src="client-notifications.js?v=4f75cecb31ed"></script>
-<script src="auth.js?v=808f40618811"></script>
+<script src="auth.js?v=5d56cc40725d"></script>
 <script src="client.js?v=e18ddccac96b"></script>
 <script src="client-equipment.js?v=940acb0dfb7d"></script>
 <script src="client-workout.js?v=a9ef9f81d13d"></script>
 <script src="client-tracking.js?v=9cfe62dbe094"></script>
-<script src="coach-main.js?v=1c5cc84e08fc"></script>
+<script src="coach-main.js?v=c1734babe7e2"></script>
 <script src="coach-cycles.js?v=b764fc46c186"></script>
 <script src="coach-cycles-hierarchy.js?v=99d5ee9acad8"></script>
 <script src="coach-planning.js?v=213f3cbd2ee6"></script>
@@ -2329,12 +2339,12 @@ select.inp option{background:var(--surface);}
 <script src="tunnel-config.js?v=6fe7d5e55678"></script>
 <script src="quiz-default.js?v=11321a809427"></script>
 <script src="quiz-editor.js?v=342d46c6c86c"></script>
-<script src="crm.js?v=0ba4a320ac1c"></script>
+<script src="crm.js?v=526081f4f7f9"></script>
 <script src="transfer.js?v=cc62bccc0c89"></script>
 <script src="client-data.js?v=80415ea9159b"></script>
 <script src="client-assessments.js?v=2f527e73ed35"></script>
 <script src="tests-catalog.js?v=78001fe212bd"></script>
-<script src="client-tests-module.js?v=1dc9d028da8e"></script>
+<script src="client-tests-module.js?v=ff033050babc"></script>
 
 <!-- Modal assigner client à programme de base -->
 <div id="modal-assign-client-bp" class="modal-bg hidden">

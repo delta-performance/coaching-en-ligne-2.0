@@ -286,6 +286,7 @@ function enterApp() {
     });
     loadAllData();
     if (typeof crmLoad === 'function') crmLoad();
+    if (typeof switchCoachTab === 'function') switchCoachTab('today');
   } else {
     document.getElementById('nav-badge').className = 'badge badge-client';
     document.getElementById('nav-badge').innerText = 'CLIENT';
@@ -470,6 +471,17 @@ async function sendPasswordReset(email) {
   } catch (e) {
     console.error(e);
     toast(e.message || 'Erreur lors de l\'envoi de l\'email', 'e');
+  }
+}
+
+async function sendClientSetupEmail(email) {
+  if (!email) return false;
+  try {
+    await _auth.sendPasswordResetEmail(email);
+    return true;
+  } catch (e) {
+    console.error('Client setup email could not be sent', e);
+    return false;
   }
 }
 

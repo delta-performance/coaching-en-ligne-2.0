@@ -41,6 +41,15 @@ service cloud.firestore {
         && userData(appId).get('role', '') in ['coach', 'Coach', 'admin', 'Admin', 'administrateur'];
     }
 
+    function ownsCrmRecord(appId, data) {
+      return isAdmin(appId)
+        || (isCoach(appId) && data.get('ownerUid', '') == request.auth.uid);
+    }
+
+    function configuredTunnelOwner() {
+      return get(/databases/$(database)/documents/apps/delta-perf-v2/settings/tunnel).data.get('ownerUid', '');
+    }
+
     function ownsClient(appId, clientId) {
       return isDeltaApp(appId)
         && signedIn()
@@ -184,11 +193,11 @@ service cloud.firestore {
       return id.matches('tunnel_[A-Za-z0-9_-]{1,64}')
         && request.resource.data.keys().hasOnly([
           'name', 'email', 'phone', 'objectiveType', 'objective', 'blocker', 'prospectId',
-          'date', 'time', 'status', 'source', 'createdAt'
+          'date', 'time', 'status', 'source', 'createdAt', 'ownerUid'
         ])
         && request.resource.data.keys().hasAll([
           'name', 'email', 'phone', 'objectiveType', 'objective',
-          'date', 'time', 'status', 'source', 'createdAt'
+          'date', 'time', 'status', 'source', 'createdAt', 'ownerUid'
         ])
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0
@@ -210,6 +219,9 @@ service cloud.firestore {
         && request.resource.data.time.size() == 5
         && request.resource.data.status == 'booked'
         && request.resource.data.source == 'tunnel'
+        && request.resource.data.ownerUid is string
+        && request.resource.data.ownerUid.size() > 0
+        && request.resource.data.ownerUid == configuredTunnelOwner()
         && request.resource.data.createdAt is string
         && request.resource.data.createdAt.size() <= 40;
     }
@@ -225,6 +237,20 @@ service cloud.firestore {
           'date', 'time', 'status', 'source', 'createdAt'
         ])
         && request.resource.data.prospectId == id;
+    }
+
+    function validTunnelAnswersUpdate(id) {
+      return id.matches('tunnel_[A-Za-z0-9_-]{1,64}')
+        && resource.data.get('source', '') == 'tunnel'
+        && resource.data.get('ownerUid', '') == configuredTunnelOwner()
+        && !resource.data.keys().hasAny(['answeredAt'])
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['answers', 'level', 'objective', 'blocker', 'answeredAt'])
+        && request.resource.data.get('answers', []) is list
+        && request.resource.data.get('level', '') is string
+        && request.resource.data.get('objective', '') is string
+        && request.resource.data.get('blocker', '') is string
+        && request.resource.data.get('answeredAt', '') is string;
     }
 
     function canLinkOwnAuth(appId, clientId) {
@@ -442,16 +468,36 @@ service cloud.firestore {
     }
 
     match /apps/{appId}/prospects/{id} {
-      allow read, update, delete: if isCoach(appId);
-      allow create: if isCoach(appId) || (
+      allow read, delete: if ownsCrmRecord(appId, resource.data);
+      allow update: if (
+          ownsCrmRecord(appId, resource.data)
+          && request.resource.data.get('ownerUid', '') == resource.data.get('ownerUid', '')
+        ) || (
+          isDeltaApp(appId)
+          && validTunnelAnswersUpdate(id)
+        );
+      allow create: if (
+        isAdmin(appId)
+        || (isCoach(appId) && request.resource.data.get('ownerUid', '') == request.auth.uid)
+      ) || (
         isDeltaApp(appId)
         && validTunnelLead(id)
       );
     }
 
     match /apps/{appId}/appointments/{id} {
-      allow read, update, delete: if isCoach(appId);
-      allow create: if isCoach(appId) || (
+      allow read, delete: if ownsCrmRecord(appId, resource.data);
+      allow update: if (
+          ownsCrmRecord(appId, resource.data)
+          && request.resource.data.get('ownerUid', '') == resource.data.get('ownerUid', '')
+        ) || (
+          isDeltaApp(appId)
+          && validTunnelAnswersUpdate(id)
+        );
+      allow create: if (
+        isAdmin(appId)
+        || (isCoach(appId) && request.resource.data.get('ownerUid', '') == request.auth.uid)
+      ) || (
         isDeltaApp(appId)
         && validTunnelAppointment(id)
       );
