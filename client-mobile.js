@@ -934,11 +934,15 @@ function _attachClientSwipeGestures(stage, currentIndex) {
       return;
     }
     if (event.target.closest('[data-no-swipe]')) {
+      const scrollTarget = event.target.closest('.client-entry-scroll') || stage;
+      window._clientWorkoutEntryScrollStart = { scrollTarget, y: touch.clientY, scrollTop: scrollTarget.scrollTop };
       _clientSwipeTouchStart = null;
       _clientCircuitGestureStart = null;
       return;
     }
-    if (event.target.closest('input,a,textarea,select,button:not(.client-exercise-photo)')) {
+    const control = event.target.closest('input,a,textarea,select,button:not(.client-exercise-photo)');
+    if (control && !event.target.closest('.client-superset-pair-rail')) {
+      window._clientWorkoutEntryScrollStart = { scrollTarget: stage, y: touch.clientY, scrollTop: stage.scrollTop };
       _clientSwipeTouchStart = null;
       _clientCircuitGestureStart = null;
       return;
@@ -950,6 +954,16 @@ function _attachClientSwipeGestures(stage, currentIndex) {
     };
   }, { passive: true });
   stage.addEventListener('touchmove', event => {
+    const entryScroll = window._clientWorkoutEntryScrollStart;
+    if (entryScroll) {
+      const touch = event.changedTouches[0];
+      const delta = touch.clientY - entryScroll.y;
+      if (Math.abs(delta) > 2) {
+        entryScroll.scrollTarget.scrollTop = entryScroll.scrollTop - delta;
+        event.preventDefault();
+      }
+      return;
+    }
     if (!_clientSwipeTouchStart) return;
     const touch = event.changedTouches[0];
     if (_clientCircuitGestureStart) {
@@ -975,7 +989,7 @@ function _attachClientSwipeGestures(stage, currentIndex) {
         const progress = Math.min(1, Math.abs(dx) / 130);
         stage.classList.add(dx < 0 ? 'is-dragging-carousel-next' : 'is-dragging-carousel-previous');
         stage.style.setProperty('--client-carousel-swipe-progress', progress.toFixed(3));
-        stage.style.setProperty('--client-carousel-swipe-offset', `${Math.max(-130, Math.min(130, dx))}px`);
+        stage.style.setProperty('--client-carousel-swipe-offset', `${dx}px`);
         event.preventDefault();
         return;
       }
@@ -1009,6 +1023,10 @@ function _attachClientSwipeGestures(stage, currentIndex) {
     }
   }, { passive: false });
   stage.addEventListener('touchend', event => {
+    if (window._clientWorkoutEntryScrollStart) {
+      window._clientWorkoutEntryScrollStart = null;
+      return;
+    }
     if (!_clientSwipeTouchStart) return;
     const start = _clientSwipeTouchStart;
     const touch = event.changedTouches[0];
@@ -1030,15 +1048,17 @@ function _attachClientSwipeGestures(stage, currentIndex) {
       } else _clearClientSwipeDrag(stage);
       return;
     }
-    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.15) {
-      _clearClientSwipeDrag(stage);
-      if (currentIndex < 0) return;
-      const group = _clientSwipeWorkout?.groups?.[currentIndex];
-      if (group?.type === 'superset') {
+    const group = currentIndex >= 0 ? _clientSwipeWorkout?.groups?.[currentIndex] : null;
+    if (group?.type === 'superset' && Math.abs(dx) > Math.abs(dy) * 1.15) {
+      const elapsed = Math.max(1, performance.now() - (start.startedAt || performance.now()));
+      const threshold = Math.min(180, Math.max(80, stage.getBoundingClientRect().width * .22));
+      const committed = Math.abs(dx) >= threshold || (Math.abs(dx) > 32 && Math.abs(dx) / elapsed >= .65);
+      if (committed) {
+        _clearClientSwipeDrag(stage);
         window._clientSwipeGestureMoved = true;
         window.setTimeout(() => { window._clientSwipeGestureMoved = false; }, 250);
         clientMobileStepCarousel(dx < 0 ? 1 : -1);
-      }
+      } else _clientSnapBackCarousel(stage);
       return;
     }
     const elapsed = Math.max(1, performance.now() - (start.startedAt || performance.now()));
@@ -1059,6 +1079,7 @@ function _attachClientSwipeGestures(stage, currentIndex) {
     } else _clearClientSwipeDrag(stage);
   }, { passive: false });
   stage.addEventListener('touchcancel', () => {
+    window._clientWorkoutEntryScrollStart = null;
     _clientSwipeTouchStart = null;
     _clientCircuitGestureStart = null;
     _clearClientSwipeDrag(stage);
@@ -1087,7 +1108,7 @@ function _attachClientSwipeGestures(stage, currentIndex) {
 }
 
 function _clearClientSwipeDrag(stage) {
-  stage?.classList.remove('is-dragging-next', 'is-dragging-previous', 'is-dragging-carousel-next', 'is-dragging-carousel-previous');
+  stage?.classList.remove('is-dragging-next', 'is-dragging-previous', 'is-dragging-carousel-next', 'is-dragging-carousel-previous', 'is-snapping-back-carousel');
   stage?.style.removeProperty('--client-swipe-progress');
   stage?.style.removeProperty('--client-swipe-offset');
   stage?.style.removeProperty('--client-swipe-peek-offset');
@@ -1121,6 +1142,13 @@ function _clientSnapBackSwipe(stage) {
     next?.classList.remove('is-snapping-back');
     previous?.classList.remove('is-snapping-back');
   }, 240);
+}
+
+function _clientSnapBackCarousel(stage) {
+  stage?.classList.remove('is-dragging-carousel-next', 'is-dragging-carousel-previous');
+  stage?.classList.add('is-snapping-back-carousel');
+  stage?.style.setProperty('--client-carousel-swipe-offset', '0px');
+  window.setTimeout(() => _clearClientSwipeDrag(stage), 240);
 }
 function _restoreClientReportCard() {
   const reportCard = document.getElementById('client-report-card');

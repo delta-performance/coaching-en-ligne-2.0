@@ -631,7 +631,7 @@ body.nutrition-barcode-scanning { overflow: hidden; }
 }
 
 /* Workout clarity, accessible set scrolling, carousel previews, and circuit mode. */
-.client-swipe-stage { touch-action: pan-y; }
+.client-swipe-stage { touch-action: none; }
 .client-swipe-stage.is-dragging-previous { transform: translateY(var(--client-swipe-offset,0)); transition: none; }
 .client-tutorial-glass { inset: auto auto 1rem 50%; width: min(84%,24rem); padding: .8rem; border: 1px solid rgba(255,255,255,.38); border-radius: 1.2rem; background: rgba(5,10,19,.48); transform: translateX(-50%); }
 .client-tutorial-demo-card { background: var(--surface); color: var(--text); }
@@ -672,6 +672,8 @@ body.nutrition-barcode-scanning { overflow: hidden; }
 .client-superset-drag-peek.is-previous { transform: translateX(-100%); }
 .client-swipe-stage.is-dragging-carousel-next .client-superset-drag-peek:not(.is-previous) { transform: translateX(calc(100% + var(--client-carousel-swipe-offset,0))); }
 .client-swipe-stage.is-dragging-carousel-previous .client-superset-drag-peek.is-previous { transform: translateX(calc(-100% + var(--client-carousel-swipe-offset,0))); }
+.client-swipe-stage.is-snapping-back-carousel .client-superset-carousel-item,
+.client-swipe-stage.is-snapping-back-carousel .client-superset-drag-peek { transition: transform .22s cubic-bezier(.2,.8,.2,1); }
 .client-superset-drag-peek>span { width: 4rem; height: 3rem; overflow: hidden; border-radius: .6rem; background: var(--card); color: var(--gold); text-align: center; }
 .client-superset-drag-peek img { width: 100%; height: 100%; object-fit: cover; }
 .client-superset-drag-peek strong { color: var(--gold); font: 900 .8rem 'Barlow Condensed',sans-serif; }
@@ -866,7 +868,7 @@ body.client-mode #client-detail-view.swipe-active .client-workout-intro,
     max-height: none;
     overflow-x: hidden;
     overflow-y: auto;
-    touch-action: pan-y;
+    touch-action: none;
     padding: .25rem .5rem 1rem .25rem;
     scrollbar-width: none;
   }
@@ -896,20 +898,20 @@ body.client-mode #client-detail-view.swipe-active .client-workout-intro,
     display: flex;
     width: .16rem;
     height: min(42vh,20rem);
-    flex-direction: column-reverse;
+    flex-direction: column;
     overflow: visible;
     background: var(--border);
   }
   body.client-mode #client-detail-view.swipe-active .client-swipe-progress-track>span {
     position: absolute;
     right: 0;
-    bottom: 0;
+    top: 0;
     left: 0;
     width: 100%!important;
     border-radius: 9px;
     background: var(--gold);
   }
-  .client-swipe-progress-track>i { position:absolute; left:50%; width:.32rem; height:.32rem; border:1px solid var(--muted); border-radius:50%; background:var(--surface); transform:translate(-50%,50%); }
+  .client-swipe-progress-track>i { position:absolute; left:50%; width:.32rem; height:.32rem; border:1px solid var(--muted); border-radius:50%; background:var(--surface); transform:translate(-50%,-50%); }
   .client-swipe-progress-track>i.is-current { width:.48rem; height:.48rem; border-color:var(--gold); background:var(--gold); }
   .client-swipe-progress-track>i.is-done { border-color:var(--gold); background:var(--gold); }
   .client-swipe-progress small { position:absolute; right:1rem; white-space:nowrap; }
@@ -930,6 +932,8 @@ body.client-mode #client-detail-view.swipe-active .client-workout-intro,
 .client-carousel-controls span::after { content:'  ⇄'; color:var(--gold); font-size:1.1rem; font-weight:900; }
 
 @media(max-width:760px) {
+  #client-detail-view.swipe-active { overflow:hidden!important; }
+  #client-detail-view.swipe-active #exercise-list { overflow:visible!important; }
   body.client-mode #client-detail-view.swipe-active #exercise-list { overflow:visible!important; }
   .client-swipe-live-next,.client-swipe-live-previous { visibility:hidden; }
   .client-swipe-live-next.is-dragging-next,.client-swipe-live-next.is-committing,.client-swipe-live-next.is-snapping-back,
@@ -938,4 +942,17 @@ body.client-mode #client-detail-view.swipe-active .client-workout-intro,
   body.client-mode #client-detail-view.swipe-active .client-exercise-target-row { align-items:center; }
   body.client-mode #client-detail-view.swipe-active .client-exercise-prescription-panel>div:first-child>span { margin-bottom:.2rem; }
   body.client-mode #client-detail-view.swipe-active .client-swipe-progress-track { overflow:visible; }
+}
+.client-swipe-progress-track::before,.client-swipe-progress-track::after {
+  position:absolute;
+  left:50%;
+  z-index:2;
+  color:var(--muted);
+  font:800 .42rem 'Barlow Condensed',sans-serif;
+  white-space:nowrap;
+  transform:translateX(-50%);
+}
+@media(max-width:760px) {
+  body.client-mode #client-detail-view.swipe-active .client-swipe-progress-track::before { content:'DÉBUT'; top:-.85rem; }
+  body.client-mode #client-detail-view.swipe-active .client-swipe-progress-track::after { content:'FIN'; bottom:-.85rem; }
 }
