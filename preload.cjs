@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('deltaGemini', Object.freeze({
   saveKey: key => ipcRenderer.invoke('gemini:save-key', key),
   deleteKey: () => ipcRenderer.invoke('gemini:delete-key'),
   generateProgram: request => ipcRenderer.invoke('gemini:generate-program', request),
+  analyzeClientProgress: request => ipcRenderer.invoke('gemini:analyze-client-progress', request),
   generateNutritionPlan: request => ipcRenderer.invoke('gemini:generate-nutrition-plan', request),
   analyzeNutritionReport: request => ipcRenderer.invoke('gemini:analyze-nutrition-report', request)
 }));

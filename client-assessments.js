@@ -22,11 +22,44 @@ const CLIENT_TEST_TEMPLATES = [
   }
 ];
 
+const CLIENT_WELLNESS_SCALES = [
+  { key: 'sleep', label: 'Sommeil', low: 'Très mauvais', high: 'Très bon' },
+  { key: 'energy', label: 'Énergie', low: 'Très basse', high: 'Très élevée' },
+  { key: 'soreness', label: 'Courbatures', low: 'Aucune', high: 'Très fortes' },
+  { key: 'stress', label: 'Stress', low: 'Très bas', high: 'Très élevé' }
+];
+const CLIENT_WELLNESS_ZONES = {
+  head: 'Tête', neck: 'Cou', shoulder_left: 'Épaule gauche', shoulder_right: 'Épaule droite',
+  elbow_left: 'Coude gauche', elbow_right: 'Coude droit', wrist_left: 'Poignet gauche', wrist_right: 'Poignet droit',
+  chest: 'Poitrine', abdomen: 'Abdomen', hip_left: 'Hanche gauche', hip_right: 'Hanche droite',
+  thigh_left: 'Cuisse gauche', thigh_right: 'Cuisse droite', knee_left: 'Genou gauche', knee_right: 'Genou droit',
+  calf_left: 'Mollet gauche', calf_right: 'Mollet droit', ankle_left: 'Cheville gauche', ankle_right: 'Cheville droite',
+  upper_back: 'Haut du dos', lower_back: 'Bas du dos', glute_left: 'Fesse gauche', glute_right: 'Fesse droite'
+};
+const CLIENT_WELLNESS_HOTSPOTS = {
+  front: [
+    ['head', 50, 9], ['neck', 50, 18], ['shoulder_left', 64, 23], ['shoulder_right', 36, 23],
+    ['elbow_left', 75, 37], ['elbow_right', 25, 37], ['wrist_left', 82, 51], ['wrist_right', 18, 51],
+    ['chest', 50, 29], ['abdomen', 50, 41], ['hip_left', 58, 51], ['hip_right', 42, 51],
+    ['thigh_left', 58, 64], ['thigh_right', 42, 64], ['knee_left', 58, 76], ['knee_right', 42, 76],
+    ['calf_left', 58, 87], ['calf_right', 42, 87], ['ankle_left', 58, 97], ['ankle_right', 42, 97]
+  ],
+  back: [
+    ['head', 50, 9], ['neck', 50, 18], ['shoulder_left', 36, 23], ['shoulder_right', 64, 23],
+    ['elbow_left', 25, 37], ['elbow_right', 75, 37], ['wrist_left', 18, 51], ['wrist_right', 82, 51],
+    ['upper_back', 50, 31], ['lower_back', 50, 44], ['glute_left', 42, 53], ['glute_right', 58, 53],
+    ['thigh_left', 42, 65], ['thigh_right', 58, 65], ['knee_left', 42, 76], ['knee_right', 58, 76],
+    ['calf_left', 42, 87], ['calf_right', 58, 87], ['ankle_left', 42, 97], ['ankle_right', 58, 97]
+  ]
+};
+
 let _clientPhysicalTests = [];
 let _clientAssessmentResults = {};
 let _clientAssessmentOpenId = null;
 let _clientAssessmentCoachOpenId = null;
 let _clientPendingWellnessStart = null;
+let _clientWellnessSelectedZones = [];
+let _clientWellnessSaving = false;
 
 function clientAssessmentClientId() {
   if (currentUser?.isCoach && window._clientAppPreviewMode) return currentClient?.id || null;
@@ -66,12 +99,191 @@ function clientAssessmentWellnessMarkup(entries, title) {
   const recent = entries.slice().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).slice(0, 5);
   return `<section class="client-assessment-panel client-wellness-history">
     <header><span class="mobile-eyebrow">RÉCUPÉRATION</span><h3>${title}</h3>
-      <p>Auto-évaluations partagées volontairement avant les séances. Elles ne constituent pas un diagnostic.</p></header>
+      <p>Points bien-être partagés volontairement. Ils aident à préparer l’accompagnement et ne constituent pas un diagnostic.</p></header>
     ${recent.length ? recent.map(entry => `<article class="client-wellness-entry">
-      <strong>${h(clientAssessmentSafeDate(entry.date))}${entry.session?.type ? ` · séance ${h(entry.session.type)}` : ''}</strong>
-      <div>${[['sleep','Sommeil'],['energy','Énergie'],['soreness','Courbatures'],['stress','Stress']].map(([key,label]) => `<span>${label}<b>${Number(entry.scores?.[key]) || '—'}/5</b></span>`).join('')}</div>
+      <strong>${h(clientAssessmentSafeDate(entry.date))}${entry.session?.type ? ` · séance ${h(entry.session.type)}` : ' · point libre'}</strong>
+      <div>${CLIENT_WELLNESS_SCALES.map(({key,label}) => `<span>${label}<b>${Number(entry.scores?.[key]) || '—'}/5</b></span>`).join('')}</div>
+      ${entry.pain?.locations?.length
+        ? `<p class="client-wellness-pain"><b>Zones signalées :</b> ${entry.pain.locations.map(zone => h(CLIENT_WELLNESS_ZONES[zone] || zone)).join(', ')} · intensité ${Number(entry.pain.intensity) || 0}/10</p>`
+        : Number(entry.pain?.intensity) > 0
+          ? `<p class="client-wellness-pain"><b>Douleur signalée sans zone précise</b> · intensité ${Number(entry.pain.intensity)}/10</p>`
+          : '<p class="client-wellness-no-pain">Aucune douleur signalée</p>'}
+      ${entry.pain?.note ? `<p class="client-wellness-note">${h(entry.pain.note)}</p>` : ''}
     </article>`).join('') : '<p class="client-assessment-empty">Aucun point bien-être partagé pour le moment.</p>'}
   </section>`;
+}
+
+function clientWellnessBodyMarkup(side, readOnly) {
+  const title = side === 'front' ? 'DEVANT' : 'DERRIÈRE';
+  const hotspots = CLIENT_WELLNESS_HOTSPOTS[side].map(([zone, x, y]) => {
+    const selected = _clientWellnessSelectedZones.includes(zone);
+    return `<button type="button" class="client-wellness-hotspot ${selected ? 'is-selected' : ''}" style="left:${x}%;top:${y}%"
+      data-wellness-zone="${zone}" aria-label="${h(CLIENT_WELLNESS_ZONES[zone])}${selected ? ', sélectionnée' : ''}" aria-pressed="${selected}"
+      ${readOnly ? 'disabled' : `onclick="clientAssessmentTogglePainZone('${zone}')"`}></button>`;
+  }).join('');
+  return `<div class="client-wellness-body-card"><strong>${title}</strong><div class="client-wellness-body">
+    <svg viewBox="0 0 100 110" aria-hidden="true">
+      <circle cx="50" cy="10" r="7"></circle><path d="M43 19 Q50 16 57 19 L63 25 72 29 80 47 75 50 66 36 62 34 64 53 61 57 64 68 63 88 59 108 52 108 50 88 48 108 41 108 37 88 36 68 39 57 36 53 38 34 34 36 25 50 20 47 28 29 37 25Z"></path>
+    </svg>${hotspots}</div></div>`;
+}
+
+function clientWellnessFormMarkup(readOnly) {
+  if (readOnly) {
+    return `<section class="client-assessment-panel client-wellness-form">
+      <span class="mobile-eyebrow">POINT À TOUT MOMENT</span><h3>Mon wellness</h3>
+      <p>Le formulaire est disponible dans l’espace client. L’aperçu coach est en lecture seule.</p>
+    </section>`;
+  }
+  const scaleMarkup = CLIENT_WELLNESS_SCALES.map(({key,label,low,high}) => `<fieldset class="client-wellness-rating">
+    <legend>${label}</legend><div class="client-wellness-rating-options" role="radiogroup" aria-label="${label}">
+      ${[1,2,3,4,5].map(value => `<label><input type="radio" name="client-wellness-score-${key}" value="${value}" required>
+        <span>${value}<small>${value === 1 ? low : value === 5 ? high : ''}</small></span></label>`).join('')}
+    </div>
+  </fieldset>`).join('');
+  const sideMarkup = side => `<div class="client-wellness-body-side">
+    ${clientWellnessBodyMarkup(side, false)}
+    <div class="client-wellness-zone-list">${CLIENT_WELLNESS_HOTSPOTS[side].map(([zone]) =>
+      `<button type="button" class="client-wellness-zone ${_clientWellnessSelectedZones.includes(zone) ? 'is-selected' : ''}"
+        data-wellness-zone="${zone}" aria-pressed="${_clientWellnessSelectedZones.includes(zone)}" onclick="clientAssessmentTogglePainZone('${zone}')">${h(CLIENT_WELLNESS_ZONES[zone])}</button>`
+    ).filter((item, index, list) => list.indexOf(item) === index).join('')}</div>
+  </div>`;
+  return `<section class="client-assessment-panel client-wellness-form">
+    <header><span class="mobile-eyebrow">POINT À TOUT MOMENT</span><h3>Comment tu te sens aujourd’hui ?</h3>
+      <p>Fais ton point quand tu veux, pas seulement avant une séance. C’est facultatif et partagé avec ton coach après confirmation.</p></header>
+    <form class="client-wellness-entry-form" onsubmit="event.preventDefault();clientAssessmentSubmitWellness()">
+      <div class="client-wellness-ratings">${scaleMarkup}</div>
+      <fieldset class="client-wellness-pain-field">
+        <legend>Une douleur ou une gêne à signaler ?</legend>
+        <p>Touche les zones concernées sur le corps ou dans la liste. Tu peux en choisir plusieurs.</p>
+        <div class="client-wellness-body-grid">${sideMarkup('front')}${sideMarkup('back')}</div>
+        <div id="client-wellness-selected-summary" class="client-wellness-selected-summary" aria-live="polite"></div>
+        <label class="client-wellness-pain-level">Intensité ressentie <output id="client-wellness-pain-value">0/10</output>
+          <input id="client-wellness-pain-intensity" class="client-wellness-range" type="range" min="0" max="10" value="0" oninput="document.getElementById('client-wellness-pain-value').textContent=this.value+'/10'">
+          <span><small>Aucune</small><small>Très forte</small></span>
+        </label>
+        <label class="client-wellness-note-label">Précision (facultatif)
+          <textarea id="client-wellness-pain-note" class="inp" maxlength="500" rows="2" placeholder="Depuis quand ? Dans quel mouvement ?"></textarea>
+        </label>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="clientAssessmentClearPain()">Je n’ai pas de douleur</button>
+      </fieldset>
+      <label class="client-assessment-consent"><input id="client-wellness-manual-consent" type="checkbox" required>
+        Je confirme partager ce point bien-être avec mon coach.</label>
+      ${currentUser?.isCodeLogin ? '<p class="client-assessment-privacy">La connexion par code ne permet pas de transmettre ces données. Connecte-toi avec ton compte e-mail associé.</p>' : ''}
+      <div class="client-wellness-actions">
+        <button class="btn btn-primary" type="submit" ${currentUser?.isCodeLogin ? 'disabled' : ''}>Enregistrer mon point wellness</button>
+      </div>
+      <p class="client-assessment-privacy">Ces repères ne sont pas un diagnostic médical. En cas de douleur importante ou persistante, demande conseil à un professionnel de santé.</p>
+    </form>
+  </section>`;
+}
+
+function clientAssessmentTogglePainZone(zone) {
+  if (!Object.hasOwn(CLIENT_WELLNESS_ZONES, zone) || (currentUser?.isCoach && !window._clientAppPreviewMode)) return;
+  const removing = _clientWellnessSelectedZones.includes(zone);
+  _clientWellnessSelectedZones = removing
+    ? _clientWellnessSelectedZones.filter(item => item !== zone)
+    : [..._clientWellnessSelectedZones, zone];
+  if (!removing) {
+    const intensity = document.getElementById('client-wellness-pain-intensity');
+    const value = document.getElementById('client-wellness-pain-value');
+    if (intensity && Number(intensity.value) === 0) {
+      intensity.value = '1';
+      if (value) value.textContent = '1/10';
+    }
+  }
+  const root = document.getElementById('client-physical-tests');
+  root?.querySelectorAll(`[data-wellness-zone="${zone}"]`).forEach(button => {
+    const selected = _clientWellnessSelectedZones.includes(zone);
+    button.classList.toggle('is-selected', selected);
+    button.setAttribute('aria-pressed', String(selected));
+    if (button.classList.contains('client-wellness-hotspot')) {
+      button.setAttribute('aria-label', `${CLIENT_WELLNESS_ZONES[zone]}${selected ? ', sélectionnée' : ''}`);
+    }
+  });
+  clientAssessmentUpdatePainSummary();
+}
+
+function clientAssessmentUpdatePainSummary() {
+  const summary = document.getElementById('client-wellness-selected-summary');
+  if (!summary) return;
+  summary.textContent = _clientWellnessSelectedZones.length
+    ? `Zones sélectionnées : ${_clientWellnessSelectedZones.map(zone => CLIENT_WELLNESS_ZONES[zone]).join(', ')}`
+    : 'Aucune zone sélectionnée.';
+}
+
+function clientAssessmentClearPain() {
+  _clientWellnessSelectedZones = [];
+  const intensity = document.getElementById('client-wellness-pain-intensity');
+  const value = document.getElementById('client-wellness-pain-value');
+  const note = document.getElementById('client-wellness-pain-note');
+  if (intensity) intensity.value = '0';
+  if (value) value.textContent = '0/10';
+  if (note) note.value = '';
+  const root = document.getElementById('client-physical-tests');
+  root?.querySelectorAll('[data-wellness-zone]').forEach(button => {
+    button.classList.remove('is-selected');
+    button.setAttribute('aria-pressed', 'false');
+    if (button.classList.contains('client-wellness-hotspot')) {
+      button.setAttribute('aria-label', CLIENT_WELLNESS_ZONES[button.dataset.wellnessZone]);
+    }
+  });
+  clientAssessmentUpdatePainSummary();
+}
+
+async function clientAssessmentSubmitWellness() {
+  if (_clientWellnessSaving || currentUser?.isCoach || currentUser?.isCodeLogin || !currentUser) return;
+  const clientId = clientAssessmentClientId();
+  const form = document.querySelector('#client-physical-tests .client-wellness-entry-form');
+  if (!clientId || !form?.reportValidity()) return;
+  const scores = Object.fromEntries(CLIENT_WELLNESS_SCALES.map(({key}) => [
+    key, Number(form.querySelector(`input[name="client-wellness-score-${key}"]:checked`)?.value)
+  ]));
+  if (Object.values(scores).some(value => !Number.isInteger(value) || value < 1 || value > 5)) {
+    toast('Réponds aux quatre repères pour enregistrer ton wellness.', 'w');
+    return;
+  }
+  if (document.getElementById('client-wellness-manual-consent')?.checked !== true) return;
+  const createdAt = new Date().toISOString();
+  const entry = {
+    id: `well_${Date.now()}`,
+    date: nutritionLocalDate(),
+    createdAt,
+    session: { type: '' },
+    scores,
+    pain: {
+      locations: [...new Set(_clientWellnessSelectedZones)],
+      intensity: Number(document.getElementById('client-wellness-pain-intensity')?.value) || 0,
+      note: String(document.getElementById('client-wellness-pain-note')?.value || '').trim()
+    },
+    sharedWithCoach: true,
+    consentVersion: 'wellness-v1'
+  };
+  _clientWellnessSaving = true;
+  const submit = form.querySelector('button[type="submit"]');
+  if (submit) { submit.disabled = true; submit.textContent = 'Enregistrement…'; }
+  try {
+    const ref = clientAssessmentDoc(clientId, 'wellnessCheckins');
+    if (typeof window.fdb.runTransaction === 'function') {
+      await window.fdb.runTransaction(window.db, async transaction => {
+        const snapshot = await transaction.get(ref);
+        const entries = snapshot.exists && Array.isArray(snapshot.data()?.entries) ? snapshot.data().entries : [];
+        transaction.set(ref, { entries: [...entries, entry].slice(-200), updatedAt: createdAt });
+      });
+    } else {
+      const snapshot = await window.fdb.getDoc(ref);
+      const entries = snapshot.exists && Array.isArray(snapshot.data()?.entries) ? snapshot.data().entries : [];
+      await window.fdb.setDoc(ref, { entries: [...entries, entry].slice(-200), updatedAt: createdAt });
+    }
+    _clientWellnessSelectedZones = [];
+    toast('Ton point wellness a été partagé avec ton coach.', 's');
+    await renderClientPhysicalTests();
+  } catch (error) {
+    console.error('Enregistrement du wellness impossible', error);
+    toast('Impossible d’enregistrer le wellness. Vérifie ta connexion.', 'e');
+    if (submit) { submit.disabled = false; submit.textContent = 'Enregistrer mon point wellness'; }
+  } finally {
+    _clientWellnessSaving = false;
+  }
 }
 
 function clientAssessmentSafeDate(value) {
@@ -358,7 +570,7 @@ async function renderClientPhysicalTests() {
     _clientPhysicalTests = assignments;
     _clientAssessmentResults = resultMap;
     const preview = Boolean(currentUser?.isCoach && window._clientAppPreviewMode);
-    root.innerHTML = `<section class="card client-assessment-panel">
+    root.innerHTML = `${clientWellnessFormMarkup(preview)}<section class="card client-assessment-panel">
       <header><span class="mobile-eyebrow">OBJECTIFS DE PERFORMANCE</span><h3>Tests à réaliser</h3>
         <p>Lis le protocole avant de commencer. Les résultats partagés sont visibles par ton coach.</p></header>
       ${assignments.length ? assignments.map(test => {
@@ -380,7 +592,7 @@ async function renderClientPhysicalTests() {
           </form>` : ''}
         </article>`;
       }).join('') : '<p class="client-assessment-empty">Aucun test ne t’a encore été assigné.</p>'}
-    </section>${clientAssessmentWellnessMarkup(wellnessEntries, 'Mes points wellness')}`;
+    </section>${clientAssessmentWellnessMarkup(wellnessEntries, 'Historique wellness')}`;
   } catch (error) {
     console.error('Chargement des tests côté client impossible', error);
     root.innerHTML = currentUser?.isCodeLogin

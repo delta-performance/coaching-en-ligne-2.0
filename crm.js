@@ -349,7 +349,17 @@ function renderCoachToday() {
     .filter(p => p.status === 'new' && !p.nextAction)
     .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
   const clients = (typeof allClients !== 'undefined' ? allClients : []).filter(c => !c.archived);
-  const clientsToFollow = clients.filter(c => c.coachStatus === 'followup');
+  const weekday = now.getDay();
+  const scheduled = clients.filter(c => c.coachStatus !== 'paused' && Array.isArray(c.followUpDays) && c.followUpDays.includes(weekday));
+  const manualFollowups = clients.filter(c => c.coachStatus === 'followup' && !(Array.isArray(c.followUpDays) && c.followUpDays.length));
+  const todayQueue = [...new Map([...scheduled, ...manualFollowups].map(c => [c.id, c])).values()];
+  const completedFollowups = todayQueue.filter(c => c.coachLastFollowUpDate === today);
+  const pendingFollowups = todayQueue.filter(c => c.coachLastFollowUpDate !== today)
+    .sort((a, b) => String(a.name || a.code).localeCompare(String(b.name || b.code), 'fr', { sensitivity: 'base' }));
+  const followupWeek = COACH_FOLLOWUP_DAYS.map(day => ({
+    ...day,
+    count: clients.filter(c => c.coachStatus !== 'paused' && Array.isArray(c.followUpDays) && c.followUpDays.includes(day.value)).length
+  }));
   const greeting = now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   const appointmentsHtml = dayAppointments.map(a => `
     <article class="card" style="padding:1rem;display:flex;align-items:center;gap:.75rem;flex-wrap:wrap">
@@ -369,12 +379,21 @@ function renderCoachToday() {
   const freshHtml = freshProspects.slice(0, 5).map(p =>
     `<button class="btn btn-ghost btn-sm" onclick="switchCoachTab('crm');openCrmTab('prospects')">${h(p.name)} · nouveau</button>`
   ).join('') || '<p style="color:var(--muted)">Tous les nouveaux prospects ont une prochaine action.</p>';
-  const clientFollowHtml = clientsToFollow.slice(0, 8).map(c => `
+  const clientFollowHtml = pendingFollowups.map(c => `
     <article class="card" style="padding:.85rem;display:flex;align-items:center;gap:.75rem;flex-wrap:wrap">
-      <b style="flex:1">${h(c.name || c.code)}</b>
+      <span style="flex:1;min-width:130px"><b>${h(c.name || c.code)}</b><small style="display:block;color:var(--muted)">${Array.isArray(c.followUpDays) && c.followUpDays.includes(weekday) ? 'Suivi planifié' : 'Relance ponctuelle'}</small></span>
       <button class="btn btn-ghost btn-sm" onclick="openClientFiche('${c.id}')">Ouvrir la fiche</button>
-      <button class="btn btn-gold btn-sm" onclick="updateClientCoachStatus('${c.id}','active')">Marquer suivi</button>
-    </article>`).join('') || '<p style="color:var(--muted)">Aucun client marqué à relancer.</p>';
+      <button class="btn btn-gold btn-sm" onclick="markClientFollowUpDone('${c.id}')">Suivi fait</button>
+    </article>`).join('') || '<p style="color:var(--muted)">Aucun client prévu aujourd’hui. Programme les jours depuis la liste clients.</p>';
+  const completedHtml = completedFollowups.map(c => `
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:.75rem;padding:.55rem 0;border-top:1px solid var(--border)">
+      <span>${h(c.name || c.code)} <small style="color:var(--green)">· fait</small></span>
+      <button class="btn btn-ghost btn-sm" onclick="openClientFiche('${c.id}')">Rouvrir</button>
+    </div>`).join('');
+  const weekHtml = followupWeek.map(day => `
+    <div style="min-width:68px;text-align:center;padding:.55rem .35rem;border-radius:.7rem;background:${day.value === weekday ? 'rgba(240,165,0,.14)' : 'var(--surface)'};border:1px solid ${day.value === weekday ? 'var(--gold)' : 'var(--border)'}">
+      <b style="display:block;font-size:.7rem">${day.label}</b><span style="font-size:.9rem;font-weight:800">${day.count}</span>
+    </div>`).join('');
   const savedClient = clients.find(c => c.id === window._coachLastClientId);
   const clientCount = clients.length;
   root.innerHTML = `
@@ -383,10 +402,18 @@ function renderCoachToday() {
       <div style="display:flex;gap:.5rem;flex-wrap:wrap"><button class="btn btn-primary btn-sm" onclick="switchCoachTab('clients')">Ouvrir mes clients</button><button class="btn btn-gold btn-sm" onclick="focusNewProspect()">Ajouter un prospect</button></div>
     </div>
     <div class="grid-2" style="align-items:start">
+      <section class="card" style="padding:1rem;grid-column:1/-1">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap">
+          <div><h4 style="margin:0 0 .2rem;text-transform:uppercase">Focus clients <span class="badge">${completedFollowups.length}/${todayQueue.length}</span></h4><p style="margin:0;color:var(--muted);font-size:.8rem">${todayQueue.length ? `${pendingFollowups.length} client${pendingFollowups.length === 1 ? '' : 's'} à voir aujourd’hui` : 'Répartis tes clients sur la semaine depuis leur carte.'}</p></div>
+          ${todayQueue.length ? `<div style="min-width:140px;flex:0 1 220px;height:.55rem;border-radius:99px;background:var(--surface);overflow:hidden"><div style="height:100%;width:${Math.round(completedFollowups.length / todayQueue.length * 100)}%;background:var(--gold);transition:width .25s"></div></div>` : ''}
+        </div>
+        <div style="display:flex;gap:.45rem;flex-wrap:wrap;margin:.85rem 0">${weekHtml}</div>
+        <div style="display:grid;gap:.45rem">${clientFollowHtml}</div>
+        ${completedHtml ? `<details style="margin-top:.8rem"><summary style="cursor:pointer;color:var(--muted);font-size:.78rem">Suivis terminés (${completedFollowups.length})</summary>${completedHtml}</details>` : ''}
+      </section>
       <section class="card" style="padding:1rem"><h4 style="margin:0 0 .75rem;text-transform:uppercase">Rendez-vous du jour <span class="badge">${dayAppointments.length}</span></h4><div style="display:grid;gap:.6rem">${appointmentsHtml}</div></section>
       <section class="card" style="padding:1rem"><h4 style="margin:0 0 .75rem;text-transform:uppercase">Relances à faire <span class="badge">${dueProspects.length}</span></h4><div style="display:grid;gap:.6rem">${dueHtml}</div></section>
       <section class="card" style="padding:1rem"><h4 style="margin:0 0 .75rem;text-transform:uppercase">Nouveaux prospects sans prochaine étape</h4><div style="display:flex;gap:.5rem;flex-wrap:wrap">${freshHtml}</div></section>
-      <section class="card" style="padding:1rem"><h4 style="margin:0 0 .75rem;text-transform:uppercase">Clients à relancer <span class="badge">${clientsToFollow.length}</span></h4><div style="display:grid;gap:.6rem">${clientFollowHtml}</div></section>
       <section class="card" style="padding:1rem"><h4 style="margin:0 0 .75rem;text-transform:uppercase">Accès rapides</h4><div style="display:flex;gap:.5rem;flex-wrap:wrap">
         <button class="btn btn-ghost btn-sm" onclick="switchCoachTab('messages')">Messages clients</button>
         <button class="btn btn-ghost btn-sm" onclick="switchCoachTab('tests')">Tests à suivre</button>

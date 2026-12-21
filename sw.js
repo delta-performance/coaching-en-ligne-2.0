@@ -38,7 +38,7 @@ self.addEventListener('notificationclick', event => {
   }));
 });
 
-const CACHE = 'delta-performance-ad716a118012';
+const CACHE = 'delta-performance-f100a16e1cb0';
 const CACHE_PREFIX = 'delta-performance-';
 self.addEventListener('install', event => event.waitUntil(self.skipWaiting()));
 self.addEventListener('activate', event => event.waitUntil(

@@ -141,6 +141,16 @@ function renderCoachSelectOptions() {
 }
 
 // ── CLIENTS GRID ──────────────────────────────────────
+const COACH_FOLLOWUP_DAYS = [
+  { value: 1, label: 'Lun', full: 'Lundi' },
+  { value: 2, label: 'Mar', full: 'Mardi' },
+  { value: 3, label: 'Mer', full: 'Mercredi' },
+  { value: 4, label: 'Jeu', full: 'Jeudi' },
+  { value: 5, label: 'Ven', full: 'Vendredi' },
+  { value: 6, label: 'Sam', full: 'Samedi' },
+  { value: 0, label: 'Dim', full: 'Dimanche' }
+];
+
 function renderClientsGrid() {
   const g = document.getElementById('clients-grid'); if (!g) return;
   const filterGroup = document.getElementById('filter-group').value;
@@ -180,12 +190,69 @@ function renderClientsGrid() {
           <option value="paused"${c.coachStatus === 'paused' ? ' selected' : ''}>En pause</option>
         </select>
       </div>
+      <details style="margin:.45rem 0" onclick="event.stopPropagation()">
+        <summary style="cursor:pointer;color:var(--muted);font-size:.72rem">Jours de suivi : ${(Array.isArray(c.followUpDays) ? c.followUpDays : []).map(day => COACH_FOLLOWUP_DAYS.find(item => item.value === day)?.label).filter(Boolean).join(', ') || 'à planifier'}</summary>
+        <div style="display:flex;gap:.35rem;flex-wrap:wrap;margin-top:.5rem" onclick="event.stopPropagation()">
+          ${COACH_FOLLOWUP_DAYS.map(day => {
+            const selected = (Array.isArray(c.followUpDays) ? c.followUpDays : []).includes(day.value);
+            return `<button type="button" class="btn btn-sm ${selected ? 'btn-gold' : 'btn-ghost'}" aria-pressed="${selected}" title="${day.full}" onclick="toggleClientFollowUpDay('${c.id}',${day.value})">${day.label}</button>`;
+          }).join('')}
+        </div>
+      </details>
       ${isAdminUser() || c.onboardingStatus==='invite-pending' ? `<div style="display:flex;justify-content:flex-end;gap:.5rem" onclick="event.stopPropagation()">
         ${c.onboardingStatus==='invite-pending'?`<button class="btn btn-gold btn-sm" onclick="resendClientInvite('${c.id}')">Renvoyer l’invitation</button>`:''}
         ${isAdminUser()?`<button class="btn btn-ghost btn-sm" onclick="toggleArchiveClient('${c.id}')">${c.archived?'Désarchiver':'Archiver'}</button>
         <button class="btn btn-danger btn-sm" onclick="deleteClient('${c.id}')">Suppr.</button>`:''}
       </div>` : ''}
     </div>`).join('');
+}
+
+async function toggleClientFollowUpDay(clientId, day) {
+  const client = allClients.find(item => item.id === clientId);
+  if (!client || !canManageClient(client) || !COACH_FOLLOWUP_DAYS.some(item => item.value === day)) return;
+  const previous = Array.isArray(client.followUpDays) ? [...client.followUpDays] : [];
+  const next = previous.includes(day) ? previous.filter(value => value !== day) : [...previous, day];
+  client.followUpDays = next.sort((a, b) => {
+    const order = COACH_FOLLOWUP_DAYS.map(item => item.value);
+    return order.indexOf(a) - order.indexOf(b);
+  });
+  try {
+    await window.fdb.doc(window.db, 'apps', APP_ID, 'clients', clientId).set({
+      followUpDays: client.followUpDays,
+      followUpScheduleUpdatedAt: new Date().toISOString()
+    }, { merge: true });
+    renderClientsGrid();
+    if (typeof renderCoachToday === 'function') renderCoachToday();
+  } catch (error) {
+    client.followUpDays = previous;
+    console.error(error);
+    toast('Impossible d’enregistrer les jours de suivi.', 'e');
+    renderClientsGrid();
+  }
+}
+
+async function markClientFollowUpDone(clientId) {
+  const client = allClients.find(item => item.id === clientId);
+  if (!client || !canManageClient(client)) return;
+  const date = new Date();
+  const today = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  const previousDate = client.coachLastFollowUpDate;
+  const previousAt = client.coachLastFollowUpAt;
+  client.coachLastFollowUpDate = today;
+  client.coachLastFollowUpAt = date.toISOString();
+  try {
+    await window.fdb.doc(window.db, 'apps', APP_ID, 'clients', clientId).set({
+      coachLastFollowUpDate: today,
+      coachLastFollowUpAt: client.coachLastFollowUpAt
+    }, { merge: true });
+    if (typeof renderCoachToday === 'function') renderCoachToday();
+    toast(`Suivi de ${h(client.name || client.code)} noté pour aujourd’hui.`, 's');
+  } catch (error) {
+    client.coachLastFollowUpDate = previousDate;
+    client.coachLastFollowUpAt = previousAt;
+    console.error(error);
+    toast('Impossible d’enregistrer ce suivi.', 'e');
+  }
 }
 
 async function openClientFiche(clientId) {
@@ -853,7 +920,7 @@ function _doSwitchSubTab(tab) {
       !musculationView.classList.contains('hidden') && window._musculationClientId === currentClient?.id &&
       window._programDiscipline === programDiscipline) return;
   window._programDiscipline = programDiscipline;
-  ['musculation','muscu-suivi','profile','tests','documents','nutrition','chat'].forEach(t => {
+  ['musculation','muscu-suivi','profile','insights','tests','documents','nutrition','chat'].forEach(t => {
     const el = document.getElementById('sub-'+t); if (!el) return;
     el.classList.toggle('hidden', t === 'musculation' ? !['musculation','energetique'].includes(tab) : t !== tab);
     const btn = document.getElementById('stab-'+t);
@@ -953,6 +1020,7 @@ function _doSwitchSubTab(tab) {
     saveMusculationWorkspaceState();
   }
   if (tab==='profile') renderClientProfile();
+  if (tab==='insights' && typeof renderCoachClientInsights === 'function') renderCoachClientInsights();
   if (tab==='tests' && typeof renderCoachPhysicalTests === 'function') renderCoachPhysicalTests();
   if (tab==='documents') renderDocumentsTab();
   if (tab==='nutrition' && typeof renderCoachNutrition === 'function') renderCoachNutrition();

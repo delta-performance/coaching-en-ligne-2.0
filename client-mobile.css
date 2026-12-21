@@ -467,6 +467,41 @@ body.client-mode #client-bottom-nav [data-client-bottom-tab="tracking"] .delta-t
 .client-wellness-entry>div { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: .3rem; }
 .client-wellness-entry span { display: grid; gap: .15rem; color: var(--muted); font-size: .52rem; }
 .client-wellness-entry b { color: var(--text); font-size: .7rem; }
+.client-wellness-form { overflow: hidden; border-color: color-mix(in srgb,var(--gold) 26%,var(--border)); background: radial-gradient(ellipse at 100% 0%,color-mix(in srgb,var(--gold) 9%,transparent),transparent 42%),var(--card); }
+.client-wellness-entry-form { gap: 1rem!important; }
+.client-wellness-ratings { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .65rem; }
+.client-wellness-rating,.client-wellness-pain-field { min-width: 0; margin: 0; padding: .7rem; border: 1px solid var(--border); border-radius: .85rem; }
+.client-wellness-rating legend,.client-wellness-pain-field>legend { padding: 0 .3rem; color: var(--text); font: 900 .95rem 'Barlow Condensed',sans-serif; text-transform: uppercase; }
+.client-wellness-rating-options { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: .25rem; }
+.client-wellness-rating-options label { position: relative; display: block!important; min-width: 0; cursor: pointer; }
+.client-wellness-rating-options input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.client-wellness-rating-options label>span { display: grid; place-items: center; min-height: 2.65rem; border: 1px solid var(--border); border-radius: .65rem; background: var(--surface); color: var(--text); font-weight: 900; transition: border-color .16s,background .16s,transform .16s; }
+.client-wellness-rating-options label>span small { color: var(--muted); font-size: .48rem; font-weight: 600; text-align: center; }
+.client-wellness-rating-options input:checked+span { transform: translateY(-2px); border-color: var(--gold); background: color-mix(in srgb,var(--gold) 16%,var(--surface)); color: var(--gold); }
+.client-wellness-rating-options input:focus-visible+span { outline: 2px solid var(--gold); outline-offset: 2px; }
+.client-wellness-pain-field>p { margin: .1rem 0 .7rem; }
+.client-wellness-body-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .75rem; }
+.client-wellness-body-side { display: grid; gap: .45rem; min-width: 0; }
+.client-wellness-body-card { display: grid; justify-items: center; gap: .25rem; padding: .5rem; border: 1px solid var(--border); border-radius: .85rem; background: color-mix(in srgb,var(--surface) 84%,transparent); }
+.client-wellness-body-card>strong { color: var(--muted); font: 900 .62rem 'Barlow Condensed',sans-serif; letter-spacing: .12em; }
+.client-wellness-body { position: relative; width: min(100%,9rem); aspect-ratio: 100/110; }
+.client-wellness-body svg { width: 100%; height: 100%; overflow: visible; }
+.client-wellness-body svg circle,.client-wellness-body svg path { fill: color-mix(in srgb,var(--gold) 9%,var(--surface)); stroke: color-mix(in srgb,var(--gold) 58%,var(--border)); stroke-width: 1.4; stroke-linejoin: round; }
+.client-wellness-hotspot { position: absolute; z-index: 1; width: 1rem!important; min-height: 1rem!important; height: 1rem; padding: 0; transform: translate(-50%,-50%); border: 2px solid var(--card); border-radius: 50%; background: color-mix(in srgb,var(--gold) 48%,var(--surface)); box-shadow: 0 0 0 1px color-mix(in srgb,var(--gold) 58%,transparent); cursor: pointer; }
+.client-wellness-hotspot:hover,.client-wellness-hotspot:focus-visible { z-index: 2; outline: 2px solid var(--gold); outline-offset: 2px; }
+.client-wellness-hotspot.is-selected { background: #e8523f; box-shadow: 0 0 0 3px color-mix(in srgb,#e8523f 25%,transparent); }
+.client-wellness-zone-list { display: flex; flex-wrap: wrap; justify-content: center; gap: .25rem; }
+.client-wellness-zone { min-height: 2rem!important; padding: .25rem .45rem; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--muted); font-size: .58rem; }
+.client-wellness-zone.is-selected { border-color: #e8523f; background: color-mix(in srgb,#e8523f 13%,var(--surface)); color: var(--text); }
+.client-wellness-selected-summary { min-height: 1.2rem; margin: .55rem 0; color: var(--gold); font-size: .65rem; }
+.client-wellness-pain-level { display: grid!important; grid-template-columns: 1fr auto; align-items: center; gap: .35rem .7rem!important; }
+.client-wellness-pain-level output { color: var(--gold); font-weight: 900; }
+.client-wellness-range { grid-column: 1/-1; width: 100%; accent-color: var(--gold); }
+.client-wellness-pain-level>span { grid-column: 1/-1; display: flex; justify-content: space-between; color: var(--muted); }
+.client-wellness-note-label { margin-top: .6rem; }
+.client-wellness-entry .client-wellness-pain,.client-wellness-entry .client-wellness-no-pain,.client-wellness-entry .client-wellness-note { margin: 0; color: var(--muted); font-size: .62rem; }
+.client-wellness-entry .client-wellness-pain b { color: var(--text); }
+.client-wellness-entry .client-wellness-note { padding-left: .55rem; border-left: 2px solid var(--gold); }
 .client-wellness-modal { display: grid; gap: .75rem; width: min(100%,34rem); max-height: min(90dvh,48rem); overflow: auto; padding: 1.25rem; }
 .client-wellness-modal h2 { margin: 0; font: 900 1.8rem 'Barlow Condensed',sans-serif; font-style: italic; text-transform: uppercase; }
 .client-wellness-modal>p { margin: 0; color: var(--muted); font-size: .7rem; line-height: 1.5; }
@@ -484,6 +519,10 @@ body.client-mode #client-bottom-nav [data-client-bottom-tab="tracking"] .delta-t
   .client-assessment-assignment { grid-template-columns: 1fr; }
   .client-assessment-assignment>.btn { grid-column: 1; justify-self: start; }
   .client-wellness-modal { padding: 1rem; }
+  .client-wellness-ratings { grid-template-columns: 1fr; }
+  .client-wellness-body-grid { gap: .35rem; }
+  .client-wellness-body-card { padding: .3rem; }
+  .client-wellness-body { width: min(100%,7rem); }
   .nutrition-activity-card>div { grid-template-columns: 1fr; }
 }
 body.nutrition-barcode-scanning { overflow: hidden; }

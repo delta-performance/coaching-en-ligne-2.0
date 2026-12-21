@@ -86,6 +86,7 @@ service cloud.firestore {
       let latest = entries[entries.size() - 1];
       let scores = latest.get('scores', {});
       let session = latest.get('session', {});
+      let pain = latest.get('pain', {});
       return request.resource.data.keys().hasOnly(['entries', 'updatedAt'])
         && request.resource.data.keys().hasAll(['entries', 'updatedAt'])
         && entries is list
@@ -94,7 +95,7 @@ service cloud.firestore {
         && request.resource.data.updatedAt is string
         && request.resource.data.updatedAt.size() <= 40
         && latest is map
-        && latest.keys().hasOnly(['id', 'date', 'createdAt', 'session', 'scores', 'sharedWithCoach', 'consentVersion'])
+        && latest.keys().hasOnly(['id', 'date', 'createdAt', 'session', 'scores', 'pain', 'sharedWithCoach', 'consentVersion'])
         && latest.keys().hasAll(['id', 'date', 'createdAt', 'session', 'scores', 'sharedWithCoach', 'consentVersion'])
         && latest.id is string
         && latest.id.size() <= 80
@@ -113,6 +114,21 @@ service cloud.firestore {
         && scores.energy is int && scores.energy >= 1 && scores.energy <= 5
         && scores.soreness is int && scores.soreness >= 1 && scores.soreness <= 5
         && scores.stress is int && scores.stress >= 1 && scores.stress <= 5
+        && (!latest.keys().hasAny(['pain']) || (
+          pain is map
+          && pain.keys().hasOnly(['locations', 'intensity', 'note'])
+          && pain.keys().hasAll(['locations', 'intensity', 'note'])
+          && pain.locations is list
+          && pain.locations.size() <= 24
+          && pain.locations.hasOnly([
+            'head', 'neck', 'shoulder_left', 'shoulder_right', 'elbow_left', 'elbow_right',
+            'wrist_left', 'wrist_right', 'chest', 'abdomen', 'hip_left', 'hip_right',
+            'thigh_left', 'thigh_right', 'knee_left', 'knee_right', 'calf_left', 'calf_right',
+            'ankle_left', 'ankle_right', 'upper_back', 'lower_back', 'glute_left', 'glute_right'
+          ])
+          && pain.intensity is int && pain.intensity >= 0 && pain.intensity <= 10
+          && pain.note is string && pain.note.size() <= 500
+        ))
         && latest.sharedWithCoach == true
         && latest.consentVersion == 'wellness-v1';
     }

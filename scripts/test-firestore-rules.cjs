@@ -206,6 +206,7 @@ async function main() {
     entries: [{
       id: `well_${Date.now()}`, date: wellnessAt.slice(0, 10), createdAt: wellnessAt,
       session: { cycle: 1, type: 'A' }, scores: { sleep: 3, energy: 4, soreness: 2, stress: 2 },
+      pain: { locations: ['knee_left', 'lower_back'], intensity: 4, note: 'Gêne après la course' },
       sharedWithCoach: true, consentVersion: 'wellness-v1'
     }],
     updatedAt: wellnessAt
@@ -216,6 +217,9 @@ async function main() {
   await expectStatus('client cannot write wellness without explicit sharing consent',
     await call('PATCH', `${base}/clients/${clientId}/data/wellnessCheckins`, client.idToken,
       fields({ ...wellnessPayload, entries: [{ ...wellnessPayload.entries[0], sharedWithCoach: false }] })), [403]);
+  await expectStatus('client cannot submit an unsupported wellness body zone',
+    await call('PATCH', `${base}/clients/${clientId}/data/wellnessCheckins`, client.idToken,
+      fields({ ...wellnessPayload, entries: [{ ...wellnessPayload.entries[0], pain: { ...wellnessPayload.entries[0].pain, locations: ['unknown-area'] } }] })), [403]);
   const testAssignmentId = 'test_rules_cmj';
   const testResultAt = new Date().toISOString();
   const testResultPayload = {
