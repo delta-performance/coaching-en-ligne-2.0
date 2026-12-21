@@ -104,7 +104,23 @@ async function main() {
   await seed(`${base}/clients`, outsiderClientId, {
     email: outsider.email, coachUid: otherCoach.localId, code: 'JKLM2345'
   });
+  await seed(`${base}/clients/${clientId}/chat`, 'client_unread', {
+    sender: 'client', senderUid: client.localId, text: 'Message client non lu', read: false, timestamp: new Date().toISOString()
+  });
+  await seed(`${base}/clients/${clientId}/chat`, 'client_read', {
+    sender: 'client', senderUid: client.localId, text: 'Message client lu', read: true, timestamp: new Date().toISOString()
+  });
+  await seed(`${base}/clients/${clientId}/chat`, 'coach_unread', {
+    sender: 'coach', senderUid: coach.localId, text: 'Message coach non lu', read: false, timestamp: new Date().toISOString()
+  });
+  await seed(`${base}/clients/${clientId}/chat`, 'other_coach_unread', {
+    sender: 'coach', senderUid: otherCoach.localId, text: 'Message autre coach non lu', read: false, timestamp: new Date().toISOString()
+  });
+  await seed(`${base}/clients/${clientId}/chat`, 'coach_read', {
+    sender: 'coach', senderUid: coach.localId, text: 'Message coach lu', read: true, timestamp: new Date().toISOString()
+  });
   await seed(`${base}/clients/${clientId}/data`, 'weightHistory', { marker: 'seed' });
+  await seed(`${base}/clients/${clientId}/data`, 'nutritionPreference', { entryMode: 'foods' });
   await seed(`${base}/clients/${clientId}/data`, 'hierarchy', { marker: 'seed' });
   await seed(`${base}/clients/${clientId}/data`, 'documentReads', { reads: {} });
   await seed(`${base}/clients/${clientId}/data`, 'physicalTests', {
@@ -142,6 +158,9 @@ async function main() {
     await call('GET', `${base}/clients/${clientId}`, anonymous.idToken), [403]);
   await expectStatus('client can write own weight history',
     await call('PATCH', `${base}/clients/${clientId}/data/weightHistory`, client.idToken, fields({ marker: 'client-write' })), [200]);
+  await expectStatus('client can save own nutrition mode preference',
+    await call('PATCH', `${base}/clients/${clientId}/data/nutritionPreference`, client.idToken,
+      fields({ entryMode: 'voice-ai', updatedAt: new Date().toISOString() })), [200]);
   await expectStatus('client cannot change coach-controlled hierarchy',
     await call('PATCH', `${base}/clients/${clientId}/data/hierarchy`, client.idToken, fields({ marker: 'forbidden' })), [403]);
   await expectStatus('client can save a document read receipt',
@@ -237,6 +256,22 @@ async function main() {
       fields({ title: 'Coach questionnaire', description: '', dueDate: '', sensitive: false, version: 1, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), questions: [{ id: 'q3', label: 'Question coach', type: 'text', required: false, options: [] }] })), [200]);
   await expectStatus('assigned coach can update hierarchy',
     await call('PATCH', `${base}/clients/${clientId}/data/hierarchy`, coach.idToken, fields({ marker: 'coach-write' })), [200]);
+  await expectStatus('client deletes own unread chat message',
+    await call('DELETE', `${base}/clients/${clientId}/chat/client_unread`, client.idToken), [200]);
+  await expectStatus('client cannot delete own read chat message',
+    await call('DELETE', `${base}/clients/${clientId}/chat/client_read`, client.idToken), [403]);
+  await expectStatus('client cannot delete coach chat message',
+    await call('DELETE', `${base}/clients/${clientId}/chat/coach_unread`, client.idToken), [403]);
+  await expectStatus('assigned coach deletes own unread chat message',
+    await call('DELETE', `${base}/clients/${clientId}/chat/coach_unread`, coach.idToken), [200]);
+  await expectStatus('assigned coach cannot delete own read chat message',
+    await call('DELETE', `${base}/clients/${clientId}/chat/coach_read`, coach.idToken), [403]);
+  await expectStatus('assigned coach cannot delete another coach unread message',
+    await call('DELETE', `${base}/clients/${clientId}/chat/other_coach_unread`, coach.idToken), [403]);
+  await expectStatus('assigned coach cannot delete client chat message',
+    await call('DELETE', `${base}/clients/${clientId}/chat/client_read`, coach.idToken), [403]);
+  await expectStatus('admin deletes any chat message, including read messages',
+    await call('DELETE', `${base}/clients/${clientId}/chat/client_read`, admin.idToken), [200]);
   await expectStatus('code lookup is unavailable to anonymous sessions',
     await call('GET', `${base}/accessCodes/ABCD2345`, anonymous.idToken), [403]);
 

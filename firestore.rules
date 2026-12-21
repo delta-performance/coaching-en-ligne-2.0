@@ -293,7 +293,7 @@ service cloud.firestore {
           || (
             ownsClient(appId, clientId)
             && (
-              dataId in ['weightHistory', 'personalRecords', 'equipment', 'nutritionTargets']
+              dataId in ['weightHistory', 'personalRecords', 'equipment', 'nutritionTargets', 'nutritionPreference']
               || dataId.matches('nutritionDailyGoals_.*')
               || (dataId == 'wellnessCheckins' && validWellnessCheckins())
               || (
@@ -336,7 +336,21 @@ service cloud.firestore {
             && request.resource.data.get('read', false) == true
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
           );
-        allow delete: if canWriteClientData(appId, clientId) || ownsClient(appId, clientId);
+        allow delete: if isAdmin(appId) || (
+          resource.data.get('read', false) == false
+          && (
+            (
+              ownsClient(appId, clientId)
+              && resource.data.get('sender', '') == 'client'
+              && resource.data.get('senderUid', request.auth.uid) == request.auth.uid
+            )
+            || (
+              managesClient(appId, clientId)
+              && resource.data.get('sender', '') == 'coach'
+              && resource.data.get('senderUid', '') == request.auth.uid
+            )
+          )
+        );
       }
 
       match /nutritionEntries/{entryId} {

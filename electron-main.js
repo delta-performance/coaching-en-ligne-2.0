@@ -512,6 +512,68 @@ ipcMain.handle('gemini:generate-nutrition-plan', async (event, request) => {
   };
 });
 
+ipcMain.handle('gemini:analyze-nutrition-report', async (event, request) => {
+  assertTrustedGeminiSender(event);
+  const apiKey = readGeminiKey();
+  if (!apiKey) throw new Error('Configure d’abord la clé Gemini du coach.');
+
+  const reportType = ['meal-photo', 'meal-dictation'].includes(request?.reportType)
+    ? request.reportType : '';
+  const description = String(request?.description || '').trim().slice(0, 1200);
+  const photoBase64 = String(request?.photoBase64 || '');
+  if (!reportType || photoBase64.length > 850000 ||
+      (photoBase64 && !/^[A-Za-z0-9+/]+={0,2}$/.test(photoBase64))) {
+    throw new Error('Rapport nutritionnel invalide ou trop volumineux.');
+  }
+  if ((reportType === 'meal-photo' && !photoBase64) ||
+      (reportType === 'meal-dictation' && description.length < 3)) {
+    throw new Error('La photo ou la description du repas est manquante.');
+  }
+
+  const prompt = [
+    'Tu aides un coach à faire une estimation prudente d’un repas décrit ou photographié. Réponds uniquement en français.',
+    'Une photo ne permet pas de peser précisément : donne des portions approximatives et une fourchette/confiance dans summary.',
+    'Ne diagnostique pas, ne donne pas de conseil médical, ne moralise pas les aliments. Distingue ce qui est visible de ce qui est supposé.',
+    'Retourne uniquement un JSON conforme à : {"summary":"...","items":[{"food":"...","grams":150,"kcal":250,"protein":20,"carbs":30,"fat":8}]}',
+    'Les macros de chaque item sont les quantités estimées réellement consommées, pas pour 100 g. 1 à 8 items maximum; évite les doublons.',
+    `Description du client : ${description || 'Aucune; estime seulement les aliments visibles.'}`,
+    `Taille déclarée : ${String(request?.portionSize || 'medium').slice(0, 20)}.`,
+    `Faim après le repas : ${String(request?.hungerAfter || 'some').slice(0, 20)}.`
+  ].join('\n\n');
+  const parts = [{ text: prompt }];
+  if (photoBase64) parts.push({ inlineData: { mimeType: 'image/jpeg', data: photoBase64 } });
+
+  let response;
+  try {
+    response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts }],
+        generationConfig: { temperature: 0.2, responseMimeType: 'application/json', maxOutputTokens: 2200 }
+      }),
+      signal: AbortSignal.timeout(60000)
+    });
+  } catch {
+    throw new Error('Gemini est injoignable. Vérifie la connexion internet.');
+  }
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(String(result.error?.message || `Erreur Gemini (${response.status}).`).slice(0, 320));
+  const text = result.candidates?.[0]?.content?.parts?.map(part => part.text || '').join('').trim();
+  let raw;
+  try { raw = JSON.parse(text || ''); } catch { throw new Error('Gemini n’a pas renvoyé une estimation exploitable.'); }
+  const items = (Array.isArray(raw.items) ? raw.items : []).slice(0, 8).map(item => ({
+    food: String(item.food || 'Aliment estimé').trim().slice(0, 100),
+    grams: Math.max(1, Math.min(10000, Number(item.grams) || 100)),
+    kcal: Math.max(0, Math.min(20000, Number(item.kcal) || 0)),
+    protein: Math.max(0, Math.min(1000, Number(item.protein) || 0)),
+    carbs: Math.max(0, Math.min(1000, Number(item.carbs) || 0)),
+    fat: Math.max(0, Math.min(1000, Number(item.fat) || 0))
+  }));
+  if (!items.length) throw new Error('Gemini n’a identifié aucun aliment avec une estimation.');
+  return { summary: String(raw.summary || '').slice(0, 500), items };
+});
+
 function findRugbyAppPath() {
   const rugbyRoot = path.join(app.getPath('home'), 'Desktop', 'delta-rugby-app-V2');
   const candidates = process.platform === 'darwin'

@@ -317,6 +317,45 @@ body.client-mode #client-detail-view.swipe-active .client-mobile-exercise-media>
 .nutrition-manual-fields label { display: grid; gap: .25rem; color: var(--muted); font-size: .6rem; }
 .nutrition-manual-fields .inp { width: 100%; min-width: 0; }
 #nutrition-entry-preview { margin: .65rem 0; color: var(--muted); font-size: .65rem; }
+.nutrition-entry-mode-picker { display: flex; align-items: center; gap: .45rem; flex-wrap: wrap; padding: .8rem; border: 1px solid var(--border); border-radius: 1rem; background: radial-gradient(circle at 0 0,color-mix(in srgb,var(--gold) 12%,transparent),transparent 45%),var(--surface); }
+.nutrition-mode-picker-label { flex: 0 0 100%; color: var(--muted); font-size: .55rem; font-weight: 900; letter-spacing: .13em; }
+.nutrition-mode-chip { min-height: 40px; padding: .45rem .7rem; border: 1px solid var(--border); border-radius: 999px; background: var(--card); color: var(--muted); font: 800 .62rem 'Barlow',sans-serif; cursor: pointer; }
+.nutrition-mode-chip.is-active { border-color: var(--gold); background: color-mix(in srgb,var(--gold) 12%,var(--surface)); color: var(--gold); }
+.nutrition-meal-context { display: grid; grid-template-columns: repeat(auto-fit,minmax(135px,1fr)); gap: .6rem; padding: .8rem; border: 1px solid var(--border); border-radius: .85rem; background: var(--surface); }
+.nutrition-meal-context label,.nutrition-drink-controls label,.nutrition-plate-controls label { display: grid; gap: .25rem; color: var(--muted); font-size: .6rem; }
+.nutrition-meal-context .inp,.nutrition-drink-controls .inp,.nutrition-plate-controls .inp { width: 100%; min-width: 0; }
+.nutrition-entry-mode-panel h4,.nutrition-drinks-card h4 { margin: .25rem 0 .5rem; font: 900 1.25rem 'Barlow Condensed',sans-serif; font-style: italic; text-transform: uppercase; }
+.nutrition-mode-copy { margin: .35rem 0 .7rem; color: var(--muted); font-size: .65rem; line-height: 1.5; }
+.nutrition-photo-drop { display: grid; gap: .55rem; padding: 1rem; border: 1px dashed color-mix(in srgb,var(--gold) 65%,var(--border)); border-radius: .9rem; background: color-mix(in srgb,var(--gold) 6%,var(--surface)); color: var(--text); font-size: .7rem; font-weight: 800; }
+.nutrition-photo-drop input { max-width: 100%; font-size: .65rem; }
+.nutrition-report-status { min-height: 1.1rem; margin-top: .55rem; color: var(--muted); font-size: .62rem; }
+.nutrition-voice-row { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: .5rem; align-items: end; margin: .6rem 0; }
+.nutrition-plate-controls,.nutrition-drink-controls { display: grid; grid-template-columns: repeat(auto-fit,minmax(130px,1fr)); gap: .55rem; align-items: end; margin-top: .7rem; }
+.nutrition-plate-draft { display: grid; gap: .4rem; margin: .7rem 0; }
+.nutrition-plate-summary { display: flex; flex-wrap: wrap; gap: .35rem; margin: .55rem 0; }
+.nutrition-plate-summary span { padding: .35rem .5rem; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--muted); font-size: .58rem; }
+.nutrition-plate-summary b { color: var(--gold); }
+.nutrition-plate-row { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: .5rem .65rem; border: 1px solid var(--border); border-radius: .65rem; background: var(--surface); font-size: .62rem; }
+.nutrition-plate-row button { flex: 0 0 auto; border: 0; background: transparent; color: var(--muted); font-size: 1rem; }
+.nutrition-drinks-card { display: grid; gap: .2rem; border-color: color-mix(in srgb,var(--gold) 40%,var(--border)); background: linear-gradient(120deg,color-mix(in srgb,var(--gold) 7%,var(--surface)),var(--surface) 55%); }
+.nutrition-coach-entry-modes { display: grid; gap: .5rem; margin: .8rem 0; padding: .75rem; border: 1px solid var(--border); border-radius: .75rem; background: var(--card); }
+.nutrition-coach-entry-modes h5 { font-size: .7rem; font-weight: 900; text-transform: uppercase; }
+.nutrition-coach-entry-modes p,.nutrition-coach-inbox>p { color: var(--muted); font-size: .61rem; line-height: 1.45; }
+.nutrition-coach-entry-modes>div { display: grid; grid-template-columns: repeat(auto-fit,minmax(190px,1fr)); gap: .35rem; }
+.nutrition-coach-entry-modes>div label { display: flex; align-items: center; gap: .45rem; padding: .45rem; border: 1px solid var(--border); border-radius: .55rem; font-size: .61rem; }
+.nutrition-coach-entry-modes input { accent-color: var(--gold); }
+.nutrition-coach-inbox { display: grid; gap: .6rem; margin: 1rem 0; padding: 1rem; border: 1px solid var(--border); border-radius: 1rem; background: var(--surface); }
+.nutrition-coach-inbox>h5 { font: 900 1.1rem 'Barlow Condensed',sans-serif; text-transform: uppercase; }
+.nutrition-coach-report { display: grid; gap: .55rem; padding: .8rem; border: 1px solid var(--border); border-left: 3px solid var(--gold); border-radius: .75rem; background: var(--card); }
+.nutrition-coach-report>header { display: flex; justify-content: space-between; align-items: flex-start; gap: .5rem; }
+.nutrition-coach-report>header strong,.nutrition-coach-report>header small { display: block; font-size: .65rem; }
+.nutrition-coach-report>header small { margin-top: .2rem; color: var(--muted); font-size: .57rem; }
+.nutrition-report-badge { flex: 0 0 auto; padding: .25rem .45rem; border-radius: 999px; background: color-mix(in srgb,var(--gold) 12%,var(--surface)); color: var(--gold); font-size: .52rem; font-weight: 900; }
+.nutrition-coach-report-photo { width: min(100%,24rem); max-height: 18rem; object-fit: cover; border-radius: .7rem; }
+.nutrition-report-description,.nutrition-report-analysis { padding: .65rem; border-radius: .65rem; background: var(--surface); font-size: .62rem; line-height: 1.45; }
+.nutrition-report-analysis { display: grid; gap: .35rem; border-left: 2px solid var(--gold); }
+.nutrition-report-analysis small { color: var(--muted); }
+.nutrition-report-actions { display: flex; gap: .45rem; flex-wrap: wrap; }
 .nutrition-meal-draft { display: grid; gap: .65rem; margin-top: .9rem; padding: .85rem; border: 1px solid var(--border); border-radius: 1rem; background: color-mix(in srgb,var(--surface) 85%,transparent); }
 .nutrition-meal-draft>header { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
 .nutrition-meal-draft h5 { font: 900 1rem 'Barlow Condensed',sans-serif; text-transform: uppercase; }

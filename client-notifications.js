@@ -1,8 +1,10 @@
 const CLIENT_PUSH_INSTALL_KEY = 'delta-push-install-id';
 const CLIENT_PUSH_DISABLED_KEY = 'delta-push-disabled';
+const CLIENT_PUSH_PROMPT_DISMISSED_KEY = 'delta-push-prompt-dismissed';
 const CLIENT_PUSH_TOKEN_KEY = 'delta-push-token';
 let clientPushMessaging = null;
 let clientPushMessageUnsubscribe = null;
+let clientPushLastError = '';
 
 function clientPushIsIOS() {
   return /iPhone|iPad|iPod/.test(navigator.userAgent || '');
@@ -40,13 +42,15 @@ function renderClientNotificationSettings() {
   const blocked = getClientPushBlockReason();
   const optedOut = localStorage.getItem(CLIENT_PUSH_DISABLED_KEY) === '1';
   const hasToken = !!localStorage.getItem(CLIENT_PUSH_TOKEN_KEY);
+  const permission = 'Notification' in window ? Notification.permission : 'unsupported';
+  const active = !blocked && !optedOut && permission === 'granted' && hasToken;
 
   if (blocked) {
     status.textContent = blocked;
     button.textContent = clientPushIsIOS() && !clientPushIsStandalone() ? 'Voir comment installer DELTA' : 'Notifications indisponibles';
     button.disabled = !(clientPushIsIOS() && !clientPushIsStandalone());
     button.dataset.mode = button.disabled ? 'unavailable' : 'install';
-  } else if (Notification.permission === 'denied') {
+  } else if (permission === 'denied') {
     status.textContent = 'Les notifications sont bloquées dans les réglages du navigateur. Autorise-les pour ce site, puis réessaie.';
     button.textContent = 'Voir les réglages du navigateur';
     button.disabled = true;
@@ -56,17 +60,39 @@ function renderClientNotificationSettings() {
     button.textContent = 'Réactiver les notifications';
     button.disabled = false;
     button.dataset.mode = 'enable';
-  } else if (Notification.permission === 'granted' && hasToken) {
-    status.textContent = 'Tu recevras une notification quand ton coach t’écrira, même si DELTA est fermée.';
+  } else if (active) {
+    status.textContent = 'Cet appareil est autorisé et enregistré. Si les notifications n’arrivent pas quand DELTA est fermée, le service push Firebase doit être déployé.';
     button.textContent = 'Désactiver sur cet appareil';
     button.disabled = false;
     button.dataset.mode = 'disable';
   } else {
-    status.textContent = 'Active les notifications pour être prévenu des nouveaux messages de ton coach.';
+    status.textContent = clientPushLastError
+      ? `Inscription impossible : ${clientPushLastError}`
+      : 'Active les notifications pour être prévenu des nouveaux messages de ton coach.';
     button.textContent = 'Activer les notifications';
     button.disabled = false;
     button.dataset.mode = 'enable';
   }
+
+  const prompt = document.getElementById('client-push-onboarding');
+  const promptCopy = document.getElementById('client-push-onboarding-copy');
+  const promptButton = document.getElementById('client-push-onboarding-action');
+  if (prompt) {
+    const dismissed = localStorage.getItem(CLIENT_PUSH_PROMPT_DISMISSED_KEY) === '1';
+    const shouldPrompt = !blocked && !optedOut && permission !== 'denied' && !active && !dismissed;
+    prompt.classList.toggle('hidden', !shouldPrompt);
+    if (promptCopy && clientPushLastError) {
+      promptCopy.textContent = `L’inscription a échoué : ${clientPushLastError}. Réessaie ou vérifie les paramètres de notifications.`;
+    }
+    if (promptButton) {
+      promptButton.textContent = permission === 'granted' ? 'FINALISER L’ACTIVATION' : 'ACTIVER LES NOTIFICATIONS';
+    }
+  }
+}
+
+function dismissClientNotificationPrompt() {
+  localStorage.setItem(CLIENT_PUSH_PROMPT_DISMISSED_KEY, '1');
+  renderClientNotificationSettings();
 }
 
 function getClientPushInstallId() {
@@ -144,7 +170,42 @@ async function initClientNotifications() {
     bindClientPushForegroundMessages(messaging);
     renderClientNotificationSettings();
   } catch (error) {
+    clientPushLastError = error.message || 'Erreur de configuration.';
     console.warn('Initialisation des notifications client impossible:', error);
+    renderClientNotificationSettings();
+  }
+}
+
+async function requestClientNotifications() {
+  const blocked = getClientPushBlockReason();
+  if (blocked) throw new Error(blocked);
+  clientPushLastError = '';
+  let permission = Notification.permission;
+  if (permission === 'default') permission = await Notification.requestPermission();
+  if (permission !== 'granted') {
+    if (permission === 'denied') throw new Error('Autorise les notifications dans les réglages du navigateur.');
+    return;
+  }
+
+  const messaging = await getClientPushMessaging();
+  await ensureClientPushToken(messaging);
+  bindClientPushForegroundMessages(messaging);
+  clientPushLastError = '';
+  toast('Notifications activées. Tu seras prévenu des nouveaux messages du coach.', 's');
+}
+
+async function enableClientNotificationsFromPrompt() {
+  const button = document.getElementById('client-push-onboarding-action');
+  if (button) button.disabled = true;
+  try {
+    await requestClientNotifications();
+  } catch (error) {
+    clientPushLastError = error.message || 'Erreur de configuration.';
+    console.error('Activation des notifications impossible:', error);
+    toast(clientPushLastError, 'e', 6000);
+  } finally {
+    renderClientNotificationSettings();
+    if (button) button.disabled = false;
   }
 }
 
@@ -156,7 +217,6 @@ async function toggleClientNotifications() {
     return;
   }
   button.disabled = true;
-
   try {
     if (button.dataset.mode === 'disable') {
       const messaging = await getClientPushMessaging();
@@ -176,24 +236,15 @@ async function toggleClientNotifications() {
       localStorage.removeItem(CLIENT_PUSH_TOKEN_KEY);
       if (clientPushMessageUnsubscribe) clientPushMessageUnsubscribe();
       clientPushMessageUnsubscribe = null;
+      clientPushLastError = '';
       toast('Notifications désactivées sur cet appareil.', 's');
     } else {
-      if (getClientPushBlockReason()) throw new Error(getClientPushBlockReason());
-      let permission = Notification.permission;
-      if (permission === 'default') permission = await Notification.requestPermission();
-      if (permission !== 'granted') {
-        renderClientNotificationSettings();
-        if (permission === 'denied') throw new Error('Autorise les notifications dans les réglages du navigateur.');
-        return;
-      }
-      const messaging = await getClientPushMessaging();
-      await ensureClientPushToken(messaging);
-      bindClientPushForegroundMessages(messaging);
-      toast('Notifications activées. Tu seras prévenu des nouveaux messages du coach.', 's');
+      await requestClientNotifications();
     }
   } catch (error) {
+    clientPushLastError = error.message || 'Erreur de configuration.';
     console.error('Activation des notifications impossible:', error);
-    toast(error.message || 'Impossible d’activer les notifications.', 'e', 6000);
+    toast(clientPushLastError, 'e', 6000);
   } finally {
     renderClientNotificationSettings();
   }

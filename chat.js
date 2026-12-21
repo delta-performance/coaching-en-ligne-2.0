@@ -198,6 +198,7 @@ async function sendClientMessage(text) {
   const messageData = {
     text: messageText.trim(),
     sender: 'client',
+    senderUid: currentAuthUser?.uid || window.anonUid || currentUser.uid || '',
     timestamp: new Date().toISOString(),
     read: false,
     senderName: currentUser.name || 'Client'
@@ -315,6 +316,7 @@ async function sendCoachMessage(text) {
   const messageData = {
     text: messageText.trim(),
     sender: 'coach',
+    senderUid: currentAuthUser?.uid || window.anonUid || currentUser?.uid || '',
     timestamp: new Date().toISOString(),
     read: false,
     senderName: currentUser?.name || 'Coach'
@@ -361,6 +363,54 @@ async function markCoachMessagesAsRead(clientId) {
   }
 }
 
+function canDeleteChatMessage(message) {
+  if (typeof isAdminUser === 'function' && isAdminUser()) return true;
+  const ownSender = currentUser?.isCoach ? 'coach' : 'client';
+  return message.sender === ownSender && !message.read;
+}
+
+function renderChatDeleteButton(message) {
+  if (!canDeleteChatMessage(message)) return '';
+  return `<button type="button" data-chat-delete="${h(message.id)}" style="margin-top:.35rem;padding:0;border:0;background:none;color:var(--danger);font-size:.7rem;cursor:pointer">Supprimer</button>`;
+}
+
+function bindChatDeleteButtons(container) {
+  container.querySelectorAll('[data-chat-delete]').forEach(button => {
+    button.addEventListener('click', () => deleteChatMessage(button.dataset.chatDelete));
+  });
+}
+
+async function deleteChatMessage(messageId) {
+  const message = chatMessages.find(item => item.id === messageId);
+  if (!message || !canDeleteChatMessage(message)) {
+    toast('Ce message ne peut plus être supprimé.', 'w');
+    return;
+  }
+
+  const isAdmin = typeof isAdminUser === 'function' && isAdminUser();
+  const prompt = isAdmin
+    ? 'Supprimer définitivement ce message ?'
+    : 'Supprimer ce message non lu ?';
+  if (!window.confirm(prompt)) return;
+
+  const clientId = currentUser?.isCoach ? currentChatClientId : currentUser?.id;
+  if (!clientId || !APP_ID) {
+    toast('Conversation introuvable.', 'e');
+    return;
+  }
+
+  try {
+    const messageRef = window.fdb.doc(window.db, 'apps', APP_ID, 'clients', clientId, 'chat', messageId);
+    await window.fdb.deleteDoc(messageRef);
+    chatMessages = chatMessages.filter(item => item.id !== messageId);
+    currentUser?.isCoach ? renderCoachChat() : renderClientChat();
+    toast('Message supprimé.', 's');
+  } catch (error) {
+    console.error('Erreur suppression message:', error);
+    toast('Impossible de supprimer ce message.', 'e');
+  }
+}
+
 // ── RENDU CÔTÉ CLIENT ─────────────────────────────────────
 
 function renderClientChat() {
@@ -402,12 +452,14 @@ function renderClientChat() {
           ${showName ? `<div class="chat-sender-name">${h(msg.senderName || 'Coach')}</div>` : ''}
           <div class="chat-text">${h(msg.text)}</div>
           <div class="chat-time">${msgTime} ${isClient && msg.read ? '✓✓' : ''}</div>
+          ${renderChatDeleteButton(msg)}
         </div>
       </div>
     `;
   });
   
   container.innerHTML = html;
+  bindChatDeleteButtons(container);
   
   // Scroll to bottom
   container.scrollTop = container.scrollHeight;
@@ -497,12 +549,14 @@ function renderCoachChat() {
           ${showName ? `<div class="chat-sender-name">${h(msg.senderName || 'Client')}</div>` : ''}
           <div class="chat-text">${h(msg.text)}</div>
           <div class="chat-time">${msgTime} ${isCoach && msg.read ? '✓✓' : ''}</div>
+          ${renderChatDeleteButton(msg)}
         </div>
       </div>
     `;
   });
   
   container.innerHTML = html;
+  bindChatDeleteButtons(container);
   
   // Scroll to bottom
   container.scrollTop = container.scrollHeight;
@@ -766,6 +820,7 @@ window.sendClientMessage = sendClientMessage;
 window.toggleClientChat = toggleClientChat;
 window.loadCoachChat = loadCoachChat;
 window.sendCoachMessage = sendCoachMessage;
+window.deleteChatMessage = deleteChatMessage;
 window.openCoachChat = openCoachChat;
 window.closeCoachChat = closeCoachChat;
 window.showTemplatePicker = showTemplatePicker;

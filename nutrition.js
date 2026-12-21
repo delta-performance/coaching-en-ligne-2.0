@@ -14,6 +14,9 @@ let _nutritionFoodSearchResults = [];
 let _nutritionFoodSearchIndex = -1;
 let _nutritionFoodSearchRequest = 0;
 let _nutritionMealDraftItems = [];
+let _nutritionPlateDraft = [];
+let _nutritionCoachReports = [];
+let _nutritionClientPreference = {};
 let _nutritionSegmenter = null;
 let _nutritionSegmenterPromise = null;
 let _nutritionBarcodeStream = null;
@@ -29,6 +32,26 @@ window._nutritionPhotoSuggestions = [];
 const NUTRITION_SEGMENTER_SIZE = 513;
 const NUTRITION_TFLITE_VERSION = '0.0.1-alpha.10';
 const NUTRITION_TFLITE_BASE = `https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-tflite@${NUTRITION_TFLITE_VERSION}`;
+const NUTRITION_ENTRY_MODES = [
+  ['photo-ai', 'Photo · analyse par le coach'],
+  ['foods', 'Aliments & codes-barres'],
+  ['voice-ai', 'Dictée · estimation par le coach'],
+  ['plate', 'Composition de l’assiette']
+];
+const NUTRITION_DRINKS = [
+  ['water', 'Eau', 0, 0, 0, 0],
+  ['soda', 'Soda sucré', 42, 0, 10.6, 0],
+  ['soda-zero', 'Soda sans sucre', 1, 0, 0, 0],
+  ['energy', 'Boisson énergisante', 45, 0, 11, 0],
+  ['sport-drink', 'Boisson énergétique / isotonique', 25, 0, 6, 0],
+  ['coffee', 'Café', 2, 0.1, 0, 0],
+  ['tea', 'Thé / infusion', 1, 0, 0, 0],
+  ['juice', 'Jus de fruits', 45, 0.5, 10, 0],
+  ['milk', 'Lait', 64, 3.3, 4.8, 3.6],
+  ['wine', 'Vin', 83, 0.1, 2.6, 0],
+  ['beer', 'Bière', 43, 0.5, 3.6, 0],
+  ['spirits', 'Alcool fort / cocktail', 220, 0, 0, 0]
+];
 const NUTRITION_FOOD_GROUPS = [
   null,
   { label: 'Légumes-feuilles', grams: 80, example: 'ex. salade, épinards' },
@@ -203,6 +226,14 @@ function nutritionMealLabel(meal) {
   return NUTRITION_MEALS.find(([key]) => key === meal)?.[1] || 'Collation';
 }
 
+function nutritionPortionLabel(size) {
+  return ({ small: 'Petite', medium: 'Moyenne', large: 'Grande' })[size] || '';
+}
+
+function nutritionHungerLabel(level) {
+  return ({ none: 'Pas du tout', some: 'Un peu', much: 'Beaucoup' })[level] || '';
+}
+
 function nutritionEntriesPath(clientId) {
   return window.fdb.collection(window.db, 'apps', APP_ID, 'clients', clientId, 'nutritionEntries');
 }
@@ -214,6 +245,17 @@ async function nutritionFetchTargets(clientId) {
     return snapshot.exists ? (snapshot.data() || {}) : {};
   } catch (error) {
     console.warn('Chargement des objectifs nutritionnels impossible', error);
+    return {};
+  }
+}
+
+async function nutritionFetchClientPreference(clientId) {
+  try {
+    const ref = window.fdb.doc(window.db, 'apps', APP_ID, 'clients', clientId, 'data', 'nutritionPreference');
+    const snapshot = await window.fdb.getDoc(ref);
+    return snapshot.exists ? (snapshot.data() || {}) : {};
+  } catch (error) {
+    console.warn('Chargement du mode nutritionnel préféré impossible', error);
     return {};
   }
 }
@@ -258,12 +300,15 @@ async function nutritionFetchEntries(clientId, startDate, endDate) {
 function nutritionEntryMarkup(entry, editable) {
   const sourceLabel = entry.source === 'barcode' ? 'Code-barres'
     : entry.source === 'photo-estimate' ? 'Suggestion photo'
-      : 'Saisie manuelle';
+      : entry.source === 'voice-estimate' ? 'Estimation dictée'
+        : entry.source === 'drink' ? 'Boisson'
+          : 'Saisie manuelle';
   return `<article class="card" style="padding:1rem;margin-top:.6rem">
     <div style="display:flex;justify-content:space-between;gap:1rem;align-items:flex-start;flex-wrap:wrap">
       <div style="min-width:0;flex:1">
         <strong style="font-family:'Barlow Condensed',sans-serif;font-size:1.1rem;font-weight:900;text-transform:uppercase">${h(entry.food || 'Aliment')}</strong>
-        <div style="font-size:.68rem;color:var(--muted);margin-top:.2rem">${nutritionFormat(entry.grams)} g · ${sourceLabel}${entry.barcode ? ` · ${h(entry.barcode)}` : ''}</div>
+        <div style="font-size:.68rem;color:var(--muted);margin-top:.2rem">${nutritionFormat(entry.grams)} ${h(entry.unit || 'g')} · ${sourceLabel}${entry.barcode ? ` · ${h(entry.barcode)}` : ''}</div>
+        ${entry.portionSize || entry.hungerAfter ? `<div style="font-size:.58rem;color:var(--muted);margin-top:.15rem">Portion ${h(nutritionPortionLabel(entry.portionSize) || '—')} · faim après : ${h(nutritionHungerLabel(entry.hungerAfter) || '—')}</div>` : ''}
         <div style="font-size:.75rem;margin-top:.45rem">${nutritionFormat(entry.calories)} kcal <span style="color:var(--muted)">· P ${nutritionFormat(entry.protein)} g · G ${nutritionFormat(entry.carbs)} g · L ${nutritionFormat(entry.fat)} g</span></div>
       </div>
       ${editable ? `<div style="display:flex;gap:.4rem">
@@ -308,7 +353,7 @@ function renderClientNutrition() {
       <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;margin-bottom:1rem">
         <div>
           <h3 style="font-family:'Barlow Condensed',sans-serif;font-size:1.55rem;font-weight:900;font-style:italic;text-transform:uppercase">MON JOURNAL ALIMENTAIRE</h3>
-          <p style="font-size:.72rem;color:var(--muted);margin-top:.2rem">Les quantités et les valeurs sont modifiables. Le scan photo donne une suggestion à confirmer.</p>
+          <p style="font-size:.72rem;color:var(--muted);margin-top:.2rem">Choisis la façon la plus simple de décrire chaque repas. Ton coach règle les modes disponibles.</p>
         </div>
         <label style="font-size:.68rem;color:var(--muted)">Date
           <input id="nutrition-date" class="inp" type="date" value="${h(date)}" onchange="loadClientNutritionEntries()" style="margin-top:.3rem">
@@ -319,17 +364,25 @@ function renderClientNutrition() {
       <div id="nutrition-client-plan"></div>
     </div>
 
-    <div class="card" style="padding:1.25rem">
+    <div id="nutrition-entry-mode-picker" class="nutrition-entry-mode-picker" role="group" aria-label="Mode de saisie du repas"></div>
+    <div class="nutrition-meal-context">
+      <label>Repas
+        <select id="nutrition-meal" class="inp" style="margin-top:.3rem">${NUTRITION_MEALS.map(([key, label]) => `<option value="${key}">${label}</option>`).join('')}</select>
+      </label>
+      <label>Taille de portion
+        <select id="nutrition-portion-size" class="inp"><option value="small">Petite</option><option value="medium" selected>Moyenne</option><option value="large">Grande</option></select>
+      </label>
+      <label>Faim après le repas
+        <select id="nutrition-hunger-after" class="inp"><option value="none">Pas du tout</option><option value="some" selected>Un peu</option><option value="much">Beaucoup</option></select>
+      </label>
+    </div>
+
+    <section id="nutrition-mode-foods" class="card nutrition-entry-mode-panel" style="padding:1.25rem">
       <h4 style="font-family:'Barlow Condensed',sans-serif;font-size:1.1rem;font-weight:900;text-transform:uppercase;margin-bottom:.9rem">
         <span id="nutrition-form-title">Ajouter un ingrédient</span>
       </h4>
       <input id="nutrition-entry-id" type="hidden">
       <div class="grid-2" style="gap:.75rem">
-        <label style="font-size:.68rem;color:var(--muted)">Repas
-          <select id="nutrition-meal" class="inp" style="margin-top:.3rem">
-            ${NUTRITION_MEALS.map(([key, label]) => `<option value="${key}">${label}</option>`).join('')}
-          </select>
-        </label>
         <label style="font-size:.68rem;color:var(--muted)">Ingrédient de base
           <input id="nutrition-food" class="inp" maxlength="120" placeholder="Ex. poulet, riz cru, pâte à pizza" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="nutrition-food-suggestions" aria-expanded="false" oninput="nutritionSearchFoodInput()" onkeydown="nutritionFoodSearchKeydown(event)" onblur="setTimeout(nutritionHideFoodSuggestions,150)" style="margin-top:.3rem">
           <span style="display:block;margin-top:.25rem;font-size:.58rem">Base Ciqual ANSES · choisis un aliment pour l’ajouter, puis saisis sa quantité.</span>
@@ -373,19 +426,54 @@ function renderClientNutrition() {
         <button id="nutrition-save-button" class="btn btn-primary hidden" type="button" onclick="nutritionSaveEntry()">Enregistrer les changements</button>
         <button id="nutrition-cancel-edit" class="btn btn-ghost hidden" type="button" onclick="nutritionResetForm()">Annuler la modification</button>
       </div>
-    </div>
+    </section>
 
-    <div class="card" style="padding:1.25rem">
-      <h4 style="font-family:'Barlow Condensed',sans-serif;font-size:1.1rem;font-weight:900;text-transform:uppercase">Photo du repas — analyse sur cet appareil</h4>
-      <p style="font-size:.7rem;color:var(--muted);margin:.35rem 0 .8rem">Le scan reste temporaire sur cet appareil : il n’ajoute rien au journal et n’enregistre pas la photo. Seul le bouton explicite « Confirmer et ajouter ce repas » transmet les aliments choisis. Le modèle repère de grandes familles, pas les ingrédients exacts ni les grammes; vérifie tout avant d’ajouter. La première utilisation télécharge le modèle local (environ 10 Mo).</p>
-        <input id="nutrition-meal-photo" type="file" accept="image/*" capture="environment" onchange="nutritionPreviewMealPhoto(this.files?.[0])" style="max-width:100%">
-      <div id="nutrition-photo-preview" style="margin-top:.65rem"></div>
-      <button id="nutrition-photo-analyze-button" class="btn btn-ghost btn-sm" type="button" onclick="nutritionAnalyzeMealPhoto()" style="margin-top:.7rem">Repérer les aliments sur la photo</button>
-      <button type="button" class="btn btn-ghost btn-sm" onclick="nutritionClearPhotoAnalysis()" style="margin-top:.7rem">Effacer le scan</button>
-      <div id="nutrition-photo-status" role="status" aria-live="polite" style="font-size:.68rem;color:var(--muted);margin-top:.6rem"></div>
-      <div id="nutrition-photo-suggestions" style="margin-top:.65rem"></div>
-      <p style="font-size:.6rem;color:var(--muted);margin-top:.7rem">Les quantités proposées sont des portions types, pas une pesée par la caméra. Les valeurs nutritionnelles affichées proviennent de la table CIQUAL 2025 de l’ANSES.</p>
-    </div>
+    <section id="nutrition-mode-photo-ai" class="card nutrition-entry-mode-panel hidden" style="padding:1.25rem">
+      <span class="mobile-eyebrow">PHOTO · VALIDATION COACH</span>
+      <h4>Une photo pour ce repas</h4>
+      <p class="nutrition-mode-copy">L’IA n’analyse pas la photo côté client. Elle est transmise et conservée dans le suivi jusqu’à validation par ton coach, puis retirée de la demande. Une seule photo est gardée par repas et par date; ajoute les aliments oubliés dans le mode Aliments.</p>
+      <label class="nutrition-photo-drop">Prendre ou choisir une photo
+        <input id="nutrition-coach-meal-photo" type="file" accept="image/*" capture="environment" onchange="nutritionSubmitMealPhoto(this.files?.[0])">
+      </label>
+      <div id="nutrition-meal-report-status" class="nutrition-report-status" role="status" aria-live="polite"></div>
+    </section>
+
+    <section id="nutrition-mode-voice-ai" class="card nutrition-entry-mode-panel hidden" style="padding:1.25rem">
+      <span class="mobile-eyebrow">DICTÉE · ESTIMATION COACH</span>
+      <h4>Raconte ton repas</h4>
+      <p class="nutrition-mode-copy">Dicte ou écris ce que tu as mangé, sans chercher la précision parfaite. Ton coach fera l’estimation avec l’IA puis la vérifiera.</p>
+      <div class="nutrition-voice-row"><textarea id="nutrition-meal-dictation" class="inp" rows="4" maxlength="1200" placeholder="Ex. un bol de pâtes avec du poulet, un peu de sauce tomate et un yaourt"></textarea><button type="button" class="btn btn-ghost" onclick="nutritionStartDictation()">Dicter</button></div>
+      <button class="btn btn-primary btn-sm" type="button" onclick="nutritionSubmitVoiceReport()">Envoyer au coach</button>
+      <div id="nutrition-voice-report-status" class="nutrition-report-status" role="status" aria-live="polite"></div>
+    </section>
+
+    <section id="nutrition-mode-plate" class="card nutrition-entry-mode-panel hidden" style="padding:1.25rem">
+      <span class="mobile-eyebrow">MODE ASSIETTE</span>
+      <h4>Compose toutes les portions de ton assiette</h4>
+      <p class="nutrition-mode-copy">Ajoute chaque partie de l’assiette. Pain, chips, sauces et autres extras pris à côté doivent aussi être ajoutés ici.</p>
+      <div class="nutrition-plate-controls">
+        <label>Famille<select id="nutrition-plate-category" class="inp"><option value="vegetables">Légumes</option><option value="protein">Sources de protéines</option><option value="legumes">Légumineuses</option><option value="carbs">Féculents / glucides</option><option value="extras">À côté · pain, chips, sauce…</option></select></label>
+        <label>Exemple ou aliment<input id="nutrition-plate-food" class="inp" maxlength="100" list="nutrition-plate-examples" placeholder="Ex. tomates, poulet, pâtes"></label>
+        <datalist id="nutrition-plate-examples"><option value="Salade / crudités"><option value="Légumes cuits"><option value="Poulet"><option value="Boeuf"><option value="Poisson"><option value="Oeufs"><option value="Lentilles"><option value="Pois chiches"><option value="Riz"><option value="Pâtes"><option value="Pommes de terre"><option value="Pain"><option value="Chips"><option value="Sauce"></datalist>
+        <label>Portion<select id="nutrition-plate-portion" class="inp"><option value="0.5">Petite · 1/2</option><option value="1" selected>Moyenne · 1</option><option value="1.5">Grande · 1 1/2</option><option value="2">Très grande · 2</option></select></label>
+        <button class="btn btn-ghost btn-sm" type="button" onclick="nutritionAddPlatePortion()">Ajouter à l’assiette</button>
+      </div>
+      <div id="nutrition-plate-draft" class="nutrition-plate-draft"></div>
+      <button id="nutrition-save-plate-button" class="btn btn-primary btn-sm" type="button" onclick="nutritionSubmitPlateReport()" disabled>Envoyer la composition au coach</button>
+      <div id="nutrition-plate-report-status" class="nutrition-report-status" role="status" aria-live="polite"></div>
+    </section>
+
+    <section class="card nutrition-drinks-card" style="padding:1rem">
+      <div><span class="mobile-eyebrow">AUSSI DANS CE REPAS</span><h4>Qu’est-ce que tu as bu ?</h4></div>
+      <div class="nutrition-drink-controls">
+        <label>Boisson<select id="nutrition-drink-type" class="inp">${NUTRITION_DRINKS.map(([id,label]) => `<option value="${id}">${label}</option>`).join('')}</select></label>
+        <label>Verres<input id="nutrition-drink-count" class="inp" type="number" min="1" max="20" value="1" inputmode="numeric"></label>
+        <label>Volume / verre<select id="nutrition-drink-volume" class="inp"><option value="40">Dose · 40 ml</option><option value="150">Petit · 150 ml</option><option value="200" selected>Verre · 200 ml</option><option value="250">Grand · 250 ml</option><option value="330">Canette · 330 ml</option><option value="500">Bouteille · 500 ml</option></select></label>
+        <button class="btn btn-ghost btn-sm" type="button" onclick="nutritionAddDrinkToMeal()">Ajouter la boisson</button>
+      </div>
+      <p class="nutrition-mode-copy">Estimations moyennes; café/thé sans sucre. Ajoute le sucre ou le lait séparément si besoin.</p>
+      <div id="nutrition-drink-feedback" class="nutrition-report-status" role="status" aria-live="polite"></div>
+    </section>
 
     <div>
       <h4 style="font-family:'Barlow Condensed',sans-serif;font-size:1.1rem;font-weight:900;text-transform:uppercase;margin-bottom:.5rem">Repas de la journée</h4>
@@ -394,6 +482,7 @@ function renderClientNutrition() {
   </div>`;
   nutritionHideFoodSuggestions();
   nutritionRenderMealDraft();
+  nutritionRenderPlateDraft();
   loadClientNutritionEntries();
 }
 
@@ -404,15 +493,18 @@ async function loadClientNutritionEntries() {
   const dateInput = document.getElementById('nutrition-date');
   if (!clientId || !dateInput) return;
   try {
-    const [entries, targets, customValues, plan] = await Promise.all([
+    const [entries, targets, customValues, plan, preference] = await Promise.all([
       nutritionFetchEntries(clientId, dateInput.value, dateInput.value),
       nutritionFetchTargets(clientId),
       nutritionFetchDailyGoalValues(clientId, dateInput.value),
-      nutritionFetchPlan(clientId)
+      nutritionFetchPlan(clientId),
+      nutritionFetchClientPreference(clientId)
     ]);
     if (document.getElementById('nutrition-date')?.value !== dateInput.value) return;
     _clientNutritionEntries = entries;
     _nutritionTargets = targets;
+    _nutritionClientPreference = preference;
+    nutritionRenderClientModePicker(targets, preference);
     const totals = document.getElementById('nutrition-day-totals');
     const progress = document.getElementById('nutrition-day-progress');
     const planPanel = document.getElementById('nutrition-client-plan');
@@ -425,6 +517,455 @@ async function loadClientNutritionEntries() {
     console.error('Chargement du journal nutritionnel impossible', error);
     const list = document.getElementById('nutrition-day-entries');
     if (list) list.innerHTML = '<div class="card" style="padding:1rem;color:var(--orange)">Impossible de charger le journal. Vérifie la connexion et les règles Firestore.</div>';
+  }
+}
+
+function nutritionAllowedEntryModes(targets = _nutritionTargets) {
+  const all = NUTRITION_ENTRY_MODES.map(([id]) => id);
+  return Array.isArray(targets?.entryModes)
+    ? targets.entryModes.filter(mode => all.includes(mode))
+    : all;
+}
+
+function nutritionCoachEntryModesMarkup(targets = _nutritionTargets) {
+  const enabled = Array.isArray(targets.entryModes) ? targets.entryModes : NUTRITION_ENTRY_MODES.map(([id]) => id);
+  const defaultMode = enabled.includes(targets.defaultEntryMode) ? targets.defaultEntryMode : enabled[0] || 'foods';
+  return `<section class="nutrition-coach-entry-modes">
+    <h5>Modes de saisie autorisés pour ce client</h5>
+    <p>Le client choisit parmi les modes cochés. Photo et dictée restent en attente jusqu’à validation côté coach.</p>
+    <div>${NUTRITION_ENTRY_MODES.map(([id, label]) => `<label><input type="checkbox" data-nutrition-entry-mode="${id}" ${enabled.includes(id) ? 'checked' : ''}><span>${h(label)}</span></label>`).join('')}</div>
+    <label>Mode proposé par défaut<select id="coach-nutrition-default-entry-mode" class="inp">${NUTRITION_ENTRY_MODES.map(([id, label]) => `<option value="${id}" ${defaultMode === id ? 'selected' : ''}>${h(label)}</option>`).join('')}</select></label>
+  </section>`;
+}
+
+function nutritionClientModeStorageKey() {
+  return `delta-nutrition-mode:${nutritionClientId() || 'client'}`;
+}
+
+function nutritionRenderClientModePicker(targets = _nutritionTargets, preference = _nutritionClientPreference) {
+  const picker = document.getElementById('nutrition-entry-mode-picker');
+  if (!picker) return;
+  const allowed = nutritionAllowedEntryModes(targets);
+  if (!allowed.length) {
+    picker.innerHTML = '<p class="nutrition-mode-copy">Aucun mode de saisie n’est configuré. Contacte ton coach.</p>';
+    return;
+  }
+  let selected = '';
+  selected = preference?.entryMode || '';
+  if (!selected) {
+    try { selected = localStorage.getItem(nutritionClientModeStorageKey()) || ''; } catch (_) {}
+  }
+  if (!allowed.includes(selected)) selected = allowed.includes(targets?.defaultEntryMode)
+    ? targets.defaultEntryMode
+    : allowed.includes('foods') ? 'foods' : allowed[0];
+  try { localStorage.setItem(nutritionClientModeStorageKey(), selected); } catch (_) {}
+  picker.innerHTML = `<span class="nutrition-mode-picker-label">MODE DE SAISIE</span>${NUTRITION_ENTRY_MODES
+    .filter(([id]) => allowed.includes(id))
+    .map(([id, label]) => `<button type="button" class="nutrition-mode-chip ${id === selected ? 'is-active' : ''}" aria-pressed="${id === selected}" onclick="nutritionSetClientEntryMode('${id}')">${h(label)}</button>`)
+    .join('')}`;
+  nutritionSetClientEntryMode(selected, false);
+}
+
+function nutritionSetClientEntryMode(mode, persist = true) {
+  const allowed = nutritionAllowedEntryModes();
+  if (!allowed.includes(mode)) return;
+  if (persist) {
+    try { localStorage.setItem(nutritionClientModeStorageKey(), mode); } catch (_) {}
+    _nutritionClientPreference = { ..._nutritionClientPreference, entryMode: mode };
+    const clientId = nutritionClientId();
+    const actorId = nutritionActorId();
+    if (clientId && !currentUser?.isCoach) {
+      window.fdb.setDoc(window.fdb.doc(window.db, 'apps', APP_ID, 'clients', clientId, 'data', 'nutritionPreference'), {
+        entryMode: mode,
+        updatedAt: new Date().toISOString(),
+        ...(actorId ? { updatedBy: actorId } : {})
+      }).catch(error => console.warn('Enregistrement du mode nutritionnel impossible', error));
+    }
+  }
+  document.querySelectorAll('.nutrition-entry-mode-panel').forEach(panel => {
+    panel.classList.toggle('hidden', panel.id !== `nutrition-mode-${mode}`);
+  });
+  document.querySelectorAll('.nutrition-mode-chip').forEach(button => {
+    const active = button.getAttribute('onclick') === `nutritionSetClientEntryMode('${mode}')`;
+    button.classList.toggle('is-active', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
+}
+
+function nutritionReportPath(clientId) {
+  return window.fdb.collection(window.db, 'apps', APP_ID, 'clients', clientId, 'photos');
+}
+
+function nutritionReportContext() {
+  return {
+    date: document.getElementById('nutrition-date')?.value || nutritionLocalDate(),
+    meal: document.getElementById('nutrition-meal')?.value || 'snack',
+    portionSize: document.getElementById('nutrition-portion-size')?.value || 'medium',
+    hungerAfter: document.getElementById('nutrition-hunger-after')?.value || 'some',
+    updatedAt: new Date().toISOString()
+  };
+}
+
+async function nutritionSubmitMealPhoto(file) {
+  const status = document.getElementById('nutrition-meal-report-status');
+  if (!file) return;
+  if (!file.type.startsWith('image/')) {
+    if (status) status.textContent = 'Choisis une image.';
+    return;
+  }
+  if (file.size > 18 * 1024 * 1024) {
+    if (status) status.textContent = 'Cette photo est trop lourde. Choisis une image de moins de 18 Mo.';
+    return;
+  }
+  if (status) status.textContent = 'Préparation et envoi sécurisé de la photo…';
+  try {
+    const clientId = nutritionClientId();
+    if (!clientId || currentUser?.isCoach) throw new Error('Profil client indisponible.');
+    if (!nutritionAllowedEntryModes().includes('photo-ai')) throw new Error('Ce mode n’est pas autorisé par ton coach.');
+    const imageUrl = await nutritionCompressMealPhoto(file);
+    if (imageUrl.length > 850000) throw new Error('La photo reste trop lourde. Choisis une image plus petite.');
+    const context = nutritionReportContext();
+    const id = `photo_${context.date}_${context.meal}`;
+    await window.fdb.setDoc(window.fdb.doc(window.db, 'apps', APP_ID, 'clients', clientId, 'photos', id), {
+      ...context,
+      id,
+      nutritionMode: 'photo-ai',
+      reportType: 'meal-photo',
+      photoData: imageUrl,
+      status: 'pending',
+      updatedBy: nutritionActorId()
+    });
+    if (status) status.textContent = 'Photo envoyée à ton coach. L’analyse sera faite et vérifiée côté coach.';
+  } catch (error) {
+    console.error('Envoi de photo nutritionnelle impossible', error);
+    if (status) status.textContent = error.message || 'Envoi impossible. Réessaie avec une autre photo.';
+  } finally {
+    const input = document.getElementById('nutrition-coach-meal-photo');
+    if (input) input.value = '';
+  }
+}
+
+async function nutritionCompressMealPhoto(file) {
+  let image;
+  let objectUrl = '';
+  try {
+    if (window.createImageBitmap) image = await createImageBitmap(file);
+    else {
+      objectUrl = URL.createObjectURL(file);
+      image = await new Promise((resolve, reject) => {
+        const element = new Image();
+        element.onload = () => resolve(element);
+        element.onerror = reject;
+        element.src = objectUrl;
+      });
+    }
+    const scale = Math.min(1, 720 / Math.max(image.width, image.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(image.width * scale));
+    canvas.height = Math.max(1, Math.round(image.height * scale));
+    canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', 0.58);
+  } finally {
+    image?.close?.();
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+  }
+}
+
+function nutritionStartDictation() {
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const status = document.getElementById('nutrition-voice-report-status');
+  if (!SpeechRecognition) {
+    if (status) status.textContent = 'La dictée vocale n’est pas disponible ici. Tu peux écrire dans le champ.';
+    return;
+  }
+  const recognition = new SpeechRecognition();
+  recognition.lang = 'fr-FR';
+  recognition.interimResults = false;
+  recognition.maxAlternatives = 1;
+  recognition.onresult = event => {
+    const transcript = event.results?.[0]?.[0]?.transcript || '';
+    const input = document.getElementById('nutrition-meal-dictation');
+    if (input) input.value = `${input.value.trim()} ${transcript}`.trim().slice(0, 1200);
+    if (status) status.textContent = 'Dictée ajoutée. Tu peux la corriger avant l’envoi.';
+  };
+  recognition.onerror = () => { if (status) status.textContent = 'Dictée interrompue. Tu peux écrire ta description.'; };
+  recognition.onstart = () => { if (status) status.textContent = 'Je t’écoute…'; };
+  recognition.start();
+}
+
+async function nutritionSubmitVoiceReport() {
+  const description = document.getElementById('nutrition-meal-dictation')?.value.trim() || '';
+  const status = document.getElementById('nutrition-voice-report-status');
+  if (description.length < 3 || description.length > 1200) {
+    if (status) status.textContent = 'Décris ton repas en quelques mots.';
+    return;
+  }
+  try {
+    const clientId = nutritionClientId();
+    if (!clientId || currentUser?.isCoach) throw new Error('Profil client indisponible.');
+    if (!nutritionAllowedEntryModes().includes('voice-ai')) throw new Error('Ce mode n’est pas autorisé par ton coach.');
+    const context = nutritionReportContext();
+    const id = `voice_${context.date}_${context.meal}`;
+    await window.fdb.setDoc(window.fdb.doc(window.db, 'apps', APP_ID, 'clients', clientId, 'photos', id), {
+      ...context,
+      id,
+      nutritionMode: 'voice-ai',
+      reportType: 'meal-dictation',
+      description,
+      status: 'pending',
+      updatedBy: nutritionActorId()
+    });
+    if (status) status.textContent = 'Description envoyée. Ton coach pourra demander une estimation à l’IA.';
+    document.getElementById('nutrition-meal-dictation').value = '';
+  } catch (error) {
+    console.error('Envoi de dictée nutritionnelle impossible', error);
+    if (status) status.textContent = error.message || 'Envoi impossible.';
+  }
+}
+
+const NUTRITION_PLATE_CATEGORIES = {
+  vegetables: 'Légumes',
+  protein: 'Sources de protéines',
+  legumes: 'Légumineuses',
+  carbs: 'Féculents / glucides',
+  extras: 'À côté / extras'
+};
+
+function nutritionAddPlatePortion() {
+  const food = document.getElementById('nutrition-plate-food')?.value.trim();
+  if (!food) {
+    toast('Ajoute un exemple ou un nom d’aliment.', 'w');
+    return;
+  }
+  _nutritionPlateDraft.push({
+    category: document.getElementById('nutrition-plate-category')?.value || 'vegetables',
+    food,
+    portions: Number(document.getElementById('nutrition-plate-portion')?.value) || 1
+  });
+  document.getElementById('nutrition-plate-food').value = '';
+  nutritionRenderPlateDraft();
+}
+
+function nutritionRenderPlateDraft() {
+  const root = document.getElementById('nutrition-plate-draft');
+  const save = document.getElementById('nutrition-save-plate-button');
+  if (!root || !save) return;
+  if (!_nutritionPlateDraft.length) {
+    root.innerHTML = '<p class="nutrition-mode-copy">Ton assiette est vide. Ajoute légumes, protéines, féculents et les extras.</p>';
+    save.disabled = true;
+    return;
+  }
+  const totals = Object.fromEntries(Object.keys(NUTRITION_PLATE_CATEGORIES).map(key => [
+    key, _nutritionPlateDraft.filter(item => item.category === key).reduce((sum, item) => sum + item.portions, 0)
+  ]));
+  root.innerHTML = `<div class="nutrition-plate-summary">${Object.entries(totals).map(([key, value]) =>
+    `<span><b>${nutritionFormat(value)}</b> ${h(NUTRITION_PLATE_CATEGORIES[key])}</span>`).join('')}</div>
+    ${_nutritionPlateDraft.map((item, index) => `<div class="nutrition-plate-row"><span>${h(item.food)} · ${h(NUTRITION_PLATE_CATEGORIES[item.category])} · ${nutritionFormat(item.portions)} portion(s)</span><button type="button" aria-label="Retirer ${h(item.food)}" onclick="nutritionRemovePlatePortion(${index})">×</button></div>`).join('')}`;
+  save.disabled = false;
+}
+
+function nutritionRemovePlatePortion(index) {
+  _nutritionPlateDraft.splice(index, 1);
+  nutritionRenderPlateDraft();
+}
+
+async function nutritionSubmitPlateReport() {
+  if (!_nutritionPlateDraft.length) return;
+  const status = document.getElementById('nutrition-plate-report-status');
+  try {
+    const clientId = nutritionClientId();
+    if (!clientId || currentUser?.isCoach) throw new Error('Profil client indisponible.');
+    if (!nutritionAllowedEntryModes().includes('plate')) throw new Error('Ce mode n’est pas autorisé par ton coach.');
+    const context = nutritionReportContext();
+    const id = `plate_${context.date}_${context.meal}_${Date.now()}`;
+    const items = _nutritionPlateDraft.map(item => ({ ...item }));
+    await window.fdb.setDoc(window.fdb.doc(window.db, 'apps', APP_ID, 'clients', clientId, 'photos', id), {
+      ...context,
+      id,
+      nutritionMode: 'plate',
+      reportType: 'plate-composition',
+      items,
+      status: 'submitted',
+      updatedBy: nutritionActorId()
+    });
+    _nutritionPlateDraft = [];
+    nutritionRenderPlateDraft();
+    if (status) status.textContent = 'Composition envoyée au coach.';
+  } catch (error) {
+    console.error('Envoi de composition nutritionnelle impossible', error);
+    if (status) status.textContent = error.message || 'Envoi impossible.';
+  }
+}
+
+function nutritionRenderCoachReports() {
+  const root = document.getElementById('coach-nutrition-reports');
+  if (!root) return;
+  const reports = _nutritionCoachReports.filter(report =>
+    ['meal-photo', 'meal-dictation', 'plate-composition'].includes(report.reportType)
+  ).sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+  if (!reports.length) {
+    root.innerHTML = '<section class="nutrition-coach-inbox"><h5>Repas à vérifier</h5><p>Aucune photo, dictée ou assiette en attente pour cette période.</p></section>';
+    return;
+  }
+  const aiAvailable = typeof window.deltaGemini?.analyzeNutritionReport === 'function';
+  root.innerHTML = `<section class="nutrition-coach-inbox"><h5>Repas décrits par le client</h5><p>Les estimations IA restent des propositions; vérifie-les avant de les ajouter au journal.</p>
+    ${reports.map(report => {
+      const title = report.reportType === 'meal-photo' ? 'Photo de repas'
+        : report.reportType === 'meal-dictation' ? 'Repas dicté' : 'Composition d’assiette';
+      const safeReportId = String(report.id || '').replace(/[^A-Za-z0-9_-]/g, '');
+      const image = typeof report.photoData === 'string' &&
+        /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(report.photoData)
+        ? `<img class="nutrition-coach-report-photo" src="${report.photoData}" alt="Photo du repas envoyée par le client">` : '';
+      const analysis = report.analysis;
+      const plateItems = Array.isArray(report.items) ? report.items : [];
+      return `<article class="nutrition-coach-report">
+        <header><div><strong>${title} · ${h(nutritionMealLabel(report.meal))}</strong><small>${h(report.date || '')} · portion ${h(nutritionPortionLabel(report.portionSize) || '—')} · faim après : ${h(nutritionHungerLabel(report.hungerAfter) || '—')}</small></div>
+          <span class="nutrition-report-badge">${h(report.status === 'approved' ? 'Ajouté au journal' : report.status === 'reviewed' ? 'À valider' : 'À analyser')}</span></header>
+        ${image}
+        ${report.description ? `<p class="nutrition-report-description">${h(report.description)}</p>` : ''}
+        ${plateItems.length ? `<div class="nutrition-plate-summary">${plateItems.map(item => `<span>${h(item.food)} · ${h(NUTRITION_PLATE_CATEGORIES[item.category] || item.category)} · ${nutritionFormat(item.portions)} part(s)</span>`).join('')}</div>` : ''}
+        ${analysis ? `<div class="nutrition-report-analysis"><strong>Proposition IA · à confirmer</strong><p>${h(analysis.summary || '')}</p>
+          ${(analysis.items || []).map(item => `<small>${h(item.food)} · ${nutritionFormat(item.grams)} g · ${nutritionFormat(item.kcal)} kcal · P ${nutritionFormat(item.protein)} / G ${nutritionFormat(item.carbs)} / L ${nutritionFormat(item.fat)} g</small>`).join('')}</div>` : ''}
+        <div class="nutrition-report-actions">
+          ${!analysis && report.reportType !== 'plate-composition' ? `<button class="btn btn-ghost btn-sm" type="button" onclick="nutritionCoachAnalyzeReport('${safeReportId}')" ${aiAvailable ? '' : 'disabled'}>Analyser avec l’IA côté coach</button>` : ''}
+          ${analysis && report.status !== 'approved' ? `<button class="btn btn-primary btn-sm" type="button" onclick="nutritionCoachApproveReport('${safeReportId}')">Vérifier et ajouter au journal</button>` : ''}
+        </div>
+        ${!aiAvailable && report.reportType !== 'plate-composition' && !analysis ? '<small>Analyse IA disponible dans l’application bureau du coach, avec sa clé Gemini configurée.</small>' : ''}
+      </article>`;
+    }).join('')}
+  </section>`;
+}
+
+async function nutritionCoachAnalyzeReport(reportId) {
+  const report = _nutritionCoachReports.find(item => item.id === reportId);
+  if (!report || !currentUser?.isCoach || !window.deltaGemini?.analyzeNutritionReport) {
+    toast('Ouvre DELTA sur l’application bureau coach pour analyser ce repas.', 'w');
+    return;
+  }
+  const button = [...document.querySelectorAll('.nutrition-report-actions button')]
+    .find(item => item.getAttribute('onclick') === `nutritionCoachAnalyzeReport('${reportId}')`);
+  if (button) { button.disabled = true; button.textContent = 'Analyse en cours…'; }
+  try {
+    const photoData = typeof report.photoData === 'string' &&
+      /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(report.photoData) ? report.photoData : '';
+    const analysis = await window.deltaGemini.analyzeNutritionReport({
+      reportType: report.reportType,
+      description: report.description || '',
+      portionSize: report.portionSize || 'medium',
+      hungerAfter: report.hungerAfter || 'some',
+      photoBase64: photoData ? photoData.slice(photoData.indexOf(',') + 1) : ''
+    });
+    const updated = { ...report, analysis, status: 'reviewed', analyzedAt: new Date().toISOString() };
+    await window.fdb.setDoc(window.fdb.doc(window.db, 'apps', APP_ID, 'clients', currentClient.id, 'photos', reportId), updated);
+    _nutritionCoachReports = _nutritionCoachReports.map(item => item.id === reportId ? updated : item);
+    nutritionRenderCoachReports();
+  } catch (error) {
+    console.error('Analyse nutritionnelle coach impossible', error);
+    toast(error.message || 'Analyse IA impossible.', 'e');
+    if (button) { button.disabled = false; button.textContent = 'Analyser avec l’IA côté coach'; }
+  }
+}
+
+async function nutritionCoachApproveReport(reportId) {
+  const report = _nutritionCoachReports.find(item => item.id === reportId);
+  const items = report?.analysis?.items;
+  if (!report || !currentUser?.isCoach || !currentClient?.id || !Array.isArray(items) || !items.length) return;
+  const validItems = items.slice(0, 12).filter(item =>
+    String(item.food || '').trim() && Number(item.grams) > 0 &&
+    ['grams', 'kcal', 'protein', 'carbs', 'fat'].every(key => Number.isFinite(Number(item[key]))) &&
+    Number(item.grams) <= 10000 && Number(item.kcal) >= 0 && Number(item.kcal) <= Number(item.grams) * 10 &&
+    ['protein', 'carbs', 'fat'].every(key => Number(item[key]) >= 0 && Number(item[key]) <= Number(item.grams))
+  );
+  if (!validItems.length) {
+    toast('L’estimation ne contient pas de valeurs utilisables.', 'w');
+    return;
+  }
+  const batch = window.fdb.writeBatch(window.db);
+  const updatedAt = new Date().toISOString();
+  validItems.forEach((item, index) => {
+    const grams = Number(item.grams);
+    const id = `nutr_${Date.now()}_${Math.random().toString(36).slice(2, 8)}_${index}`;
+    batch.set(window.fdb.doc(window.db, 'apps', APP_ID, 'clients', currentClient.id, 'nutritionEntries', id), {
+      date: report.date,
+      meal: report.meal,
+      food: String(item.food).slice(0, 120),
+      grams,
+      unit: 'g',
+      kcalPer100: Number(item.kcal) * 100 / grams,
+      proteinPer100: Number(item.protein) * 100 / grams,
+      carbsPer100: Number(item.carbs) * 100 / grams,
+      fatPer100: Number(item.fat) * 100 / grams,
+      calories: Number(item.kcal),
+      protein: Number(item.protein),
+      carbs: Number(item.carbs),
+      fat: Number(item.fat),
+      source: report.reportType === 'meal-photo' ? 'photo-estimate' : 'voice-estimate',
+      portionSize: report.portionSize || 'medium',
+      hungerAfter: report.hungerAfter || 'some',
+      createdAt: updatedAt,
+      updatedAt,
+      ...(nutritionActorId() ? { updatedBy: nutritionActorId() } : {})
+    });
+  });
+  const approved = { ...report, status: 'approved', photoData: '', approvedAt: updatedAt, updatedAt };
+  batch.set(window.fdb.doc(window.db, 'apps', APP_ID, 'clients', currentClient.id, 'photos', reportId), approved);
+  try {
+    await batch.commit();
+    _nutritionCoachReports = _nutritionCoachReports.map(item => item.id === reportId ? approved : item);
+    nutritionRenderCoachReports();
+    await loadCoachNutritionEntries();
+    toast('Estimation vérifiée et ajoutée au journal.', 's');
+  } catch (error) {
+    console.error('Validation du repas nutritionnel impossible', error);
+    toast('Impossible d’ajouter cette estimation au journal.', 'e');
+  }
+}
+
+async function nutritionAddDrinkToMeal() {
+  const status = document.getElementById('nutrition-drink-feedback');
+  const [id, label, kcal, protein, carbs, fat] = NUTRITION_DRINKS.find(drink =>
+    drink[0] === document.getElementById('nutrition-drink-type')?.value) || [];
+  const glasses = Number(document.getElementById('nutrition-drink-count')?.value);
+  const volume = Number(document.getElementById('nutrition-drink-volume')?.value);
+  const ml = glasses * volume;
+  if (!label || !(glasses >= 1 && glasses <= 20) || !(volume >= 50 && volume <= 1000) || ml > 5000) {
+    if (status) status.textContent = 'Vérifie le nombre de verres et leur volume.';
+    return;
+  }
+  const clientId = nutritionClientId();
+  if (!clientId || currentUser?.isCoach) return;
+  const context = nutritionReportContext();
+  const ratio = ml / 100;
+  const idSuffix = Math.random().toString(36).slice(2, 8);
+  const entryId = `nutr_${Date.now()}_${idSuffix}`;
+  const actorId = nutritionActorId();
+  try {
+    await window.fdb.setDoc(window.fdb.doc(window.db, 'apps', APP_ID, 'clients', clientId, 'nutritionEntries', entryId), {
+      date: context.date,
+      meal: context.meal,
+      food: `${label} · ${glasses} verre${glasses > 1 ? 's' : ''}`,
+      unit: 'ml',
+      grams: ml,
+      kcalPer100: kcal,
+      proteinPer100: protein,
+      carbsPer100: carbs,
+      fatPer100: fat,
+      calories: Math.round(kcal * ratio * 10) / 10,
+      protein: Math.round(protein * ratio * 10) / 10,
+      carbs: Math.round(carbs * ratio * 10) / 10,
+      fat: Math.round(fat * ratio * 10) / 10,
+      source: 'drink',
+      portionSize: context.portionSize,
+      hungerAfter: context.hungerAfter,
+      createdAt: context.updatedAt,
+      updatedAt: context.updatedAt,
+      ...(actorId ? { updatedBy: actorId } : {})
+    });
+    if (status) status.textContent = `${glasses} verre${glasses > 1 ? 's' : ''} de ${label.toLowerCase()} ajouté${glasses > 1 ? 's' : ''}.`;
+    await loadClientNutritionEntries();
+  } catch (error) {
+    console.error('Ajout boisson nutritionnelle impossible', error);
+    if (status) status.textContent = 'Impossible d’ajouter la boisson. Vérifie ta connexion.';
   }
 }
 
@@ -700,7 +1241,7 @@ function nutritionRenderMealDraft() {
         <button type="button" class="nutrition-meal-draft-remove" aria-label="Retirer ${h(item.food)}" onclick="nutritionRemoveMealDraftItem(${index})">×</button>
       </div>
       <div class="nutrition-meal-draft-item-details">
-        <label>Quantité (g)
+        <label>Quantité (${h(item.unit || 'g')})
           <input id="nutrition-meal-draft-grams-${index}" class="inp" type="number" min="0.1" max="10000" step="1" inputmode="decimal" placeholder="ex. 150" value="${h(item.grams)}" oninput="nutritionUpdateMealDraftQuantity(${index},this.value)">
         </label>
         <span id="nutrition-meal-draft-metrics-${index}" class="nutrition-meal-draft-item-metrics">${nutritionMealDraftItemMetrics(item)}</span>
@@ -759,6 +1300,7 @@ async function nutritionSaveMealDraft() {
       meal,
       food: item.food,
       barcode: item.barcode || '',
+      unit: item.unit || 'g',
       grams,
       kcalPer100: item.kcalPer100,
       proteinPer100: item.proteinPer100,
@@ -769,6 +1311,8 @@ async function nutritionSaveMealDraft() {
       carbs: Math.round(item.carbsPer100 * ratio * 10) / 10,
       fat: Math.round(item.fatPer100 * ratio * 10) / 10,
       source: item.source || 'manual',
+      portionSize: document.getElementById('nutrition-portion-size')?.value || 'medium',
+      hungerAfter: document.getElementById('nutrition-hunger-after')?.value || 'some',
       ...(item.ciqualCode ? { ciqualCode: item.ciqualCode } : {}),
       updatedAt,
       createdAt: updatedAt,
@@ -920,15 +1464,21 @@ async function nutritionStartZXingVideoReader(video, status) {
   }
   const reader = new window.ZXing.BrowserMultiFormatReader();
   _nutritionZXingReader = reader;
+  let startTimeout = 0;
   try {
-    // The one-shot method resolves only after a barcode is found; the continuous
-    // method starts scanning immediately and reports each result to the callback.
-    await reader.decodeFromVideoElementContinuously(video, result => {
-      if (result) nutritionUseDetectedBarcode(result.getText());
-    });
+    await Promise.race([
+      reader.decodeFromVideoElementContinuously(video, result => {
+        if (result) nutritionUseDetectedBarcode(result.getText());
+      }),
+      new Promise((_, reject) => {
+        startTimeout = window.setTimeout(() => reject(new Error('Le lecteur ne reçoit pas le signal vidéo.')), 10000);
+      })
+    ]);
+    window.clearTimeout(startTimeout);
     if (status) status.textContent = 'Scanner prêt · cadre le code-barres bien à plat.';
     return true;
   } catch (error) {
+    window.clearTimeout(startTimeout);
     console.warn('Démarrage du lecteur vidéo code-barres impossible', error);
     _nutritionZXingReader = null;
     reader.reset?.();
@@ -1007,13 +1557,6 @@ async function nutritionStartBarcodeScanner() {
     window.clearTimeout(permissionTimer);
     if (!_nutritionBarcodeStream) throw new Error('Caméra indisponible.');
     video.srcObject = _nutritionBarcodeStream;
-    await video.play();
-    if (!video.videoWidth) {
-      await new Promise((resolve, reject) => {
-        const timeout = window.setTimeout(() => reject(new Error('La vidéo de la caméra ne démarre pas.')), 5000);
-        video.addEventListener('loadedmetadata', () => { window.clearTimeout(timeout); resolve(); }, { once: true });
-      });
-    }
     if (!_nutritionBarcodeDetector) {
       if (status) status.textContent = 'Caméra active · chargement du lecteur de codes-barres…';
       if (!await decoderReady) {
@@ -1023,6 +1566,13 @@ async function nutritionStartBarcodeScanner() {
       }
       if (!await nutritionStartZXingVideoReader(video, status)) return;
       return;
+    }
+    await video.play();
+    if (!video.videoWidth) {
+      await new Promise((resolve, reject) => {
+        const timeout = window.setTimeout(() => reject(new Error('La vidéo de la caméra ne démarre pas.')), 5000);
+        video.addEventListener('loadedmetadata', () => { window.clearTimeout(timeout); resolve(); }, { once: true });
+      });
     }
     if (status) status.textContent = 'Caméra active · centre le code dans le cadre.';
     _nutritionBarcodeNativeFailures = 0;
@@ -1963,6 +2513,7 @@ function renderCoachNutrition() {
     </header>
     <section style="padding:1rem;background:var(--surface);border:1px solid var(--border);border-radius:.8rem;margin-bottom:1rem">
       <h5 style="font-family:'Barlow Condensed',sans-serif;font-size:1rem;font-weight:900;text-transform:uppercase;margin-bottom:.65rem">Définir le cadre nutritionnel</h5>
+      ${nutritionCoachEntryModesMarkup(_nutritionTargets)}
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.65rem">
         <label style="font-size:.62rem;color:var(--muted)">Objectif
           <select id="coach-nutrition-goal" class="inp" style="margin-top:.25rem">
@@ -2018,6 +2569,7 @@ function renderCoachNutrition() {
       ${nutritionGeminiPanelMarkup()}
       <button class="btn btn-primary btn-sm" onclick="saveCoachNutritionTargets()" style="margin-top:.8rem">Enregistrer les conseils et objectifs</button>
     </section>
+    <div id="coach-nutrition-reports"></div>
     <div style="margin:1rem 0">
       <h5 style="font-family:'Barlow Condensed',sans-serif;font-size:1rem;font-weight:900;text-transform:uppercase;margin-bottom:.55rem">Semaines du plan · ${nutritionGoalLabel(plan.goal || 'performance')} · ${weekCount} au total</h5>
       <div id="coach-nutrition-weeks" style="display:flex;gap:.4rem;overflow-x:auto;padding:.15rem 0 .5rem">
@@ -2161,12 +2713,12 @@ async function nutritionSaveGeminiMealPlan() {
       ),
       window.fdb.setDoc(
         window.fdb.doc(window.db, 'apps', APP_ID, 'clients', clientId, 'data', 'nutritionTargets'),
-        { ...targets, customGoals, updatedAt, ...(actorId ? { updatedBy: actorId } : {}) }
+        { ..._nutritionTargets, ...targets, customGoals, updatedAt, ...(actorId ? { updatedBy: actorId } : {}) }
       )
     ]);
     _coachNutritionPlan = plan;
     _coachNutritionPlanClientId = clientId;
-    _nutritionTargets = { ...targets, customGoals };
+    _nutritionTargets = { ..._nutritionTargets, ...targets, customGoals };
     _coachNutritionMealDraft = null;
     _coachNutritionMealDraftClientId = null;
     nutritionRenderGeminiMealPreview(plan.aiMealSuggestions);
@@ -2238,19 +2790,33 @@ async function loadCoachNutritionEntries() {
     const [targets, plan] = await Promise.all([nutritionFetchTargets(clientId), nutritionFetchPlan(clientId)]);
     const planStart = plan.startDate || nutritionLocalDate();
     const planEnd = nutritionPlanDate(planStart, Math.max(0, Math.min(52, Number(plan.weeks) || 8) * 7 - 1));
-    const entries = await nutritionFetchEntries(clientId, planStart, planEnd);
+    const reportStart = [planStart, nutritionPlanDate(nutritionLocalDate(), -90)].sort()[0];
+    const reportEndDates = [planEnd, nutritionPlanDate(nutritionLocalDate(), 14)].sort();
+    const reportEnd = reportEndDates[reportEndDates.length - 1];
+    const [entries, reportSnapshot] = await Promise.all([
+      nutritionFetchEntries(clientId, planStart, planEnd),
+      window.fdb.getDocs(nutritionReportPath(clientId).where('date', '>=', reportStart).where('date', '<=', reportEnd))
+        .catch(error => {
+          console.warn('Chargement des repas à vérifier impossible', error);
+          return { forEach() {} };
+        })
+    ]);
     if (currentClient?.id !== clientId || !document.getElementById('coach-nutrition-week-days')) return;
+    const reports = [];
+    reportSnapshot.forEach(doc => reports.push({ id: doc.id, ...doc.data() }));
     const planNeedsRender = _coachNutritionPlanClientId !== clientId;
     if (_coachNutritionMealDraftClientId && _coachNutritionMealDraftClientId !== clientId) {
       _coachNutritionMealDraft = null;
       _coachNutritionMealDraftClientId = null;
     }
     _coachNutritionEntries = entries;
+    _nutritionCoachReports = reports;
     _nutritionTargets = targets;
     _coachNutritionPlan = plan;
     _coachNutritionPlanClientId = clientId;
     if (planNeedsRender) {
       renderCoachNutrition();
+      nutritionRenderCoachReports();
       return;
     }
     ['kcal', 'protein', 'carbs', 'fat'].forEach(key => {
@@ -2258,6 +2824,7 @@ async function loadCoachNutritionEntries() {
       if (input && document.activeElement !== input) input.value = targets[key] || '';
     });
     nutritionRenderCoachWeek(entries, targets, plan.startDate ? plan : { ...plan, startDate: nutritionLocalDate() });
+    nutritionRenderCoachReports();
   } catch (error) {
     console.error('Chargement du suivi nutritionnel coach impossible', error);
     const days = document.getElementById('coach-nutrition-week-days');
@@ -2292,6 +2859,14 @@ async function saveCoachNutritionTargets() {
     value: Number(row.querySelector('.nutrition-custom-goal-value')?.value),
     unit: row.querySelector('.nutrition-custom-goal-unit')?.value.trim() || ''
   })).filter(goal => goal.name && Number.isFinite(goal.value) && goal.value >= 0);
+  const entryModes = Array.from(document.querySelectorAll('[data-nutrition-entry-mode]:checked'))
+    .map(input => input.dataset.nutritionEntryMode)
+    .filter(mode => NUTRITION_ENTRY_MODES.some(([id]) => id === mode));
+  const defaultEntryMode = document.getElementById('coach-nutrition-default-entry-mode')?.value || 'foods';
+  if (!entryModes.length || !entryModes.includes(defaultEntryMode)) {
+    toast('Choisis au moins un mode et un mode par défaut coché.', 'w');
+    return;
+  }
   const guidance = Object.fromEntries(Array.from(document.querySelectorAll('.coach-nutrition-guidance')).map(input => [
     input.dataset.guidance,
     input.value.trim()
@@ -2319,10 +2894,10 @@ async function saveCoachNutritionTargets() {
   try {
     await Promise.all([
       window.fdb.setDoc(window.fdb.doc(window.db, 'apps', APP_ID, 'clients', clientId, 'data', 'nutritionTargets'),
-        { ...targets, customGoals, updatedAt, ...(actorId ? { updatedBy: actorId } : {}) }),
+        { ...targets, customGoals, entryModes, defaultEntryMode, updatedAt, ...(actorId ? { updatedBy: actorId } : {}) }),
       window.fdb.setDoc(window.fdb.doc(window.db, 'apps', APP_ID, 'clients', clientId, 'data', 'nutritionPlan'), plan)
     ]);
-    _nutritionTargets = { ...targets, customGoals };
+    _nutritionTargets = { ...targets, customGoals, entryModes, defaultEntryMode };
     _coachNutritionPlan = plan;
     _coachNutritionPlanClientId = clientId;
     renderCoachNutrition();

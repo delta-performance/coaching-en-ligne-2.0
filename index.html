@@ -7,7 +7,7 @@
 <link rel="icon" type="image/jpeg" href="Source%20de%20donne%CC%81es/LOGO%20DELTA%202023.jpg?v=523f951e41ee">
 <link rel="manifest" href="manifest.json?v=0c06a06c7f7a">
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=e71ccd590474">
-<link rel="stylesheet" href="client-mobile.css?v=6523b2aa5e68">
+<link rel="stylesheet" href="client-mobile.css?v=28927566f7b1">
 <meta name="theme-color" content="#080c12">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -942,6 +942,15 @@ select.inp option{background:var(--surface);}
 
     <!-- CLIENT VIEW -->
     <div id="view-client" class="hidden">
+      <section class="mobile-settings-card hidden" id="client-push-onboarding" role="region" aria-label="Activer les notifications">
+        <span class="mobile-eyebrow">RESTE INFORMÉ</span>
+        <h3>Un nouveau message ?</h3>
+        <p id="client-push-onboarding-copy">Autorise les notifications pour être prévenu quand ton coach t’écrit, même si DELTA est fermée.</p>
+        <div style="display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.8rem">
+          <button class="btn btn-primary" id="client-push-onboarding-action" type="button" onclick="enableClientNotificationsFromPrompt()">ACTIVER LES NOTIFICATIONS</button>
+          <button class="btn btn-ghost" type="button" onclick="dismissClientNotificationPrompt()">PLUS TARD</button>
+        </div>
+      </section>
       <div id="client-grid-view">
         <header style="padding:1.5rem 0 1.5rem">
           <h2 id="client-greeting" style="font-size:3.5rem;font-weight:900;font-style:italic;text-transform:uppercase;letter-spacing:-.02em;line-height:1">SALUT !</h2>
@@ -2273,7 +2282,7 @@ select.inp option{background:var(--surface);}
 <!-- Scripts (ordre important) -->
 <script src="state.js?v=ec6d960a4e0b"></script>
 <script src="utils.js?v=22a6d5f31b32"></script>
-<script src="client-notifications.js?v=81e4e11541d9"></script>
+<script src="client-notifications.js?v=4f75cecb31ed"></script>
 <script src="auth.js?v=808f40618811"></script>
 <script src="client.js?v=e18ddccac96b"></script>
 <script src="client-equipment.js?v=940acb0dfb7d"></script>
@@ -2290,7 +2299,7 @@ select.inp option{background:var(--surface);}
 <script src="coach-visu.js?v=21b7f4e54ca2"></script>
 <script src="coach-profiles.js?v=8397ab4d6fc7"></script>
 <script src="coach-extras.js?v=b19388cb54cf"></script>
-<script src="nutrition.js?v=145ab5e240e5"></script>
+<script src="nutrition.js?v=ef24ed767c3d"></script>
 <script src="coach-database.js?v=4004e82875dd"></script>
 <!-- Modal add base program -->
 <div id="modal-add-baseprogram" class="modal-bg hidden">
@@ -2316,7 +2325,7 @@ select.inp option{background:var(--surface);}
 <script src="coach-baseprograms-editor.js?v=ccd019ddc2cc"></script>
 <script src="coach-baseprograms-visu.js?v=d3f420550949"></script>
 <script src="coach-baseprograms.js?v=515a321287af"></script>
-<script src="chat.js?v=d03b507afe2b"></script>
+<script src="chat.js?v=04fa542f6f7b"></script>
 <script src="tunnel-config.js?v=6fe7d5e55678"></script>
 <script src="quiz-default.js?v=11321a809427"></script>
 <script src="quiz-editor.js?v=342d46c6c86c"></script>
