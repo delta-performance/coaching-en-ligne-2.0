@@ -15,6 +15,7 @@ let _nutritionSegmenterPromise = null;
 let _nutritionBarcodeStream = null;
 let _nutritionBarcodeFrame = 0;
 let _nutritionBarcodeDetector = null;
+let _nutritionZXingControls = null;
 let _nutritionBarcodeLoopBusy = false;
 let _nutritionBarcodeLastScanAt = 0;
 let _nutritionMealPhotoUrl = '';
@@ -629,21 +630,35 @@ async function nutritionStartBarcodeScanner() {
   document.body.classList.add('nutrition-barcode-scanning');
   const status = document.getElementById('nutrition-barcode-scan-status');
   const video = document.getElementById('nutrition-barcode-video');
-  if (!window.BarcodeDetector || !navigator.mediaDevices?.getUserMedia || !window.isSecureContext) {
-    if (status) status.textContent = 'Le scan en direct n’est pas disponible dans ce navigateur. Prends une photo du code ou saisis-le.';
+  if (!navigator.mediaDevices?.getUserMedia || !window.isSecureContext) {
+    if (status) status.textContent = 'Autorise la caméra depuis une page sécurisée, ou saisis le code manuellement.';
     return;
   }
   try {
-    const supported = await window.BarcodeDetector.getSupportedFormats?.();
-    const formats = ['ean_13', 'ean_8', 'upc_a', 'upc_e'].filter(format => !supported || supported.includes(format));
-    if (!formats.length) throw new Error('Aucun format de code-barres compatible.');
-    _nutritionBarcodeDetector = new window.BarcodeDetector({ formats });
+    if (!window.BarcodeDetector) {
+      if (status) status.textContent = 'Chargement du lecteur de codes-barres…';
+      await nutritionLoadScriptOnce('nutrition-zxing-reader', 'https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js');
+      if (!window.ZXing?.BrowserMultiFormatReader) throw new Error('Lecteur de secours indisponible.');
+    } else {
+      const supported = await window.BarcodeDetector.getSupportedFormats?.();
+      const formats = ['ean_13', 'ean_8', 'upc_a', 'upc_e'].filter(format => !supported || supported.includes(format));
+      if (!formats.length) throw new Error('Aucun format de code-barres compatible.');
+      _nutritionBarcodeDetector = new window.BarcodeDetector({ formats });
+    }
     _nutritionBarcodeStream = await navigator.mediaDevices.getUserMedia({
       audio: false,
       video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }
     });
     video.srcObject = _nutritionBarcodeStream;
     await video.play();
+    if (!_nutritionBarcodeDetector) {
+      const reader = new window.ZXing.BrowserMultiFormatReader();
+      _nutritionZXingControls = await reader.decodeFromVideoElement(video, result => {
+        if (result) nutritionUseDetectedBarcode(result.getText());
+      });
+      if (status) status.textContent = 'Caméra active · centre le code dans le cadre.';
+      return;
+    }
     if (status) status.textContent = 'Caméra active · centre le code dans le cadre.';
     _nutritionBarcodeLoopBusy = false;
     _nutritionScanBarcodeFrame();
@@ -686,6 +701,8 @@ async function nutritionUseDetectedBarcode(value) {
 }
 
 function nutritionStopBarcodeCamera() {
+  _nutritionZXingControls?.stop?.();
+  _nutritionZXingControls = null;
   if (_nutritionBarcodeFrame) window.cancelAnimationFrame(_nutritionBarcodeFrame);
   _nutritionBarcodeFrame = 0;
   _nutritionBarcodeStream?.getTracks().forEach(track => track.stop());

@@ -692,7 +692,7 @@ function _renderClientCircuitWheel(activeIndex) {
       exercise?.loadValue ? `${exercise.loadValue}${loadUnit}` : ''
     ].filter(Boolean).join(' · ');
     return `<button type="button" class="client-circuit-node ${active ? 'is-active' : ''}" style="--node-angle:${angle}deg;--node-index:${index};--node-size:${nodeSize}px" aria-current="${active ? 'step' : 'false'}" onclick="clientMobileSelectCircuitExercise(${index})">
-      ${active && photo ? `<img class="client-circuit-node-photo" src="${h(String(photo))}" alt="" onerror="this.remove()">` : ''}
+      ${photo ? `<img class="client-circuit-node-photo" src="${h(String(photo))}" alt="" loading="lazy" onerror="this.remove()">` : ''}
       <b>${String(index + 1).padStart(2, '0')}</b><strong>${h(String(exercise?.name || 'Exercice'))}</strong><small>${h(prescription || 'Voir les paramètres')}</small>
     </button>`;
   }).join('');
@@ -714,7 +714,11 @@ function _clientCircuitSlideMarkup(group, index) {
   const exercise = item.ex;
   const rest = exercise?.restSet || exercise?.restEx || '';
   const restTimer = rest ? `<button type="button" data-rest-timer class="client-rest-timer" onclick="clientMobileStartRestTimer(this,${_clientRestSeconds(rest)})">⏱ Lancer la récupération · ${h(String(rest))}</button>` : '';
+  const { photo } = _clientExerciseMedia(exercise);
+  const loadUnit = { percent: '%', kg: ' kg', rpe: ' RPE', rir: ' RIR' }[exercise?.loadMode] || '';
+  const target = [exercise?.sets ? `${exercise.sets} séries` : '', exercise?.reps ? `${exercise.reps} reps` : '', exercise?.loadValue ? `${exercise.loadValue}${loadUnit}` : ''].filter(Boolean).join(' · ');
   return `<div class="client-circuit-layout" data-no-swipe>
+    <header class="client-circuit-focus">${photo ? `<img src="${h(String(photo))}" alt="" onerror="this.remove()">` : ''}<div><strong>${h(String(exercise?.name || 'Exercice'))}</strong><small>${h(target || 'Circuit')}</small></div></header>
     ${_renderClientCircuitWheel(index)}
     <div class="client-circuit-entry" data-no-swipe>${restTimer}${_clientQuickSetGrid(exercise, item.idx)}</div>
     ${index === _clientSwipeWorkout.groups.length - 1 ? `<button type="button" class="btn btn-primary client-circuit-finish" onclick="transitionClientSwipeSlide(${_clientSwipeWorkout.groups.length},'next')">Terminer le circuit · rapport →</button>` : ''}
@@ -867,8 +871,8 @@ function clientMobileSelectCarouselItem(index) {
 }
 
 function renderClientSupersetExerciseRail(items, activeIndex) {
-  return `<div class="client-superset-pair-rail" role="group" aria-label="Les exercices de ce superset">
-    <span class="client-superset-pair-heading">LES ${items.length} EXERCICES · TOUCHE POUR SAISIR</span>
+  return `<div class="client-superset-pair-rail" data-no-swipe role="group" aria-label="Les exercices de ce superset">
+    <span class="client-superset-pair-heading">EXERCICES DU SUPERSET</span>
     <div>${items.map((item, position) => {
       const { photo } = _clientExerciseMedia(item.ex);
       const active = position === activeIndex;
@@ -934,8 +938,8 @@ function _attachClientSwipeGestures(stage, currentIndex) {
       return;
     }
     if (event.target.closest('[data-no-swipe]')) {
-      const scrollTarget = event.target.closest('.client-entry-scroll') || stage;
-      window._clientWorkoutEntryScrollStart = { scrollTarget, y: touch.clientY, scrollTop: scrollTarget.scrollTop };
+      const scrollTarget = event.target.closest('.client-superset-pair-rail,.client-entry-scroll') || stage;
+      window._clientWorkoutEntryScrollStart = { scrollTarget, x: touch.clientX, y: touch.clientY, scrollLeft: scrollTarget.scrollLeft, scrollTop: scrollTarget.scrollTop };
       _clientSwipeTouchStart = null;
       _clientCircuitGestureStart = null;
       return;
@@ -957,9 +961,11 @@ function _attachClientSwipeGestures(stage, currentIndex) {
     const entryScroll = window._clientWorkoutEntryScrollStart;
     if (entryScroll) {
       const touch = event.changedTouches[0];
-      const delta = touch.clientY - entryScroll.y;
+      const horizontal = entryScroll.scrollTarget.classList.contains('client-superset-pair-rail');
+      const delta = horizontal ? touch.clientX - entryScroll.x : touch.clientY - entryScroll.y;
       if (Math.abs(delta) > 2) {
-        entryScroll.scrollTarget.scrollTop = entryScroll.scrollTop - delta;
+        if (horizontal) entryScroll.scrollTarget.scrollLeft = entryScroll.scrollLeft - delta;
+        else entryScroll.scrollTarget.scrollTop = entryScroll.scrollTop - delta;
         event.preventDefault();
       }
       return;
@@ -1431,12 +1437,12 @@ function renderClientSwipeSlide(index, direction = 'next', animate = true) {
       return `<aside class="client-superset-drag-peek client-superset-drag-page ${side}" aria-hidden="true" inert>${preview}</aside>`;
     };
     cards = `<section class="client-superset-section" aria-label="Superset · ${group.items.length} exercices">
-      <header class="client-superset-banner"><span aria-hidden="true">⇄</span><div><strong>SUPERSET · ${group.items.length} EXERCICES</strong><small>Les deux mouvements sont obligatoires</small></div><b>${String.fromCharCode(65 + carouselIndex)} · ${carouselIndex + 1}/${group.items.length}</b></header>
       ${renderClientSupersetExerciseRail(group.items, carouselIndex)}
       <div class="client-superset-carousel-viewport">
         <div class="client-superset-carousel-item ${directionClass}">${renderClientMobileExercise(item.ex, item.idx, true)}</div>
         ${carouselPreview(previousItem, 'is-previous')}
         ${carouselIndex < group.items.length - 1 ? carouselPreview(peekItem, '') : ''}
+        ${carouselIndex === 0 && group.items.length > 1 ? '<span class="client-superset-swipe-hint" aria-hidden="true">→</span>' : ''}
       </div>
       <div class="client-carousel-controls">
         <button type="button" class="btn btn-ghost btn-sm" ${carouselIndex === 0 ? 'disabled' : ''} onclick="clientMobileStepCarousel(-1)" aria-label="Exercice précédent">←</button>
@@ -1544,7 +1550,9 @@ function _installClientMobileWrappers() {
   if (typeof window.closeDetail === 'function' && !window._clientMobileCloseDetail) {
     window._clientMobileCloseDetail = window.closeDetail;
     window.closeDetail = function (...args) {
-      if (_clientSwipeWorkout && !window._clientWorkoutExitApproved &&
+      const workoutInProgress = _clientSwipeWorkout && _clientSwipeWorkout.index >= 0 &&
+        !document.getElementById('client-detail-view')?.classList.contains('client-workout-finished');
+      if (workoutInProgress && !window._clientWorkoutExitApproved &&
           !(currentUser?.isCoach && window._clientAppPreviewMode)) {
         openModal('modal-exit-workout');
         return;
