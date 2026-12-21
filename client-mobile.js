@@ -284,7 +284,8 @@ function renderClientSwipeWorkout(sessionParams, exercises) {
     focus: cycle?.focus || '',
     originTab,
     carouselIndex: 0,
-    isCircuit: sessionParams.mode !== 'classic'
+    isCircuit: sessionParams.mode !== 'classic',
+    isDesktop: !window._clientAppPreviewMode && window.matchMedia?.('(min-width: 900px)').matches
   };
   document.getElementById('view-client')?.classList.add('client-workout-active');
   document.getElementById('client-detail-view')?.classList.add('swipe-active');
@@ -452,7 +453,7 @@ function renderClientWorkoutIntro(direction = 'next', animate = true) {
   _clientSwipeWorkout.index = -1;
   const { groups, type, cycleId, session } = _clientSwipeWorkout;
   const inCoachPreview = Boolean(currentUser?.isCoach && window._clientAppPreviewMode);
-  const showTutorial = !inCoachPreview && getClientWorkoutTutorialPreference();
+  const showTutorial = !inCoachPreview && !_clientSwipeWorkout.isDesktop && getClientWorkoutTutorialPreference();
   const hasSuperset = groups.some(group => group.type === 'superset');
   if (showTutorial && !_clientGestureTutorialProgress) {
     _clientGestureTutorialProgress = { step: 'vertical', phase: 'gesture', demoCarouselIndex: 0, complete: false, hasSuperset };
@@ -484,7 +485,7 @@ function renderClientWorkoutIntro(direction = 'next', animate = true) {
     <button type="button" class="btn btn-primary client-workout-start" onclick="transitionClientSwipeSlide(0,'next')">Commencer la séance</button>
   </section>`;
   _scrollClientWorkoutToTop();
-  _attachClientSwipeGestures(list.querySelector('[data-swipe-stage]'), -1);
+  if (!_clientSwipeWorkout.isDesktop) _attachClientSwipeGestures(list.querySelector('[data-swipe-stage]'), -1);
 }
 
 function _scrollClientWorkoutToTop() {
@@ -637,14 +638,14 @@ function _clientRenderCircuitClock() {
   document.querySelectorAll('[data-circuit-clock]').forEach(node => { node.textContent = _clientFormatClock(elapsed); });
 }
 
-function clientMobileSelectCircuitExercise(index) {
+function clientMobileSelectCircuitExercise(index, spinDirection = '') {
   if (window._clientSwipeGestureMoved) {
     window._clientSwipeGestureMoved = false;
     return;
   }
   const target = Math.max(0, Math.min(Number(index), _clientSwipeWorkout?.groups?.length - 1));
   if (!Number.isFinite(target) || target === _clientSwipeWorkout?.index) return;
-  const direction = target > _clientSwipeWorkout.index ? 'clockwise' : 'counterclockwise';
+  const direction = spinDirection || (target > _clientSwipeWorkout.index ? 'clockwise' : 'counterclockwise');
   _clientSwipeWorkout.circuitSpin = direction;
   transitionClientSwipeSlide(target, 'next');
 }
@@ -998,11 +999,9 @@ function _attachClientSwipeGestures(stage, currentIndex) {
       _clientCircuitGestureStart = null;
       if (Math.abs(circuitGesture.rotation) > 20) {
         const delta = circuitGesture.rotation < 0 ? 1 : -1;
-        if (delta > 0 && currentIndex === _clientSwipeWorkout.groups.length - 1) {
-          transitionClientSwipeSlide(_clientSwipeWorkout.groups.length, 'next');
-        } else {
-          clientMobileSelectCircuitExercise(currentIndex + delta);
-        }
+        const count = _clientSwipeWorkout.groups.length;
+        const nextIndex = (currentIndex + delta + count) % count;
+        clientMobileSelectCircuitExercise(nextIndex, delta > 0 ? 'clockwise' : 'counterclockwise');
         window._clientSwipeGestureMoved = true;
         window.setTimeout(() => { window._clientSwipeGestureMoved = false; }, 250);
       }
@@ -1042,7 +1041,9 @@ function _attachClientSwipeGestures(stage, currentIndex) {
         clientMobileStepCarousel(event.deltaX > 0 ? 1 : -1);
       } else if (_clientSwipeWorkout?.isCircuit && currentIndex >= 0) {
         event.preventDefault();
-        clientMobileSelectCircuitExercise(currentIndex + (event.deltaX < 0 ? 1 : -1));
+        const count = _clientSwipeWorkout.groups.length;
+        const delta = event.deltaX < 0 ? 1 : -1;
+        clientMobileSelectCircuitExercise((currentIndex + delta + count) % count, delta > 0 ? 'clockwise' : 'counterclockwise');
       }
       return;
     }
@@ -1087,6 +1088,10 @@ function transitionClientSwipeSlide(index, direction = 'next') {
     return;
   }
   const target = Math.max(-1, Math.min(index, _clientSwipeWorkout.groups.length));
+  if (_clientSwipeWorkout.isDesktop) {
+    renderClientSwipeSlide(Math.max(0, target), direction, false);
+    return;
+  }
   const activeGroup = _clientSwipeWorkout.groups[_clientSwipeWorkout.index];
   if (direction === 'next' && target > _clientSwipeWorkout.index && activeGroup?.type === 'superset') {
     const visited = _clientSwipeWorkout.carouselVisited || new Set([Number(_clientSwipeWorkout.carouselIndex || 0)]);
@@ -1124,6 +1129,86 @@ function transitionClientSwipeSlide(index, direction = 'next') {
   }, 150);
 }
 
+function _renderClientDesktopWorkout(requestedIndex = 0) {
+  const list = document.getElementById('exercise-list');
+  if (!list || !_clientSwipeWorkout) return;
+  const { groups } = _clientSwipeWorkout;
+  const cards = [];
+  groups.forEach((group, groupIndex) => {
+    const items = group.type === 'superset' ? group.items : [{ ex: group.ex, idx: group.idx }];
+    items.forEach((item, itemIndex) => {
+      const badge = group.type === 'superset'
+        ? `<span class="client-desktop-superset-label">SUPERSET · ${String.fromCharCode(65 + itemIndex)} / ${items.length}</span>`
+        : `<span class="mobile-eyebrow">EXERCICE ${String(groupIndex + 1).padStart(2, '0')}</span>`;
+      cards.push(`<article class="client-desktop-exercise-card" data-desktop-card data-desktop-card-index="${cards.length}" data-workout-group-index="${groupIndex}">
+        ${badge}${renderClientMobileExercise(item.ex, item.idx, group.type === 'superset')}
+      </article>`);
+    });
+  });
+  const reportIndex = cards.length;
+  cards.push(`<article class="client-desktop-exercise-card client-desktop-report-card" data-desktop-card data-desktop-card-index="${reportIndex}" data-workout-group-index="${groups.length}">
+    <span class="mobile-eyebrow">RAPPORT FINAL</span><h3>Ressenti et validation</h3><div id="client-desktop-report-mount"></div>
+  </article>`);
+  const activeGroup = Math.min(groups.length, Math.max(0, Number(requestedIndex) || 0));
+  _clientSwipeWorkout.index = activeGroup;
+  const completed = Math.min(groups.length, activeGroup + 1);
+  const progress = Math.round(completed / groups.length * 100);
+  list.innerHTML = `<section class="client-desktop-workout-shell">
+    <header class="client-desktop-workout-toolbar">
+      <div><span class="mobile-eyebrow">SÉANCE · DÉFILEMENT HORIZONTAL</span><strong>Fais défiler les exercices de gauche à droite</strong></div>
+      <div class="client-desktop-workout-controls">
+        <button type="button" aria-label="Exercice précédent" onclick="clientDesktopWorkoutStep(-1)">←</button>
+        <span id="client-desktop-position">${String(completed).padStart(2, '0')} / ${String(groups.length).padStart(2, '0')}</span>
+        <button type="button" aria-label="Exercice suivant" onclick="clientDesktopWorkoutStep(1)">→</button>
+      </div>
+    </header>
+    <div class="client-swipe-progress" role="progressbar" aria-label="Progression de la séance" aria-valuemin="0" aria-valuemax="${groups.length}" aria-valuenow="${completed}">
+      <div class="client-swipe-progress-track"><span style="width:${progress}%"></span></div>
+    </div>
+    <div class="client-desktop-workout-lane" onscroll="clientDesktopWorkoutTrackScroll(this)">${cards.join('')}</div>
+  </section>`;
+  const reportCard = document.getElementById('client-report-card');
+  const reportMount = document.getElementById('client-desktop-report-mount');
+  if (reportCard && reportMount) reportMount.appendChild(reportCard);
+  const initialCard = cards.findIndex(card => card.includes(`data-workout-group-index="${activeGroup}"`));
+  _clientSwipeWorkout.desktopCardIndex = Math.max(0, initialCard);
+  document.getElementById('client-detail-view')?.classList.toggle('client-workout-finished', activeGroup >= groups.length);
+  if (activeGroup >= groups.length) document.querySelector('.client-desktop-report-card')?.scrollIntoView({ block: 'nearest', inline: 'start' });
+}
+
+function clientDesktopWorkoutStep(delta) {
+  const lane = document.querySelector('.client-desktop-workout-lane');
+  const cards = [...(lane?.querySelectorAll('[data-desktop-card]') || [])];
+  if (!cards.length) return;
+  const next = Math.max(0, Math.min(cards.length - 1, Number(_clientSwipeWorkout?.desktopCardIndex || 0) + Math.sign(delta)));
+  cards[next].scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'start' });
+}
+
+function clientDesktopWorkoutTrackScroll(lane) {
+  if (!_clientSwipeWorkout || !lane) return;
+  const cards = [...lane.querySelectorAll('[data-desktop-card]')];
+  if (!cards.length) return;
+  const left = lane.getBoundingClientRect().left;
+  let active = cards[0];
+  for (const card of cards) {
+    if (Math.abs(card.getBoundingClientRect().left - left) < Math.abs(active.getBoundingClientRect().left - left)) active = card;
+  }
+  _clientSwipeWorkout.desktopCardIndex = Number(active.dataset.desktopCardIndex) || 0;
+  const groupIndex = Number(active.dataset.workoutGroupIndex) || 0;
+  _clientSwipeWorkout.index = groupIndex;
+  const finished = groupIndex >= _clientSwipeWorkout.groups.length;
+  document.getElementById('client-detail-view')?.classList.toggle('client-workout-finished', finished);
+  const progress = Math.round(Math.min(_clientSwipeWorkout.groups.length, groupIndex + 1) / _clientSwipeWorkout.groups.length * 100);
+  const bar = document.querySelector('.client-desktop-workout-shell .client-swipe-progress');
+  if (bar) {
+    bar.setAttribute('aria-valuenow', String(Math.min(_clientSwipeWorkout.groups.length, groupIndex + 1)));
+    const fill = bar.querySelector('.client-swipe-progress-track span');
+    if (fill) fill.style.width = `${progress}%`;
+  }
+  const position = document.getElementById('client-desktop-position');
+  if (position) position.textContent = `${String(Math.min(_clientSwipeWorkout.groups.length, groupIndex + 1)).padStart(2, '0')} / ${String(_clientSwipeWorkout.groups.length).padStart(2, '0')}`;
+}
+
 function renderClientSwipeSlide(index, direction = 'next', animate = true) {
   const list = document.getElementById('exercise-list');
   if (!list || !_clientSwipeWorkout) return;
@@ -1132,6 +1217,10 @@ function renderClientSwipeSlide(index, direction = 'next', animate = true) {
   if (bounded !== groups.length) _restoreClientReportCard();
   if (bounded === -1) {
     renderClientWorkoutIntro(direction, animate);
+    return;
+  }
+  if (_clientSwipeWorkout.isDesktop) {
+    _renderClientDesktopWorkout(bounded);
     return;
   }
   const previousIndex = _clientSwipeWorkout.index;
