@@ -1917,11 +1917,15 @@ initClientMobileExperience();
 
 function renderNutritionMobileDashboard(entries = _clientNutritionEntries || [], targets = _nutritionTargets || {}) {
   const totalsRoot = document.getElementById('nutrition-day-totals');
+  const dailyProgressRoot = document.getElementById('nutrition-day-progress');
   const mealsRoot = document.getElementById('nutrition-mobile-meals');
   const scoreRoot = document.getElementById('nutrition-mobile-score');
   if (!totalsRoot || !mealsRoot || !scoreRoot) return;
+  const hasCoachCalories = Number(targets.kcal) > 0;
+  const personalTargets = _nutritionProfile?.estimate?.targets || {};
+  const displayedTargets = hasCoachCalories ? targets : { ...targets, ...personalTargets };
   const totals = nutritionTotals(entries);
-  const kcalGoal = Number(targets.kcal) || 0;
+  const kcalGoal = Number(displayedTargets.kcal) || 0;
   const kcalProgress = kcalGoal ? Math.min(100, Math.max(0, totals.kcal / kcalGoal * 100)) : 0;
   const macroSpecs = [
     ['carbs', 'Glucides', totals.carbs, 'g', '#eea16a'],
@@ -1936,7 +1940,7 @@ function renderNutritionMobileDashboard(entries = _clientNutritionEntries || [],
     <div class="nutrition-kcal-side"><strong>${kcalGoal ? nutritionFormat(kcalGoal) : '—'}</strong><span>Objectif</span></div>
   </div>
   <div class="nutrition-macro-grid">${macroSpecs.map(([key, label, actual, unit, color]) => {
-    const target = Number(targets[key]) || 0;
+    const target = Number(displayedTargets[key]) || 0;
     const width = target ? Math.min(100, Math.max(0, actual / target * 100)) : 0;
     return `<div class="nutrition-macro-item" style="--macro-color:${color}">
       <div class="nutrition-macro-label"><span aria-hidden="true">${key === 'carbs' ? '🌾' : key === 'protein' ? '●' : '◉'}</span>${label}</div>
@@ -1944,6 +1948,13 @@ function renderNutritionMobileDashboard(entries = _clientNutritionEntries || [],
       <small>${nutritionFormat(actual)} / ${target ? `${nutritionFormat(target)} ${unit}` : '—'}</small>
     </div>`;
   }).join('')}</div>`;
+  if (dailyProgressRoot) {
+    dailyProgressRoot.innerHTML = nutritionProgressMarkup(entries, displayedTargets) +
+      nutritionCustomGoalsInputMarkup(displayedTargets, _nutritionClientCustomGoalValues || {});
+    if (!hasCoachCalories && personalTargets.kcal) {
+      dailyProgressRoot.insertAdjacentHTML('beforeend', '<p class="nutrition-personal-estimate-note">Estimation personnelle à confirmer; les objectifs du coach restent prioritaires.</p>');
+    }
+  }
   mealsRoot.innerHTML = `<div class="nutrition-meals-card">
     <div class="nutrition-meals-heading"><strong>Repas</strong><button type="button" class="mobile-link-button" onclick="document.getElementById('nutrition-day-entries')?.scrollIntoView({behavior:'smooth',block:'start'})">Voir tout ›</button></div>
     <div class="nutrition-meals-grid">${NUTRITION_MEALS.map(([key, label], index) => {
@@ -1958,7 +1969,7 @@ function renderNutritionMobileDashboard(entries = _clientNutritionEntries || [],
   const mealsLogged = NUTRITION_MEALS.filter(([key]) => entries.some(entry => entry.meal === key)).length;
   scoreRoot.innerHTML = `<div class="nutrition-score-card">
     <div class="nutrition-meals-heading"><h3>Journal de la journée</h3><span>${mealsLogged}/4 repas notés</span></div>
-    <p class="nutrition-journal-note">${mealsLogged ? 'Repères issus des aliments que tu as enregistrés.' : 'Enregistre un repas pour commencer ton journal.'} Ce résumé ne constitue pas une note médicale ni un jugement alimentaire.</p>
+    <p class="nutrition-journal-note">${mealsLogged ? 'Repères issus des aliments que tu as enregistrés.' : 'Enregistre un repas pour commencer ton journal.'} ${personalTargets.kcal && !hasCoachCalories ? 'L’objectif affiché est une estimation personnelle à confirmer.' : ''} Ce résumé ne constitue pas une note médicale ni un jugement alimentaire.</p>
     <div class="nutrition-journal-track"><span style="width:${mealsLogged / 4 * 100}%"></span></div>
     ${kcalGoal ? `<p class="nutrition-journal-target">Énergie déclarée · ${nutritionFormat(totals.kcal)} / ${nutritionFormat(kcalGoal)} kcal</p>` : '<p class="nutrition-journal-target">Aucun objectif calorique défini par le coach.</p>'}
   </div>`;
@@ -1991,10 +2002,7 @@ function nutritionSetMobileDate(value) {
 }
 
 function nutritionSelectMobileMeal(meal) {
-  const select = document.getElementById('nutrition-meal');
-  if (select) select.value = meal;
-  const composer = document.getElementById('nutrition-entry-mode-picker');
-  composer?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (typeof nutritionOpenMealFlow === 'function') nutritionOpenMealFlow(meal);
 }
 
 function switchNutritionMobileView(view) {
@@ -2117,7 +2125,7 @@ function decorateClientNutrition() {
   recipesView.appendChild(plan);
 
   entriesCard.classList.add('nutrition-logged-meals');
-  dayView.append(summary, modePicker, quickActions, mealContext, ...modePanels, drinksCard, meals, score, entriesCard);
+  dayView.append(summary, meals, modePicker, quickActions, mealContext, ...modePanels, drinksCard, score, entriesCard);
   outer.replaceChildren(nav, dayView, statsView, progressView, recipesView);
   renderNutritionMobileDashboard();
 }

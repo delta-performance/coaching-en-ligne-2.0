@@ -115,6 +115,16 @@ async function main() {
   await seed(`${base}/clients`, outsiderClientId, {
     email: outsider.email, coachUid: otherCoach.localId, code: 'JKLM2345'
   });
+  const nutritionProfileTest = {
+    age: 30, sexForEquation: 'unspecified', heightCm: 170, weightKg: 75,
+    bodyFatPercent: null, waistCm: null, method: 'mcdonald', mcdonaldFactor: 15,
+    activity: {
+      workPattern: 'mostlySitting', neatLevel: 'moderate', stepsPerDay: 7000,
+      sportDaysPerWeek: 3, sportMinutesPerSession: 45, sportHoursPerWeek: 2.25, sportMet: 6
+    },
+    goalType: 'fatLoss', goalChangeKg: 5, targetWeeks: 12,
+    schemaVersion: 1, updatedAt: new Date().toISOString(), updatedBy: client.localId
+  };
   await seed(`${base}/clients/${clientId}/chat`, 'client_unread', {
     sender: 'client', senderUid: client.localId, text: 'Message client non lu', read: false, timestamp: new Date().toISOString()
   });
@@ -132,6 +142,10 @@ async function main() {
   });
   await seed(`${base}/clients/${clientId}/data`, 'weightHistory', { marker: 'seed' });
   await seed(`${base}/clients/${clientId}/data`, 'nutritionPreference', { entryMode: 'foods' });
+  await seed(`${base}/clients/${clientId}/data`, 'nutritionProfile', nutritionProfileTest);
+  await seed(`${base}/clients/${otherClientId}/data`, 'nutritionProfile', {
+    ...nutritionProfileTest, updatedBy: otherCoach.localId
+  });
   await seed(`${base}/clients/${clientId}/data`, 'hierarchy', { marker: 'seed' });
   await seed(`${base}/clients/${clientId}/data`, 'documentReads', { reads: {} });
   await seed(`${base}/clients/${clientId}/data`, 'physicalTests', {
@@ -172,6 +186,15 @@ async function main() {
   await expectStatus('client can save own nutrition mode preference',
     await call('PATCH', `${base}/clients/${clientId}/data/nutritionPreference`, client.idToken,
       fields({ entryMode: 'voice-ai', updatedAt: new Date().toISOString() })), [200]);
+  await expectStatus('client can update own nutrition questionnaire',
+    await call('PATCH', `${base}/clients/${clientId}/data/nutritionProfile`, client.idToken,
+      fields({ ...nutritionProfileTest, weightKg: 74.5, updatedAt: new Date().toISOString() })), [200]);
+  await expectStatus('client cannot save an out-of-range nutrition profile',
+    await call('PATCH', `${base}/clients/${clientId}/data/nutritionProfile`, client.idToken,
+      fields({ ...nutritionProfileTest, weightKg: 401, updatedAt: new Date().toISOString() })), [403]);
+  await expectStatus('client cannot write another nutrition questionnaire',
+    await call('PATCH', `${base}/clients/${otherClientId}/data/nutritionProfile`, client.idToken,
+      fields({ ...nutritionProfileTest, weightKg: 74.5, updatedAt: new Date().toISOString() })), [403]);
   await expectStatus('client cannot change coach-controlled hierarchy',
     await call('PATCH', `${base}/clients/${clientId}/data/hierarchy`, client.idToken, fields({ marker: 'forbidden' })), [403]);
   await expectStatus('client can save a document read receipt',

@@ -165,6 +165,51 @@ service cloud.firestore {
         && latest.completedAt.size() <= 40;
     }
 
+    function validNutritionProfile() {
+      let data = request.resource.data;
+      let activity = data.get('activity', {});
+      return data.keys().hasOnly([
+          'age', 'sexForEquation', 'heightCm', 'weightKg', 'bodyFatPercent', 'waistCm',
+          'method', 'mcdonaldFactor', 'activity', 'goalType', 'goalChangeKg', 'targetWeeks',
+          'schemaVersion', 'updatedAt', 'updatedBy'
+        ])
+        && data.keys().hasAll([
+          'age', 'sexForEquation', 'heightCm', 'weightKg', 'bodyFatPercent', 'waistCm',
+          'method', 'mcdonaldFactor', 'activity', 'goalType', 'goalChangeKg', 'targetWeeks',
+          'schemaVersion', 'updatedAt'
+        ])
+        && data.age is int && data.age >= 13 && data.age <= 110
+        && data.sexForEquation in ['unspecified', 'female', 'male']
+        && data.heightCm is number && data.heightCm >= 80 && data.heightCm <= 250
+        && data.weightKg is number && data.weightKg >= 25 && data.weightKg <= 400
+        && (data.bodyFatPercent == null || (data.bodyFatPercent is number && data.bodyFatPercent >= 2 && data.bodyFatPercent <= 70))
+        && (data.waistCm == null || (data.waistCm is number && data.waistCm >= 20 && data.waistCm <= 250))
+        && data.method in ['mcdonald', 'mifflin']
+        && data.mcdonaldFactor in [14, 15, 16]
+        && activity is map
+        && activity.keys().hasOnly([
+          'workPattern', 'neatLevel', 'stepsPerDay', 'sportDaysPerWeek',
+          'sportMinutesPerSession', 'sportHoursPerWeek', 'sportMet'
+        ])
+        && activity.keys().hasAll([
+          'workPattern', 'neatLevel', 'stepsPerDay', 'sportDaysPerWeek',
+          'sportMinutesPerSession', 'sportHoursPerWeek', 'sportMet'
+        ])
+        && activity.workPattern in ['mostlySitting', 'mixed', 'onFeet', 'physical']
+        && activity.neatLevel in ['sedentary', 'light', 'moderate', 'active', 'veryActive']
+        && activity.stepsPerDay is number && activity.stepsPerDay >= 0 && activity.stepsPerDay <= 50000
+        && activity.sportDaysPerWeek is number && activity.sportDaysPerWeek >= 0 && activity.sportDaysPerWeek <= 14
+        && activity.sportMinutesPerSession is number && activity.sportMinutesPerSession >= 0 && activity.sportMinutesPerSession <= 300
+        && activity.sportHoursPerWeek is number && activity.sportHoursPerWeek >= 0 && activity.sportHoursPerWeek <= 40
+        && activity.sportMet is number && activity.sportMet >= 2 && activity.sportMet <= 12
+        && data.goalType in ['fatLoss', 'muscleGain', 'fitness', 'performance', 'maintenance']
+        && data.goalChangeKg is number && data.goalChangeKg >= 0 && data.goalChangeKg <= 150
+        && data.targetWeeks is int && data.targetWeeks >= 0 && data.targetWeeks <= 104
+        && data.schemaVersion == 1
+        && data.updatedAt is string && data.updatedAt.size() <= 40
+        && (!data.keys().hasAny(['updatedBy']) || (data.updatedBy is string && data.updatedBy.size() <= 128));
+    }
+
     function validQuestionnairePayload() {
       return request.resource.data.keys().hasOnly([
           'title', 'description', 'dueDate', 'sensitive', 'questions', 'version', 'createdAt', 'updatedAt'
@@ -336,6 +381,7 @@ service cloud.firestore {
             ownsClient(appId, clientId)
             && (
               dataId in ['weightHistory', 'personalRecords', 'equipment', 'nutritionTargets', 'nutritionPreference']
+              || (dataId == 'nutritionProfile' && validNutritionProfile())
               || dataId.matches('nutritionDailyGoals_.*')
               || (dataId == 'wellnessCheckins' && validWellnessCheckins())
               || (

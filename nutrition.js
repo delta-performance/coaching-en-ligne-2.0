@@ -1,8 +1,13 @@
 // ── JOURNAL NUTRITIONNEL CLIENT / COACH ───────────────────
 let _clientNutritionEntries = [];
+let _nutritionRecentEntries = [];
+let _nutritionRecentClientId = null;
 let _coachNutritionEntries = [];
 let _nutritionEntrySource = 'manual';
 let _nutritionTargets = {};
+let _nutritionProfile = {};
+let _nutritionProfileClientId = null;
+let _nutritionClientCustomGoalValues = {};
 let _coachNutritionPlan = null;
 let _coachNutritionPlanClientId = null;
 let _coachNutritionWeek = 1;
@@ -17,6 +22,8 @@ let _nutritionMealDraftItems = [];
 let _nutritionPlateDraft = [];
 let _nutritionPlateDrag = null;
 let _nutritionPlateSuppressClick = false;
+let _nutritionMealFlowTemplates = [];
+let _nutritionMealFlowMeal = 'snack';
 let _nutritionCoachReports = [];
 let _nutritionClientPreference = {};
 let _nutritionSegmenter = null;
@@ -252,6 +259,19 @@ async function nutritionFetchTargets(clientId) {
   }
 }
 
+async function nutritionFetchProfile(clientId) {
+  try {
+    const ref = window.fdb.doc(window.db, 'apps', APP_ID, 'clients', clientId, 'data', 'nutritionProfile');
+    const snapshot = await window.fdb.getDoc(ref);
+    if (!snapshot.exists) return {};
+    const data = snapshot.data() || {};
+    return { ...data, estimate: nutritionCalculateProfile(data) };
+  } catch (error) {
+    console.warn('Chargement du profil nutritionnel impossible', error);
+    return {};
+  }
+}
+
 async function nutritionFetchClientPreference(clientId) {
   try {
     const ref = window.fdb.doc(window.db, 'apps', APP_ID, 'clients', clientId, 'data', 'nutritionPreference');
@@ -305,6 +325,7 @@ function nutritionEntryMarkup(entry, editable) {
     : entry.source === 'photo-estimate' ? 'Suggestion photo'
       : entry.source === 'voice-estimate' ? 'Estimation dictée'
         : entry.source === 'drink' ? 'Boisson'
+          : entry.source === 'repeat' ? 'Repas repris'
           : 'Saisie manuelle';
   return `<article class="card" style="padding:1rem;margin-top:.6rem">
     <div style="display:flex;justify-content:space-between;gap:1rem;align-items:flex-start;flex-wrap:wrap">
@@ -363,6 +384,7 @@ function renderClientNutrition() {
         </label>
       </div>
       <div id="nutrition-day-totals"></div>
+      <div id="nutrition-profile-entry"></div>
       <div id="nutrition-day-progress"></div>
       <div id="nutrition-client-plan"></div>
     </div>
@@ -512,23 +534,35 @@ async function loadClientNutritionEntries() {
   const dateInput = document.getElementById('nutrition-date');
   if (!clientId || !dateInput) return;
   try {
-    const [entries, targets, customValues, plan, preference] = await Promise.all([
-      nutritionFetchEntries(clientId, dateInput.value, dateInput.value),
+    const selectedDate = dateInput.value || nutritionLocalDate();
+    if (!dateInput.value) dateInput.value = selectedDate;
+    const recentStart = nutritionPlanDate(selectedDate, -90);
+    const [recentEntries, targets, customValues, plan, preference, profile] = await Promise.all([
+      nutritionFetchEntries(clientId, recentStart, selectedDate),
       nutritionFetchTargets(clientId),
-      nutritionFetchDailyGoalValues(clientId, dateInput.value),
+      nutritionFetchDailyGoalValues(clientId, selectedDate),
       nutritionFetchPlan(clientId),
-      nutritionFetchClientPreference(clientId)
+      nutritionFetchClientPreference(clientId),
+      nutritionFetchProfile(clientId)
     ]);
-    if (document.getElementById('nutrition-date')?.value !== dateInput.value) return;
-    _clientNutritionEntries = entries;
+    if (document.getElementById('nutrition-date')?.value !== selectedDate) return;
+    _nutritionRecentEntries = recentEntries;
+    _nutritionRecentClientId = clientId;
+    _clientNutritionEntries = recentEntries.filter(entry => entry.date === selectedDate);
     _nutritionTargets = targets;
+    _nutritionProfile = profile;
+    _nutritionProfileClientId = clientId;
     _nutritionClientPreference = preference;
+    _nutritionClientCustomGoalValues = customValues || {};
     nutritionRenderClientModePicker(targets, preference);
     const totals = document.getElementById('nutrition-day-totals');
     const progress = document.getElementById('nutrition-day-progress');
     const planPanel = document.getElementById('nutrition-client-plan');
     const list = document.getElementById('nutrition-day-entries');
+    const profilePanel = document.getElementById('nutrition-profile-entry');
+    const entries = _clientNutritionEntries;
     if (totals) totals.innerHTML = nutritionTotalsMarkup(entries);
+    if (profilePanel) profilePanel.innerHTML = nutritionClientProfileButtonMarkup(profile);
     if (progress) progress.innerHTML = nutritionProgressMarkup(entries, targets) + nutritionCustomGoalsInputMarkup(targets, customValues);
     if (planPanel) planPanel.innerHTML = nutritionClientPlanMarkup(plan, dateInput.value);
     if (list) list.innerHTML = nutritionGroupedEntriesMarkup(entries, true);
@@ -585,6 +619,200 @@ function nutritionRenderClientModePicker(targets = _nutritionTargets, preference
     .map(([id, label]) => `<button type="button" class="nutrition-mode-chip ${id === selected ? 'is-active' : ''}" aria-pressed="${id === selected}" onclick="nutritionSetClientEntryMode('${id}')">${h(label)}</button>`)
     .join('')}`;
   nutritionSetClientEntryMode(selected, false);
+}
+
+function nutritionMealHistoryGroups(entries = null) {
+  const history = entries || (_nutritionRecentClientId === nutritionClientId() ? _nutritionRecentEntries : []);
+  const groups = new Map();
+  history.forEach(entry => {
+    if (!entry?.date || !NUTRITION_MEALS.some(([key]) => key === entry.meal)) return;
+    const key = `${entry.date}|${entry.meal}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(entry);
+  });
+  return Array.from(groups.entries()).map(([key, items]) => {
+    const [date, meal] = key.split('|');
+    const ordered = items.slice().sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
+    const signature = ordered.map(item =>
+      `${String(item.food || '').trim().toLocaleLowerCase()}|${Math.round(Number(item.grams) || 0)}|${item.unit || 'g'}`
+    ).sort().join('::');
+    return {
+      date, meal, items: ordered, signature, totals: nutritionTotals(ordered),
+      lastLoggedAt: String(ordered[ordered.length - 1]?.createdAt || '')
+    };
+  }).sort((a, b) => b.date.localeCompare(a.date) || b.lastLoggedAt.localeCompare(a.lastLoggedAt));
+}
+
+function nutritionMealHistoryTitle(meal) {
+  return NUTRITION_MEALS.find(([key]) => key === meal)?.[1] || 'Repas';
+}
+
+function nutritionMealHistoryCards(targetMeal, targetDate) {
+  const groups = nutritionMealHistoryGroups().filter(group =>
+    !(group.date === targetDate && group.meal === targetMeal)
+  );
+  const options = [];
+  const add = (label, group, count = 1) => {
+    if (!group || options.some(option => option.group.date === group.date && option.group.meal === group.meal)) return;
+    options.push({ label, group, count });
+  };
+
+  const sameMeal = groups.filter(group => group.meal === targetMeal);
+  const yesterday = sameMeal.find(group => group.date === nutritionPlanDate(targetDate, -1));
+  const yesterdayCount = yesterday
+    ? sameMeal.filter(group => group.signature && group.signature === yesterday.signature).length
+    : 0;
+  if (yesterday) add(`Comme hier${yesterdayCount > 1 ? ` · utilisé ${yesterdayCount} fois` : ''}`, yesterday, yesterdayCount);
+
+  const templateCounts = new Map();
+  sameMeal.forEach(group => {
+    const key = group.signature || `${group.date}|${group.meal}`;
+    const current = templateCounts.get(key) || { count: 0, latest: group };
+    current.count += 1;
+    if (group.date > current.latest.date) current.latest = group;
+    templateCounts.set(key, current);
+  });
+  const mostUsed = [...templateCounts.values()].sort((a, b) =>
+    b.count - a.count || b.latest.date.localeCompare(a.latest.date)
+  )[0];
+  if (mostUsed?.count > 1) add(`Le plus utilisé · ${mostUsed.count} fois`, mostUsed.latest, mostUsed.count);
+  if (sameMeal[0]) add(`Dernier ${nutritionMealHistoryTitle(targetMeal).toLocaleLowerCase()}`, sameMeal[0]);
+
+  const latestAny = groups[0];
+  if (latestAny) add(`Dernier repas saisi · ${nutritionMealHistoryTitle(latestAny.meal)}`, latestAny);
+  return options;
+}
+
+function nutritionCloseMealFlow() {
+  const sheet = document.getElementById('nutrition-meal-flow-sheet');
+  if (!sheet) return;
+  sheet.remove();
+  document.body.classList.remove('nutrition-meal-flow-open');
+}
+
+function nutritionChooseMealFlowMode(mode) {
+  if (!nutritionAllowedEntryModes().includes(mode)) return;
+  nutritionCloseMealFlow();
+  nutritionSetClientEntryMode(mode);
+  const panel = document.getElementById(`nutrition-mode-${mode}`);
+  panel?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  panel?.querySelector('input,textarea,button')?.focus({ preventScroll: true });
+}
+
+function nutritionOpenMealFlow(meal) {
+  const selectedMeal = NUTRITION_MEALS.some(([key]) => key === meal) ? meal : 'snack';
+  const mealSelect = document.getElementById('nutrition-meal');
+  if (mealSelect) mealSelect.value = selectedMeal;
+  _nutritionMealFlowMeal = selectedMeal;
+  _nutritionMealFlowTemplates = nutritionMealHistoryCards(selectedMeal, document.getElementById('nutrition-date')?.value || nutritionLocalDate());
+  const date = document.getElementById('nutrition-date')?.value || nutritionLocalDate();
+  const allowed = nutritionAllowedEntryModes();
+  const label = nutritionMealHistoryTitle(selectedMeal);
+  const sheet = document.createElement('div');
+  sheet.id = 'nutrition-meal-flow-sheet';
+  sheet.className = 'nutrition-meal-flow-sheet';
+  sheet.setAttribute('role', 'dialog');
+  sheet.setAttribute('aria-modal', 'true');
+  sheet.setAttribute('aria-labelledby', 'nutrition-meal-flow-title');
+  const templates = _nutritionMealFlowTemplates.length
+    ? _nutritionMealFlowTemplates.map((option, index) => {
+      const group = option.group;
+      const foods = group.items.map(item => `${item.food || 'Aliment'}${item.grams ? ` · ${nutritionFormat(item.grams)} ${item.unit || 'g'}` : ''}`).slice(0, 4);
+      const dateLabel = new Date(`${group.date}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+      return `<button type="button" class="nutrition-meal-template" data-template-index="${index}">
+        <span class="nutrition-meal-template-heading"><strong>${h(option.label)}</strong><small>${h(dateLabel)} · ${nutritionFormat(group.totals.kcal)} kcal${option.count > 1 ? ` · ${option.count} utilisations` : ''}</small></span>
+        <span class="nutrition-meal-template-foods">${h(foods.join(' · '))}${group.items.length > foods.length ? '…' : ''}</span>
+        <span class="nutrition-meal-template-action">Reprendre ce repas <b aria-hidden="true">→</b></span>
+      </button>`;
+    }).join('')
+    : '<p class="nutrition-meal-flow-empty">Tes repas enregistrés ici apparaîtront ensuite en raccourci : « comme hier », le dernier de cette catégorie et tes repas les plus utilisés.</p>';
+  const modeCards = NUTRITION_ENTRY_MODES.filter(([id]) => allowed.includes(id)).map(([id, modeLabel]) =>
+    `<button type="button" class="nutrition-meal-mode-choice" data-entry-mode="${id}">
+      <strong>${h(modeLabel)}</strong><span>${h(nutritionMealModeDescription(id))}</span><b aria-hidden="true">→</b>
+    </button>`
+  ).join('');
+  sheet.innerHTML = `<div class="nutrition-meal-flow-backdrop" data-flow-close></div>
+    <section class="nutrition-meal-flow-panel">
+      <header><div><span class="mobile-eyebrow">${h(date)} · AJOUT RAPIDE</span><h2 id="nutrition-meal-flow-title">${h(label)}</h2><p>Reprends un repas déjà noté, ou choisis comment ajouter celui-ci.</p></div>
+        <button type="button" class="nutrition-meal-flow-close" aria-label="Fermer" data-flow-close>×</button></header>
+      <div class="nutrition-meal-flow-history"><div><span class="mobile-eyebrow">TES REPAS RÉCURRENTS</span><h3>Déjà mangé ?</h3></div>${templates}</div>
+      <div class="nutrition-meal-flow-modes"><div><span class="mobile-eyebrow">NOUVELLE SAISIE</span><h3>Choisir le mode</h3></div>${modeCards}</div>
+    </section>`;
+  sheet.addEventListener('click', event => {
+    if (event.target.closest('[data-flow-close]')) nutritionCloseMealFlow();
+    const modeButton = event.target.closest('[data-entry-mode]');
+    if (modeButton) nutritionChooseMealFlowMode(modeButton.dataset.entryMode);
+    const templateButton = event.target.closest('[data-template-index]');
+    if (templateButton) {
+      const template = _nutritionMealFlowTemplates[Number(templateButton.dataset.templateIndex)];
+      if (template) nutritionRepeatMealTemplate(template.group.date, template.group.meal, _nutritionMealFlowMeal);
+    }
+  });
+  sheet.addEventListener('keydown', event => {
+    if (event.key === 'Escape') nutritionCloseMealFlow();
+  });
+  document.body.appendChild(sheet);
+  document.body.classList.add('nutrition-meal-flow-open');
+  sheet.querySelector('.nutrition-meal-flow-close')?.focus();
+}
+
+function nutritionMealModeDescription(mode) {
+  return ({
+    'photo-ai': 'Une photo, revue par ton coach.',
+    foods: 'Cherche un aliment ou scanne son code-barres.',
+    'voice-ai': 'Dicte ou écris ton repas pour le coach.',
+    plate: 'Compose les portions sur l’assiette.'
+  })[mode] || '';
+}
+
+async function nutritionRepeatMealTemplate(sourceDate, sourceMeal, targetMeal) {
+  const clientId = nutritionClientId();
+  const targetDate = document.getElementById('nutrition-date')?.value || nutritionLocalDate();
+  const items = _nutritionRecentEntries.filter(entry => entry.date === sourceDate && entry.meal === sourceMeal);
+  if (!clientId || currentUser?.isCoach || !items.length) {
+    toast('Ce repas ne peut pas être repris pour le moment.', 'w');
+    return;
+  }
+  try {
+    const batch = window.fdb.writeBatch(window.db);
+    const timestamp = new Date().toISOString();
+    const actorId = nutritionActorId();
+    items.forEach(item => {
+      const entryId = `nutr_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      const data = {
+        date: targetDate,
+        meal: targetMeal,
+        food: String(item.food || 'Aliment').slice(0, 120),
+        grams: Number(item.grams) || 0,
+        unit: String(item.unit || 'g'),
+        kcalPer100: Number(item.kcalPer100) || 0,
+        proteinPer100: Number(item.proteinPer100) || 0,
+        carbsPer100: Number(item.carbsPer100) || 0,
+        fatPer100: Number(item.fatPer100) || 0,
+        calories: Number(item.calories) || 0,
+        protein: Number(item.protein) || 0,
+        carbs: Number(item.carbs) || 0,
+        fat: Number(item.fat) || 0,
+        source: 'repeat',
+        repeatedFrom: { date: sourceDate, meal: sourceMeal },
+        portionSize: document.getElementById('nutrition-portion-size')?.value || 'medium',
+        hungerAfter: document.getElementById('nutrition-hunger-after')?.value || 'some',
+        createdAt: timestamp,
+        updatedAt: timestamp,
+        ...(item.barcode ? { barcode: String(item.barcode).slice(0, 32) } : {}),
+        ...(item.ciqualCode ? { ciqualCode: String(item.ciqualCode).slice(0, 32) } : {}),
+        ...(actorId ? { updatedBy: actorId } : {})
+      };
+      batch.set(window.fdb.doc(window.db, 'apps', APP_ID, 'clients', clientId, 'nutritionEntries', entryId), data);
+    });
+    await batch.commit();
+    nutritionCloseMealFlow();
+    await loadClientNutritionEntries();
+    toast(`${items.length} élément${items.length > 1 ? 's' : ''} repris dans ${nutritionMealHistoryTitle(targetMeal).toLocaleLowerCase()}.`, 's');
+  } catch (error) {
+    console.error('Reprise du repas impossible', error);
+    toast('Impossible de reprendre ce repas. Vérifie la connexion.', 'e');
+  }
 }
 
 function nutritionSetClientEntryMode(mode, persist = true) {
@@ -802,7 +1030,19 @@ function nutritionRenderPlatePalette() {
 
 function nutritionPlatePointerStart(event, kind, category, food, index = -1) {
   if (event.isPrimary === false || (event.button != null && event.button !== 0)) return;
-  if (kind === 'move' && !_nutritionPlateDraft[index]) return;
+  if (kind === 'divider') {
+    const svg = event.currentTarget.closest('svg');
+    if (!svg || !_nutritionPlateDraft[index + 1]) return;
+    _nutritionPlateDrag = {
+      kind, index, svg, pointerId: event.pointerId,
+      startX: event.clientX, startY: event.clientY
+    };
+    try { event.currentTarget.setPointerCapture(event.pointerId); } catch (_) {}
+    window.addEventListener('pointermove', nutritionPlatePointerMove, { passive: false });
+    window.addEventListener('pointerup', nutritionPlatePointerEnd, { once: true });
+    window.addEventListener('pointercancel', nutritionPlatePointerCancel, { once: true });
+    return;
+  }
   _nutritionPlateDrag = {
     kind, category, food, index,
     pointerId: event.pointerId,
@@ -829,6 +1069,25 @@ function nutritionPlatePointerMove(event) {
   const drag = _nutritionPlateDrag;
   if (!drag || drag.pointerId !== event.pointerId) return;
   event.preventDefault();
+  if (drag.kind === 'divider') {
+    const rect = drag.svg.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const x = (event.clientX - rect.left) / rect.width * 320;
+    const y = (event.clientY - rect.top) / rect.height * 320;
+    const degrees = (Math.atan2(y - 160, x - 160) * 180 / Math.PI + 450) % 360;
+    const totals = nutritionPlateTotals();
+    const total = Object.values(totals).reduce((sum, value) => sum + value, 0);
+    const before = _nutritionPlateDraft.slice(0, drag.index).reduce((sum, item) => sum + item.portions, 0);
+    const first = _nutritionPlateDraft[drag.index];
+    const second = _nutritionPlateDraft[drag.index + 1];
+    const pairTotal = first.portions + second.portions;
+    const minimum = Math.min(.25, pairTotal / 2);
+    const desired = Math.max(before + minimum, Math.min(before + pairTotal - minimum, degrees / 360 * total));
+    first.portions = desired - before;
+    second.portions = pairTotal - first.portions;
+    nutritionPlateUpdateSvgGeometry(drag.svg);
+    return;
+  }
   drag.x = event.clientX;
   drag.y = event.clientY;
   if (drag.ghost) drag.ghost.style.transform = 'translate(-50%,-50%) scale(1.04)';
@@ -846,28 +1105,28 @@ function nutritionPlatePointerEnd(event) {
   const drag = _nutritionPlateDrag;
   if (!drag || drag.pointerId !== event.pointerId) return;
   const moved = Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) > 12;
+  if (drag.kind === 'divider') {
+    nutritionPlateEndDrag();
+    nutritionRenderPlateDraft();
+    return;
+  }
   const surface = document.elementFromPoint(event.clientX, event.clientY)?.closest('#nutrition-plate-surface');
   if (moved) {
     _nutritionPlateSuppressClick = true;
     window.setTimeout(() => { _nutritionPlateSuppressClick = false; }, 0);
     if (surface) {
-      const rect = surface.getBoundingClientRect();
-      const position = {
-        x: Math.max(19, Math.min(81, (event.clientX - rect.left) / rect.width * 100)),
-        y: Math.max(19, Math.min(81, (event.clientY - rect.top) / rect.height * 100))
-      };
-      if (drag.kind === 'add') nutritionAddPlatePortion(drag.category, drag.food, 1, position);
-      else if (_nutritionPlateDraft[drag.index]) {
-        Object.assign(_nutritionPlateDraft[drag.index], position);
-        nutritionRenderPlateDraft();
-      }
+      if (drag.kind === 'add') nutritionAddPlatePortion(drag.category, drag.food, 1);
     }
   }
   nutritionPlateEndDrag();
 }
 
 function nutritionPlatePointerCancel(event) {
-  if (_nutritionPlateDrag?.pointerId === event.pointerId) nutritionPlateEndDrag();
+  if (_nutritionPlateDrag?.pointerId === event.pointerId) {
+    const wasDivider = _nutritionPlateDrag.kind === 'divider';
+    nutritionPlateEndDrag();
+    if (wasDivider) nutritionRenderPlateDraft();
+  }
 }
 
 function nutritionPlateEndDrag() {
@@ -880,7 +1139,7 @@ function nutritionPlateEndDrag() {
   _nutritionPlateDrag = null;
 }
 
-function nutritionAddPlatePortion(category, food, portions, position = null) {
+function nutritionAddPlatePortion(category, food, portions) {
   const custom = !food;
   const value = String(food || document.getElementById('nutrition-plate-food')?.value || '').trim().slice(0, 100);
   const group = category || document.getElementById('nutrition-plate-category')?.value || 'vegetables';
@@ -889,15 +1148,11 @@ function nutritionAddPlatePortion(category, food, portions, position = null) {
     toast('Choisis un aliment et vérifie la quantité de sa portion.', 'w');
     return;
   }
-  const index = _nutritionPlateDraft.length;
-  const angle = -Math.PI / 2 + index * 2.39996;
-  const radius = 22 + (index % 2) * 9;
   _nutritionPlateDraft.push({
     id: `portion_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     category: group,
     food: value,
-    portions: amount,
-    ...(position || { x: 50 + Math.cos(angle) * radius, y: 50 + Math.sin(angle) * radius })
+    portions: amount
   });
   if (custom) {
     const input = document.getElementById('nutrition-plate-food');
@@ -940,6 +1195,80 @@ function nutritionPlateTotals() {
   ]));
 }
 
+function nutritionPlateGeometry() {
+  const total = _nutritionPlateDraft.reduce((sum, item) => sum + (Number(item.portions) || 0), 0);
+  let angle = -90;
+  return _nutritionPlateDraft.map((item, index) => {
+    const start = angle;
+    const sweep = total ? item.portions / total * 360 : 0;
+    const end = start + sweep;
+    angle = end;
+    const point = degrees => {
+      const radians = degrees * Math.PI / 180;
+      return { x: 160 + 139 * Math.cos(radians), y: 160 + 139 * Math.sin(radians) };
+    };
+    const first = point(start);
+    const last = point(end);
+    const largeArc = sweep > 180 ? 1 : 0;
+    const path = _nutritionPlateDraft.length === 1
+      ? 'M 160 21 A 139 139 0 1 1 160 299 A 139 139 0 1 1 160 21 Z'
+      : `M 160 160 L ${first.x.toFixed(2)} ${first.y.toFixed(2)} A 139 139 0 ${largeArc} 1 ${last.x.toFixed(2)} ${last.y.toFixed(2)} Z`;
+    const middle = point(start + sweep / 2);
+    return { index, start, end, sweep, path, divider: last, label: { x: 160 + (middle.x - 160) * .64, y: 160 + (middle.y - 160) * .64 } };
+  });
+}
+
+function nutritionPlateUpdateSvgGeometry(svg) {
+  if (!svg) return;
+  const geometry = nutritionPlateGeometry();
+  const total = _nutritionPlateDraft.reduce((sum, item) => sum + (Number(item.portions) || 0), 0);
+  svg.querySelectorAll('[data-plate-wedge-index]').forEach(path => {
+    const index = Number(path.dataset.plateWedgeIndex);
+    const item = _nutritionPlateDraft[index];
+    const slice = geometry[index];
+    if (!item || !slice) return;
+    path.setAttribute('d', slice.path);
+    path.setAttribute('fill', NUTRITION_PLATE_COLORS[item.category] || '#d4bd78');
+  });
+  svg.querySelectorAll('[data-plate-divider-line]').forEach(line => {
+    const slice = geometry[Number(line.dataset.plateDividerLine)];
+    if (slice) {
+      line.setAttribute('x2', slice.divider.x.toFixed(2));
+      line.setAttribute('y2', slice.divider.y.toFixed(2));
+    }
+  });
+  svg.querySelectorAll('[data-divider-index]').forEach(handle => {
+    const index = Number(handle.dataset.dividerIndex);
+    const slice = geometry[index];
+    if (!slice) return;
+    handle.setAttribute('cx', slice.divider.x.toFixed(2));
+    handle.setAttribute('cy', slice.divider.y.toFixed(2));
+    handle.setAttribute('aria-valuenow', String(Math.round(_nutritionPlateDraft[index].portions * 100) / 100));
+    handle.setAttribute('aria-valuetext', `${nutritionFormat(_nutritionPlateDraft[index].portions)} part(s)`);
+  });
+  svg.querySelectorAll('[data-plate-label-index]').forEach(label => {
+    const index = Number(label.dataset.plateLabelIndex);
+    const slice = geometry[index];
+    const item = _nutritionPlateDraft[index];
+    if (!slice || !item) return;
+    label.setAttribute('x', slice.label.x.toFixed(2));
+    label.setAttribute('y', slice.label.y.toFixed(2));
+    label.textContent = String(item.food || '').slice(0, 16);
+  });
+  const totalLabel = svg.querySelector('[data-plate-total]');
+  if (totalLabel) totalLabel.textContent = `${nutritionFormat(total)} part(s)`;
+}
+
+function nutritionAdjustPlateBoundary(index, delta) {
+  const first = _nutritionPlateDraft[index];
+  const second = _nutritionPlateDraft[index + 1];
+  if (!first || !second) return;
+  const pair = first.portions + second.portions;
+  first.portions = Math.max(.25, Math.min(pair - .25, first.portions + delta));
+  second.portions = pair - first.portions;
+  nutritionRenderPlateDraft();
+}
+
 function nutritionRenderPlateDraft() {
   const surface = document.getElementById('nutrition-plate-surface');
   const root = document.getElementById('nutrition-plate-draft');
@@ -948,33 +1277,31 @@ function nutritionRenderPlateDraft() {
   if (!surface || !root || !save) return;
   const totals = nutritionPlateTotals();
   const totalPortions = Object.values(totals).reduce((sum, value) => sum + value, 0);
-  const segments = [];
-  let degree = 0;
-  if (totalPortions) {
-    Object.entries(totals).filter(([, amount]) => amount > 0).forEach(([category, amount]) => {
-      const end = degree + amount / totalPortions * 360;
-      segments.push(`${NUTRITION_PLATE_COLORS[category]} ${degree}deg ${end}deg`);
-      degree = end;
-    });
-  }
-  surface.style.setProperty('--plate-slices', segments.length
-    ? `conic-gradient(${segments.join(',')})`
-    : 'conic-gradient(#e8e5d9 0deg 360deg)');
+  const geometry = nutritionPlateGeometry();
   surface.setAttribute('aria-label', totalPortions
-    ? `Assiette composée de ${Object.entries(totals).filter(([, amount]) => amount > 0)
-      .map(([category, amount]) => `${nutritionFormat(amount)} ${NUTRITION_PLATE_CATEGORIES[category].toLowerCase()}`).join(', ')}`
+    ? `Assiette composée de ${_nutritionPlateDraft.map(item => `${item.food}, ${nutritionFormat(item.portions)} part(s)`).join(', ')}. Fais glisser les poignées pour ajuster les proportions.`
     : 'Assiette vide. Fais glisser ou touche un aliment pour l’ajouter.');
-  surface.innerHTML = `<div class="nutrition-plate-center"><span>${totalPortions ? 'ASSIETTE' : 'À COMPOSER'}</span><strong>${nutritionFormat(totalPortions)}</strong><small>${totalPortions ? 'portion(s)' : 'glisse un aliment ici'}</small></div>
-    ${_nutritionPlateDraft.map((item, index) => `<button type="button" class="nutrition-plate-item-chip" data-plate-drag-kind="move" data-plate-index="${index}"
-      style="left:${Number(item.x) || 50}%;top:${Number(item.y) || 50}%" aria-label="${h(item.food)}, ${nutritionFormat(item.portions)} portion(s); faire glisser pour déplacer">
-      <span>${h(item.food)}</span><small>${nutritionFormat(item.portions)}×</small></button>`).join('')}`;
-  surface.querySelectorAll('[data-plate-drag-kind="move"]').forEach(button => {
-    button.addEventListener('pointerdown', event => nutritionPlatePointerStart(
-      event, 'move', _nutritionPlateDraft[Number(button.dataset.plateIndex)]?.category,
-      _nutritionPlateDraft[Number(button.dataset.plateIndex)]?.food,
-      Number(button.dataset.plateIndex)
-    ));
-  });
+  surface.innerHTML = `<svg class="nutrition-plate-svg" viewBox="0 0 320 320" role="img" aria-label="${h(surface.getAttribute('aria-label'))}">
+      <circle cx="160" cy="160" r="148" class="nutrition-plate-svg-base"></circle>
+      ${_nutritionPlateDraft.map((item, index) => `<path data-plate-wedge-index="${index}" d="${geometry[index]?.path || ''}" fill="${NUTRITION_PLATE_COLORS[item.category] || '#d4bd78'}" class="nutrition-plate-wedge"></path>`).join('')}
+      ${_nutritionPlateDraft.map((item, index) => geometry[index].sweep > 20 ? `<text data-plate-label-index="${index}" class="nutrition-plate-wedge-label" x="${geometry[index].label.x.toFixed(2)}" y="${geometry[index].label.y.toFixed(2)}">${h(String(item.food).slice(0, 16))}</text>` : '').join('')}
+      ${_nutritionPlateDraft.length > 1 ? `<line x1="160" y1="160" x2="160" y2="21" class="nutrition-plate-divider-fixed"></line>` : ''}
+      ${_nutritionPlateDraft.slice(0, -1).map((item, index) => `<g>
+        <line data-plate-divider-line="${index}" x1="160" y1="160" x2="${geometry[index].divider.x.toFixed(2)}" y2="${geometry[index].divider.y.toFixed(2)}" class="nutrition-plate-divider-line"></line>
+        <circle data-divider-index="${index}" cx="${geometry[index].divider.x.toFixed(2)}" cy="${geometry[index].divider.y.toFixed(2)}" r="10" class="nutrition-plate-divider-handle"
+          role="slider" tabindex="0" aria-label="Proportion entre ${h(item.food)} et ${h(_nutritionPlateDraft[index + 1].food)}" aria-valuemin=".25"
+          aria-valuemax="${Math.max(.25, item.portions + _nutritionPlateDraft[index + 1].portions - .25)}" aria-valuenow="${item.portions}"
+          onkeydown="if(event.key==='ArrowLeft'||event.key==='ArrowDown'){event.preventDefault();nutritionAdjustPlateBoundary(${index},-.25)}else if(event.key==='ArrowRight'||event.key==='ArrowUp'){event.preventDefault();nutritionAdjustPlateBoundary(${index},.25)}"></circle>
+      </g>`).join('')}
+      <circle cx="160" cy="160" r="43" class="nutrition-plate-svg-center"></circle>
+      <text x="160" y="155" class="nutrition-plate-center-title">${totalPortions ? 'PORTIONS' : 'À COMPOSER'}</text>
+      <text x="160" y="173" class="nutrition-plate-center-total" data-plate-total>${totalPortions ? `${nutritionFormat(totalPortions)} part(s)` : 'Touche un aliment'}</text>
+    </svg>`;
+  surface.querySelectorAll('[data-divider-index]').forEach(handle =>
+    handle.addEventListener('pointerdown', event => nutritionPlatePointerStart(
+      event, 'divider', '', '', Number(handle.dataset.dividerIndex)
+    ))
+  );
   root.innerHTML = totalPortions
     ? `<div class="nutrition-plate-summary">${Object.entries(totals).filter(([, amount]) => amount > 0).map(([key, value]) =>
       `<span style="--category-color:${NUTRITION_PLATE_COLORS[key]}"><b></b>${h(NUTRITION_PLATE_CATEGORIES[key])}<strong>${nutritionFormat(value)} part(s)</strong></span>`).join('')}</div>
@@ -2632,40 +2959,480 @@ function nutritionActivityValid(activity) {
     && Number.isFinite(activity.sportMet) && activity.sportMet >= 2 && activity.sportMet <= 12;
 }
 
-function nutritionEstimateTargets(goal, weight, activity = {}) {
-  const weightKg = Number(weight);
-  if (!(weightKg > 0) || weightKg > 400) return null;
-  const settings = {
-    performance: { adjustment: 0, protein: 1.8 },
-    fatLoss: { adjustment: -.15, protein: 2 },
-    fitness: { adjustment: -.05, protein: 1.8 },
-    muscleGain: { adjustment: .05, protein: 1.8 }
-  }[goal] || { adjustment: 0, protein: 1.8 };
+function nutritionCalculateProfile(profile = {}) {
+  const weightKg = Number(profile.weightKg);
+  const age = Number(profile.age);
+  const heightCm = Number(profile.heightCm);
+  const method = profile.method === 'mcdonald' ? 'mcdonald' : 'mifflin';
+  const activity = profile.activity || {};
+  if (!(weightKg >= 25 && weightKg <= 400) || !(age >= 13 && age <= 110) ||
+      !(heightCm >= 80 && heightCm <= 250)) return null;
   const neatMultipliers = { sedentary: 1.2, light: 1.35, moderate: 1.5, active: 1.65, veryActive: 1.8 };
-  const neatLevel = Object.prototype.hasOwnProperty.call(neatMultipliers, activity.neatLevel) ? activity.neatLevel : 'moderate';
-  const multiplier = neatMultipliers[neatLevel];
-  const birthday = currentClient?.birthday ? new Date(currentClient.birthday) : null;
-  const age = birthday && !Number.isNaN(birthday.getTime())
-    ? Math.floor((Date.now() - birthday.getTime()) / 31557600000)
-    : null;
-  const heightCm = Number(currentClient?.height);
-  const sexConstant = currentClient?.gender === 'homme' ? 5 : currentClient?.gender === 'femme' ? -161 : null;
-  const hasProfile = Number.isFinite(age) && age > 0 && age < 110 && heightCm > 80 && heightCm < 250 && sexConstant != null;
-  const bmr = hasProfile
-    ? 10 * weightKg + 6.25 * heightCm - 5 * age + sexConstant
-    : weightKg * 23;
+  const neatLevel = neatMultipliers[activity.neatLevel] ? activity.neatLevel : 'moderate';
   const sportHours = Math.max(0, Math.min(40, Number(activity.sportHoursPerWeek) || 0));
   const sportMet = Math.max(2, Math.min(12, Number(activity.sportMet) || 6));
+  const weightLb = weightKg * 2.2046226218;
+  const mcdonaldFactor = [14, 15, 16].includes(Number(profile.mcdonaldFactor)) ? Number(profile.mcdonaldFactor) : 15;
+  const mcdonaldKcal = weightLb * mcdonaldFactor;
+  const mcdonaldRange = { low: Math.round(weightLb * 14), high: Math.round(weightLb * 16) };
+
+  const sexConstant = profile.sexForEquation === 'male' ? 5 : profile.sexForEquation === 'female' ? -161 : null;
+  const mifflinBase = 10 * weightKg + 6.25 * heightCm - 5 * age;
+  const mifflinBmr = sexConstant == null ? mifflinBase - 78 : mifflinBase + sexConstant;
   const sportKcalPerDay = sportHours * 60 * 3.5 * weightKg * Math.max(0, sportMet - 1) / 200 / 7;
-  const maintenance = Math.max(0, bmr * multiplier + sportKcalPerDay);
-  const kcal = Math.round(maintenance * (1 + settings.adjustment) / 10) * 10;
-  const protein = Math.round(weightKg * settings.protein);
-  const fat = Math.round(weightKg * 0.8);
-  return {
-    kcal, protein, fat,
-    carbs: Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4)),
-    method: hasProfile ? 'Mifflin-St Jeor + NEAT + sport' : 'Poids + NEAT + sport (profil incomplet)'
+  const mifflinKcal = Math.max(0, mifflinBmr * neatMultipliers[neatLevel] + sportKcalPerDay);
+  const mifflinRange = {
+    low: Math.round(Math.max(0, (mifflinBase - 161) * neatMultipliers[neatLevel] + sportKcalPerDay)),
+    high: Math.round(Math.max(0, (mifflinBase + 5) * neatMultipliers[neatLevel] + sportKcalPerDay))
   };
+  const maintenanceKcal = Math.round((method === 'mcdonald' ? mcdonaldKcal : mifflinKcal) / 10) * 10;
+  const goal = ['fatLoss', 'muscleGain', 'fitness', 'performance', 'maintenance'].includes(profile.goalType)
+    ? profile.goalType : 'maintenance';
+  const changeKg = Math.max(0, Number(profile.goalChangeKg) || 0);
+  const weeks = Math.max(0, Math.min(104, Number(profile.targetWeeks) || 0));
+  const weeklyRatePercent = weeks && changeKg ? changeKg / weeks / weightKg * 100 : 0;
+  const requestedDailyEnergyChange = weeks && changeKg ? changeKg * 7700 / (weeks * 7) : 0;
+  let targetKcal = maintenanceKcal;
+  let goalAssessment = 'Maintien estimé; observe les tendances et ajuste avec le coach.';
+  let feasibility = 'neutral';
+  if (goal === 'fatLoss') {
+    const requestedDeficit = requestedDailyEnergyChange || maintenanceKcal * .15;
+    const cappedDeficit = Math.min(requestedDeficit, maintenanceKcal * .2);
+    targetKcal -= cappedDeficit;
+    if (weeklyRatePercent > 1) {
+      feasibility = 'high';
+      goalAssessment = 'Délai très ambitieux (> 1 % du poids par semaine). Allonge la durée et valide le plan avec le coach.';
+    } else if (weeklyRatePercent > .75 || requestedDeficit > maintenanceKcal * .2) {
+      feasibility = 'review';
+      goalAssessment = 'Objectif soutenu. La proposition limite le déficit à 20 %; vérifie le délai avec le coach.';
+    } else if (changeKg) {
+      feasibility = 'reasonable';
+      goalAssessment = 'Rythme indicatif progressif. Le poids réel évolue par paliers; réévalue après quelques semaines.';
+    } else {
+      goalAssessment = 'Déficit de départ modéré de 15 %; précise un poids cible et une durée pour évaluer le délai.';
+    }
+  } else if (goal === 'muscleGain') {
+    targetKcal += maintenanceKcal * .05;
+    if (weeklyRatePercent > .5) {
+      feasibility = 'review';
+      goalAssessment = 'Prise de poids rapide (> 0,5 % par semaine); une partie risque de ne pas être du muscle. À revoir avec le coach.';
+    } else if (changeKg) {
+      feasibility = 'reasonable';
+      goalAssessment = 'Rythme de progression indicatif; les gains musculaires ne se prédisent pas directement par une équation calorique.';
+    } else {
+      goalAssessment = 'Surplus de départ de 5 %; choisis un poids cible et une durée pour suivre la progression.';
+    }
+  } else if (goal === 'fitness') {
+    targetKcal -= maintenanceKcal * .05;
+    goalAssessment = 'Légère baisse de 5 % pour une remise en forme; adapte selon les tendances et les séances.';
+  }
+  const safeForSelf = age >= 18;
+  if (!safeForSelf) {
+    targetKcal = null;
+    goalAssessment = 'Moins de 18 ans : pas de cible calorique automatique. Établis le suivi avec un professionnel qualifié et le coach.';
+    feasibility = 'professional';
+  }
+  const targets = targetKcal == null ? null : (() => {
+    const kcal = Math.round(targetKcal / 10) * 10;
+    const proteinFactor = goal === 'fatLoss' ? 2 : 1.8;
+    const protein = Math.round(weightKg * proteinFactor);
+    const fat = Math.round(weightKg * .8);
+    return { kcal, protein, fat, carbs: Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4)) };
+  })();
+  const methodLabel = method === 'mcdonald'
+    ? `Règle de Lyle McDonald · ${mcdonaldFactor} kcal/lb`
+    : `Mifflin–St Jeor + NEAT + sport${sexConstant == null ? ' · coefficient intermédiaire' : ''}`;
+  return {
+    maintenanceKcal,
+    mcdonaldRange,
+    mcdonaldKcal: Math.round(mcdonaldKcal),
+    mifflinKcal: Math.round(mifflinKcal),
+    mifflinRange,
+    targets,
+    method,
+    methodLabel,
+    goalAssessment,
+    feasibility,
+    weeklyRatePercent: Math.round(weeklyRatePercent * 100) / 100,
+    requestedDailyEnergyChange: Math.round(requestedDailyEnergyChange),
+    targetWeightKg: goal === 'fatLoss' ? Math.max(0, weightKg - changeKg) : goal === 'muscleGain' ? weightKg + changeKg : weightKg,
+    safeForSelf
+  };
+}
+
+function nutritionEstimateTargets(goal, weight, activity = {}) {
+  const savedProfile = _nutritionProfileClientId === nutritionClientId() ? _nutritionProfile : {};
+  const birthday = currentClient?.birthday ? new Date(currentClient.birthday) : null;
+  const profile = {
+    ...savedProfile,
+    weightKg: Number(weight),
+    age: Number(savedProfile.age) || (birthday && !Number.isNaN(birthday.getTime())
+      ? Math.floor((Date.now() - birthday.getTime()) / 31557600000) : 0),
+    heightCm: Number(savedProfile.heightCm) || Number(currentClient?.height) || 0,
+    sexForEquation: savedProfile.sexForEquation ||
+      (currentClient?.gender === 'homme' ? 'male' : currentClient?.gender === 'femme' ? 'female' : 'unspecified'),
+    method: savedProfile.method || 'mifflin',
+    activity,
+    goalType: goal,
+    goalChangeKg: Number(savedProfile.goalChangeKg) || 0,
+    targetWeeks: Number(savedProfile.targetWeeks) || 0
+  };
+  const estimate = nutritionCalculateProfile(profile);
+  return estimate?.targets ? { ...estimate.targets, method: estimate.methodLabel } : null;
+}
+
+function nutritionProfileButtonMarkup(role, profile = _nutritionProfile) {
+  const lastUpdate = profile?.updatedAt
+    ? `Dernière mise à jour · ${new Date(profile.updatedAt).toLocaleDateString('fr-FR')}`
+    : 'Questionnaire guidé · activité, profil, objectif et délai';
+  return `<div class="nutrition-profile-entry-card">
+    <div><span class="mobile-eyebrow">${role === 'coach' ? 'PROFIL CLIENT' : 'TES REPÈRES'}</span>
+      <strong>${profile?.estimate?.targets ? `${nutritionFormat(profile.estimate.targets.kcal)} kcal · proposition personnelle` : 'Estimer mes besoins'}</strong>
+      <small>${h(lastUpdate)}</small></div>
+    <button type="button" class="btn btn-ghost btn-sm" onclick="nutritionOpenProfileWizard('${role}')">${profile?.estimate ? 'Modifier' : 'Commencer'} · 4 étapes</button>
+  </div>`;
+}
+
+function nutritionClientProfileButtonMarkup(profile = _nutritionProfile) {
+  return nutritionProfileButtonMarkup('client', profile);
+}
+
+function nutritionProfileSeed() {
+  const saved = _nutritionProfileClientId === nutritionClientId() ? (_nutritionProfile || {}) : {};
+  const plan = _coachNutritionPlanClientId === nutritionClientId() ? (_coachNutritionPlan || {}) : {};
+  const birthDate = currentClient?.birthday || currentUser?.birthday;
+  const birthday = birthDate ? new Date(birthDate) : null;
+  const age = Number(saved.age) || (birthday && !Number.isNaN(birthday.getTime())
+    ? Math.floor((Date.now() - birthday.getTime()) / 31557600000) : '');
+  const activity = saved.activity || plan.activity || {};
+  const gender = currentClient?.gender || currentUser?.gender;
+  return {
+    age,
+    sexForEquation: saved.sexForEquation || (['homme', 'male', 'M'].includes(gender) ? 'male'
+      : ['femme', 'female', 'F'].includes(gender) ? 'female' : 'unspecified'),
+    heightCm: Number(saved.heightCm) || Number(currentClient?.height) || Number(currentUser?.height) || '',
+    weightKg: Number(saved.weightKg) || Number(plan.weight) || Number(currentClient?.weight) || Number(currentUser?.weight) || '',
+    bodyFatPercent: saved.bodyFatPercent ?? '',
+    waistCm: saved.waistCm ?? '',
+    method: saved.method || 'mcdonald',
+    mcdonaldFactor: Number(saved.mcdonaldFactor) || 15,
+    activity: {
+      workPattern: activity.workPattern || 'mostlySitting',
+      neatLevel: activity.neatLevel || 'moderate',
+      stepsPerDay: Number(activity.stepsPerDay) || 0,
+      sportDaysPerWeek: Number(activity.sportDaysPerWeek) || 0,
+      sportMinutesPerSession: Number(activity.sportMinutesPerSession) ||
+        (Number(activity.sportHoursPerWeek) ? Math.round(Number(activity.sportHoursPerWeek) * 60 / Math.max(1, Number(activity.sportDaysPerWeek) || 3)) : 0),
+      sportMet: Number(activity.sportMet) || 6
+    },
+    goalType: saved.goalType || plan.goal || 'fatLoss',
+    goalChangeKg: Number(saved.goalChangeKg) || 0,
+    targetWeeks: Number(saved.targetWeeks) || Number(plan.weeks) || 12
+  };
+}
+
+function nutritionProfileWizardMarkup(profile, role) {
+  const activity = profile.activity || {};
+  const select = (id, value, options) => `<select id="${id}" class="inp">${options.map(([key, label]) =>
+    `<option value="${key}" ${String(value) === String(key) ? 'selected' : ''}>${h(label)}</option>`).join('')}</select>`;
+  const neatOptions = [['sedentary','Très sédentaire'],['light','Légère'],['moderate','Modérée'],['active','Active'],['veryActive','Très active']];
+  const goalOptions = [['fatLoss','Perdre du poids'],['maintenance','Maintenir mon poids'],['muscleGain','Prendre du poids / masse'],['performance','Performance sportive'],['fitness','Remise en forme']];
+  return `<div class="nutrition-profile-backdrop" data-profile-close></div>
+    <section class="nutrition-profile-panel" role="dialog" aria-modal="true" aria-labelledby="nutrition-profile-title">
+      <header class="nutrition-profile-heading"><div><span class="mobile-eyebrow">QUESTIONNAIRE NUTRITION · ${role === 'coach' ? 'COACH' : 'CLIENT'}</span>
+        <h2 id="nutrition-profile-title">${role === 'coach' ? 'Profil client, étape par étape' : 'Tes besoins, étape par étape'}</h2>
+        <p>Une estimation de départ à vérifier avec les tendances réelles et le coach.</p></div>
+        <button type="button" class="nutrition-profile-close" data-profile-close aria-label="Fermer">×</button></header>
+      <div class="nutrition-profile-progress"><div><span id="nutrition-profile-step-label">Étape 1 sur 4</span><strong id="nutrition-profile-step-title">Profil personnel</strong></div><span class="nutrition-profile-progress-track"><i id="nutrition-profile-progress-bar"></i></span></div>
+      <div id="nutrition-profile-error" class="nutrition-profile-error" role="status" aria-live="polite"></div>
+      <section class="nutrition-profile-step" data-profile-step="0">
+        <h3>1 · Profil personnel</h3>
+        <p>Les morphotypes (ecto/endo/méso) ne donnent pas une dépense fiable. Le poids, la taille, l’âge et l’activité sont plus utiles. Le tour de taille et le taux de graisse restent des repères de suivi, pas une mesure exacte de dépense.</p>
+        <div class="nutrition-profile-fields">
+          <label>Âge<input id="nutrition-profile-age" class="inp" type="number" min="13" max="110" value="${h(profile.age)}" inputmode="numeric"></label>
+          <label>Sexe utilisé par l’équation (facultatif)${select('nutrition-profile-sex', profile.sexForEquation, [['unspecified','Ne pas préciser · fourchette'],['female','Femme'],['male','Homme']])}</label>
+          <label>Taille (cm)<input id="nutrition-profile-height" class="inp" type="number" min="80" max="250" step=".5" value="${h(profile.heightCm)}" inputmode="decimal"></label>
+          <label>Poids actuel (kg)<input id="nutrition-profile-weight" class="inp" type="number" min="25" max="400" step=".1" value="${h(profile.weightKg)}" inputmode="decimal"></label>
+          <label>Graisse corporelle (si connue, %)<input id="nutrition-profile-body-fat" class="inp" type="number" min="2" max="70" step=".1" value="${h(profile.bodyFatPercent)}" placeholder="Facultatif"></label>
+          <label>Tour de taille (cm)<input id="nutrition-profile-waist" class="inp" type="number" min="20" max="250" step=".5" value="${h(profile.waistCm)}" placeholder="Facultatif"></label>
+          <label>Méthode d’estimation${select('nutrition-profile-method', profile.method, [['mcdonald','Lyle McDonald · règle kcal/lb'],['mifflin','Mifflin–St Jeor · profil complet']])}</label>
+          <label>Facteur McDonald${select('nutrition-profile-mcdonald-factor', profile.mcdonaldFactor, [[14,'14 kcal/lb · bas de fourchette'],[15,'15 kcal/lb · milieu'],[16,'16 kcal/lb · haut de fourchette']])}</label>
+        </div>
+        <small class="nutrition-profile-help">La règle de Lyle McDonald (14–16 kcal/lb) est un repère de maintien pour une activité moyenne, pas une mesure médicale. <a href="https://bodyrecomposition.com/fat-loss/estimating-maintenance-calories" target="_blank" rel="noopener">Voir la référence</a></small>
+      </section>
+      <section class="nutrition-profile-step hidden" data-profile-step="1">
+        <h3>2 · Activité quotidienne et sport</h3>
+        <p>Choisis le niveau qui décrit une semaine habituelle, pas ta meilleure semaine.</p>
+        <div class="nutrition-profile-fields">
+          <label>Journée habituelle${select('nutrition-profile-work', activity.workPattern, [['mostlySitting','Travail surtout assis'],['mixed','Alternance assis / debout'],['onFeet','Souvent debout ou en marche'],['physical','Travail physique']])}</label>
+          <label>Niveau d’activité hors sport${select('nutrition-profile-neat', activity.neatLevel, neatOptions)}</label>
+          <label>Pas moyens par jour<input id="nutrition-profile-steps" class="inp" type="number" min="0" max="50000" step="500" value="${h(activity.stepsPerDay)}" inputmode="numeric" placeholder="Si tu le sais"></label>
+          <label>Entraînements par semaine<input id="nutrition-profile-sport-days" class="inp" type="number" min="0" max="14" step="1" value="${h(activity.sportDaysPerWeek)}"></label>
+          <label>Minutes par séance<input id="nutrition-profile-sport-minutes" class="inp" type="number" min="0" max="300" step="5" value="${h(activity.sportMinutesPerSession)}"></label>
+          <label>Intensité moyenne${select('nutrition-profile-sport-met', activity.sportMet, [[3,'Légère'],[5,'Modérée'],[6,'Soutenue'],[7,'Intense'],[9,'Très intense']])}</label>
+        </div>
+        <p class="nutrition-profile-help">Les pas et le travail servent à choisir le niveau quotidien. Avec Mifflin, le sport est estimé à part; la règle McDonald inclut déjà une activité moyenne, donc on ne rajoute pas deux fois les calories de sport.</p>
+        <details class="nutrition-integration-note"><summary>Garmin ou Santé Apple ?</summary><p>Les pas peuvent être saisis ici. Garmin demande un accès API et une connexion OAuth côté serveur. Santé Apple nécessite une app iOS native avec HealthKit; Safari/PWA et l’app bureau ne peuvent pas lire ces données directement.</p></details>
+      </section>
+      <section class="nutrition-profile-step hidden" data-profile-step="2">
+        <h3>3 · Objectif et délai</h3>
+        <p>Indique un changement de poids souhaité et le nombre de semaines. Le résultat vérifie le rythme demandé, il ne promet pas un résultat.</p>
+        <div class="nutrition-profile-fields">
+          <label>Objectif${select('nutrition-profile-goal', profile.goalType, goalOptions)}</label>
+          <label>Variation visée (kg)<input id="nutrition-profile-change" class="inp" type="number" min="0" max="150" step=".1" value="${h(profile.goalChangeKg)}" placeholder="Facultatif pour maintien"></label>
+          <label>En combien de semaines ?<input id="nutrition-profile-weeks" class="inp" type="number" min="1" max="104" step="1" value="${h(profile.targetWeeks)}"></label>
+        </div>
+        <div id="nutrition-profile-goal-hint" class="nutrition-profile-help"></div>
+      </section>
+      <section class="nutrition-profile-step hidden" data-profile-step="3">
+        <h3>4 · Résultat et vérification</h3>
+        <div id="nutrition-profile-result"></div>
+        <p class="nutrition-profile-disclaimer">Estimation de départ seulement : les équations peuvent s’écarter sensiblement de la dépense réelle. Le poids quotidien fluctue; évalue les moyennes sur plusieurs semaines. Ce n’est pas un avis médical. Le questionnaire client ne remplace pas les objectifs éventuellement définis par le coach.</p>
+        <label class="nutrition-profile-consent"><input id="nutrition-profile-consent" type="checkbox"> ${role === 'coach' ? 'Le client a été informé que ces données de profil seront enregistrées et visibles par son coach.' : 'J’accepte d’enregistrer ces informations de profil et de les partager avec mon coach.'}</label>
+      </section>
+      <footer class="nutrition-profile-actions">
+        <button type="button" class="btn btn-ghost btn-sm hidden" id="nutrition-profile-back">Retour</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-profile-close>Annuler</button>
+        <button type="button" class="btn btn-primary btn-sm" id="nutrition-profile-next">Continuer</button>
+        <button type="button" class="btn btn-primary btn-sm hidden" id="nutrition-profile-save">${role === 'coach' ? 'Enregistrer le profil client' : 'Enregistrer mon profil'}</button>
+        ${role === 'coach' ? '<button type="button" class="btn btn-ghost btn-sm hidden" id="nutrition-profile-apply">Appliquer au plan coach</button>' : ''}
+      </footer>
+    </section>`;
+}
+
+function nutritionProfileWizardRead() {
+  const value = id => document.getElementById(`nutrition-profile-${id}`)?.value ?? '';
+  const days = Number(value('sport-days')) || 0;
+  const minutes = Number(value('sport-minutes')) || 0;
+  return {
+    age: Number(value('age')),
+    sexForEquation: value('sex'),
+    heightCm: Number(value('height')),
+    weightKg: Number(value('weight')),
+    bodyFatPercent: value('body-fat') === '' ? null : Number(value('body-fat')),
+    waistCm: value('waist') === '' ? null : Number(value('waist')),
+    method: value('method'),
+    mcdonaldFactor: Number(value('mcdonald-factor')),
+    activity: {
+      workPattern: value('work'),
+      neatLevel: value('neat'),
+      stepsPerDay: Number(value('steps')) || 0,
+      sportDaysPerWeek: days,
+      sportMinutesPerSession: minutes,
+      sportHoursPerWeek: days * minutes / 60,
+      sportMet: Number(value('sport-met')) || 6
+    },
+    goalType: value('goal'),
+    goalChangeKg: Number(value('change')) || 0,
+    targetWeeks: Number(value('weeks')) || 0
+  };
+}
+
+function nutritionProfileWizardValidate(step) {
+  const profile = nutritionProfileWizardRead();
+  if (step === 0 && (!(profile.age >= 13 && profile.age <= 110) ||
+      !(profile.heightCm >= 80 && profile.heightCm <= 250) ||
+      !(profile.weightKg >= 25 && profile.weightKg <= 400))) {
+    return 'Renseigne un âge, une taille et un poids valides.';
+  }
+  if (step === 0 && profile.bodyFatPercent != null &&
+      !(profile.bodyFatPercent >= 2 && profile.bodyFatPercent <= 70)) return 'Vérifie le pourcentage de graisse corporelle (2 à 70 %).';
+  if (step === 0 && profile.waistCm != null && !(profile.waistCm >= 20 && profile.waistCm <= 250)) return 'Vérifie le tour de taille (20 à 250 cm).';
+  if (step === 1 && (!['sedentary','light','moderate','active','veryActive'].includes(profile.activity.neatLevel) ||
+      profile.activity.stepsPerDay > 50000 || profile.activity.sportDaysPerWeek > 14 ||
+      profile.activity.sportMinutesPerSession > 300 || profile.activity.sportHoursPerWeek > 40)) {
+    return 'Vérifie les pas, le niveau quotidien et le volume d’entraînement.';
+  }
+  if (step === 2 && ['fatLoss','muscleGain'].includes(profile.goalType) &&
+      (!(profile.goalChangeKg > 0 && profile.goalChangeKg <= 150) ||
+       !(Number.isInteger(profile.targetWeeks) && profile.targetWeeks >= 1 && profile.targetWeeks <= 104))) {
+    return 'Pour cet objectif, indique une variation en kg et un délai de 1 à 104 semaines.';
+  }
+  return '';
+}
+
+function nutritionProfileWizardSetStep(step) {
+  const steps = [...document.querySelectorAll('.nutrition-profile-step')];
+  _nutritionProfileWizardStep = Math.max(0, Math.min(3, step));
+  steps.forEach((panel, index) => {
+    panel.classList.toggle('hidden', index !== _nutritionProfileWizardStep);
+    panel.setAttribute('aria-hidden', String(index !== _nutritionProfileWizardStep));
+  });
+  const label = document.getElementById('nutrition-profile-step-label');
+  const title = document.getElementById('nutrition-profile-step-title');
+  const bar = document.getElementById('nutrition-profile-progress-bar');
+  const back = document.getElementById('nutrition-profile-back');
+  const next = document.getElementById('nutrition-profile-next');
+  const save = document.getElementById('nutrition-profile-save');
+  const apply = document.getElementById('nutrition-profile-apply');
+  const titles = ['Profil personnel', 'Activité habituelle', 'Objectif et délai', 'Résultat estimé'];
+  if (label) label.textContent = `Étape ${_nutritionProfileWizardStep + 1} sur 4`;
+  if (title) title.textContent = titles[_nutritionProfileWizardStep];
+  if (bar) bar.style.width = `${(_nutritionProfileWizardStep + 1) * 25}%`;
+  if (back) back.classList.toggle('hidden', _nutritionProfileWizardStep === 0);
+  if (next) next.classList.toggle('hidden', _nutritionProfileWizardStep === 3);
+  if (save) save.classList.toggle('hidden', _nutritionProfileWizardStep !== 3);
+  if (apply) apply.classList.toggle('hidden', _nutritionProfileWizardStep !== 3);
+  if (_nutritionProfileWizardStep === 3) nutritionProfileWizardPreview();
+}
+
+let _nutritionProfileWizardStep = 0;
+let _nutritionProfileWizardRole = 'client';
+
+function nutritionProfileWizardPreview() {
+  const result = nutritionCalculateProfile(nutritionProfileWizardRead());
+  const root = document.getElementById('nutrition-profile-result');
+  const hint = document.getElementById('nutrition-profile-goal-hint');
+  const profile = nutritionProfileWizardRead();
+  if (hint) {
+    hint.textContent = profile.goalType === 'fatLoss' || profile.goalType === 'muscleGain'
+      ? `Rythme demandé : ${profile.targetWeeks ? nutritionFormat(profile.goalChangeKg / profile.targetWeeks) : '—'} kg/semaine. Repère estimatif : ${result?.weeklyRatePercent ? nutritionFormat(result.weeklyRatePercent) : '—'} % du poids par semaine.`
+      : 'Pour le maintien ou la performance, la cible de départ est proche du maintien estimé.';
+  }
+  if (!root) return;
+  if (!result) {
+    root.innerHTML = '<p class="nutrition-profile-error">Complète les étapes précédentes pour afficher l’estimation.</p>';
+    return;
+  }
+  const crossCheck = result.method === 'mcdonald'
+    ? `Comparaison Mifflin–St Jeor : ${profile.sexForEquation === 'unspecified'
+      ? `${nutritionFormat(result.mifflinRange.low)}–${nutritionFormat(result.mifflinRange.high)} kcal/j (fourchette)`
+      : `environ ${nutritionFormat(result.mifflinKcal)} kcal/j`}`
+    : `Comparaison McDonald : ${nutritionFormat(result.mcdonaldRange.low)}–${nutritionFormat(result.mcdonaldRange.high)} kcal/j (14–16 kcal/lb)`;
+  root.innerHTML = `<div class="nutrition-profile-result-card">
+    <div class="nutrition-profile-result-maintenance"><span>Maintien estimé</span><strong>${nutritionFormat(result.maintenanceKcal)} <small>kcal/j</small></strong><small>${h(result.methodLabel)}</small></div>
+    <div class="nutrition-profile-result-check">${h(crossCheck)}</div>
+    ${result.targets ? `<div class="nutrition-profile-result-target"><span>Repère de départ proposé</span><strong>${nutritionFormat(result.targets.kcal)} kcal/j</strong>
+      <div>Protéines ${nutritionFormat(result.targets.protein)} g · Glucides ${nutritionFormat(result.targets.carbs)} g · Lipides ${nutritionFormat(result.targets.fat)} g</div></div>` : '<p class="nutrition-profile-error">Aucune cible calorique automatique pour les moins de 18 ans.</p>'}
+    <p class="nutrition-profile-feasibility is-${h(result.feasibility)}">${h(result.goalAssessment)}</p>
+    ${result.weeklyRatePercent ? `<p class="nutrition-profile-result-check">Évolution visée : ${nutritionFormat(result.targetWeightKg)} kg dans ${profile.targetWeeks} semaines · environ ${nutritionFormat(result.weeklyRatePercent)} % du poids par semaine. Le calcul à 7 700 kcal/kg est un repère linéaire et ne prédit pas exactement la perte réelle.</p>` : ''}
+  </div>`;
+}
+
+function nutritionProfileWizardNext() {
+  const error = nutritionProfileWizardValidate(_nutritionProfileWizardStep);
+  const status = document.getElementById('nutrition-profile-error');
+  if (status) status.textContent = error;
+  if (error) return;
+  nutritionProfileWizardSetStep(_nutritionProfileWizardStep + 1);
+}
+
+function nutritionProfileWizardBack() {
+  nutritionProfileWizardSetStep(_nutritionProfileWizardStep - 1);
+}
+
+function nutritionOpenProfileWizard(role = 'client') {
+  const clientId = nutritionClientId();
+  if (!clientId) {
+    toast('Profil client indisponible.', 'w');
+    return;
+  }
+  _nutritionProfileWizardRole = role === 'coach' && currentUser?.isCoach ? 'coach' : 'client';
+  const modal = document.createElement('div');
+  modal.id = 'nutrition-profile-wizard';
+  modal.className = 'nutrition-profile-wizard';
+  modal.innerHTML = nutritionProfileWizardMarkup(nutritionProfileSeed(), _nutritionProfileWizardRole);
+  modal.addEventListener('click', event => {
+    if (event.target.closest('[data-profile-close]')) nutritionCloseProfileWizard();
+  });
+  modal.addEventListener('keydown', event => {
+    if (event.key === 'Escape') nutritionCloseProfileWizard();
+  });
+  document.body.appendChild(modal);
+  document.body.classList.add('nutrition-profile-open');
+  document.getElementById('nutrition-profile-next')?.addEventListener('click', nutritionProfileWizardNext);
+  document.getElementById('nutrition-profile-back')?.addEventListener('click', nutritionProfileWizardBack);
+  document.getElementById('nutrition-profile-save')?.addEventListener('click', nutritionSaveProfileWizard);
+  document.getElementById('nutrition-profile-apply')?.addEventListener('click', nutritionProfileWizardApplyToCoach);
+  modal.querySelectorAll('input,select').forEach(input => {
+    input.addEventListener('input', nutritionProfileWizardPreview);
+    input.addEventListener('change', nutritionProfileWizardPreview);
+  });
+  _nutritionProfileWizardStep = 0;
+  nutritionProfileWizardSetStep(0);
+  modal.querySelector('.nutrition-profile-close')?.focus();
+}
+
+function nutritionCloseProfileWizard() {
+  document.getElementById('nutrition-profile-wizard')?.remove();
+  document.body.classList.remove('nutrition-profile-open');
+}
+
+async function nutritionSaveProfileWizard() {
+  const error = [0,1,2].map(nutritionProfileWizardValidate).find(Boolean);
+  const status = document.getElementById('nutrition-profile-error');
+  if (!document.getElementById('nutrition-profile-consent')?.checked) {
+    if (status) status.textContent = _nutritionProfileWizardRole === 'coach'
+      ? 'Confirme que le client a été informé avant d’enregistrer ces données.'
+      : 'Confirme le partage de ces informations avec ton coach.';
+    return;
+  }
+  if (status) status.textContent = error || '';
+  if (error) {
+    nutritionProfileWizardSetStep(error.includes('âge') || error.includes('taille') || error.includes('poids') ? 0 : 2);
+    return;
+  }
+  const clientId = nutritionClientId();
+  const data = nutritionProfileWizardRead();
+  const estimate = nutritionCalculateProfile(data);
+  const updatedAt = new Date().toISOString();
+  const actorId = nutritionActorId();
+  const saved = {
+    ...data,
+    estimate,
+    schemaVersion: 1,
+    updatedAt,
+    ...(actorId ? { updatedBy: actorId } : {})
+  };
+  const persisted = {
+    ...data,
+    schemaVersion: 1,
+    updatedAt,
+    ...(actorId ? { updatedBy: actorId } : {})
+  };
+  try {
+    await window.fdb.setDoc(window.fdb.doc(window.db, 'apps', APP_ID, 'clients', clientId, 'data', 'nutritionProfile'), persisted);
+    _nutritionProfile = saved;
+    _nutritionProfileClientId = clientId;
+    const clientPanel = document.getElementById('nutrition-profile-entry');
+    if (clientPanel) clientPanel.innerHTML = nutritionClientProfileButtonMarkup(saved);
+    const coachPanel = document.getElementById('coach-nutrition-profile-entry');
+    if (coachPanel) coachPanel.innerHTML = nutritionProfileButtonMarkup('coach', saved);
+    nutritionCloseProfileWizard();
+    if (!currentUser?.isCoach) renderNutritionMobileDashboard(_clientNutritionEntries, _nutritionTargets);
+    toast(estimate?.targets ? 'Profil enregistré. Les objectifs du coach restent prioritaires.' : 'Profil enregistré; fais valider les repères par le coach.', 's');
+  } catch (saveError) {
+    console.error('Enregistrement du profil nutritionnel impossible', saveError);
+    if (status) status.textContent = 'Enregistrement impossible. Vérifie la connexion et les règles Firestore.';
+  }
+}
+
+function nutritionProfileWizardApplyToCoach() {
+  if (!currentUser?.isCoach) return;
+  if (!document.getElementById('nutrition-profile-consent')?.checked) {
+    const status = document.getElementById('nutrition-profile-error');
+    if (status) status.textContent = 'Confirme que le client a été informé avant d’appliquer ces repères.';
+    return;
+  }
+  const profile = nutritionProfileWizardRead();
+  const estimate = nutritionCalculateProfile(profile);
+  if (!estimate?.targets) {
+    const status = document.getElementById('nutrition-profile-error');
+    if (status) status.textContent = estimate ? estimate.goalAssessment : 'Complète un profil valide avant l’application.';
+    return;
+  }
+  const goalMap = { maintenance: 'performance', fitness: 'fitness', performance: 'performance', fatLoss: 'fatLoss', muscleGain: 'muscleGain' };
+  const set = (id, value) => { const node = document.getElementById(id); if (node) node.value = value; };
+  set('coach-nutrition-goal', goalMap[profile.goalType] || 'performance');
+  set('coach-nutrition-weight', profile.weightKg);
+  set('coach-nutrition-neat', profile.activity.neatLevel);
+  set('coach-nutrition-steps', profile.activity.stepsPerDay);
+  set('coach-nutrition-sport-hours', profile.activity.sportHoursPerWeek);
+  set('coach-nutrition-sport-met', profile.activity.sportMet);
+  Object.entries(estimate.targets).forEach(([key, value]) => set(`coach-nutrition-target-${key}`, value));
+  const note = document.getElementById('coach-nutrition-estimate-note');
+  if (note) note.textContent = `Appliqué depuis le questionnaire · ${estimate.methodLabel}. Relis puis enregistre les objectifs du plan.`;
+  nutritionCloseProfileWizard();
 }
 
 function nutritionApplyEstimate() {
@@ -2681,7 +3448,7 @@ function nutritionApplyEstimate() {
     if (input) input.value = value;
   });
   const note = document.getElementById('coach-nutrition-estimate-note');
-  if (note) note.textContent = `Proposition indicative · ${estimate.method}. Les pas aident à choisir le NEAT; le sport est estimé séparément. À ajuster avec le suivi du client.`;
+  if (note) note.textContent = `Proposition indicative · ${estimate.method}. Vérifie le résultat avec le questionnaire et les tendances du client.`;
 }
 
 function nutritionAddCustomGoalRow(goal = {}) {
@@ -2773,6 +3540,7 @@ function renderCoachNutrition() {
     </header>
     <section style="padding:1rem;background:var(--surface);border:1px solid var(--border);border-radius:.8rem;margin-bottom:1rem">
       <h5 style="font-family:'Barlow Condensed',sans-serif;font-size:1rem;font-weight:900;text-transform:uppercase;margin-bottom:.65rem">Définir le cadre nutritionnel</h5>
+      <div id="coach-nutrition-profile-entry">${nutritionProfileButtonMarkup('coach', _nutritionProfileClientId === currentClient.id ? _nutritionProfile : {})}</div>
       ${nutritionCoachEntryModesMarkup(_nutritionTargets)}
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.65rem">
         <label style="font-size:.62rem;color:var(--muted)">Objectif
@@ -2813,7 +3581,7 @@ function renderCoachNutrition() {
         <p>Les pas servent de repère pour choisir le NEAT et ne sont pas ajoutés une deuxième fois. Le sport est estimé séparément à partir des heures et de l’intensité.</p>
       </section>
       <button type="button" class="btn btn-ghost btn-sm" onclick="nutritionApplyEstimate()" style="margin-top:.65rem">Calculer une proposition macros & calories</button>
-      <p id="coach-nutrition-estimate-note" style="font-size:.61rem;color:var(--muted);margin-top:.35rem">La proposition utilise Mifflin–St Jeor si âge, taille et genre sont renseignés, puis le NEAT et le sport estimé. Sinon, le calcul repose sur le poids. Estimation indicative à ajuster selon le suivi.</p>
+      <p id="coach-nutrition-estimate-note" style="font-size:.61rem;color:var(--muted);margin-top:.35rem">Le questionnaire partagé fournit la méthode, le maintien, une comparaison et le délai estimé. Le calcul reste une approximation à ajuster selon les tendances; un profil incomplet n’est pas remplacé par une formule hasardeuse.</p>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:.6rem;margin-top:.75rem">
         <label style="font-size:.62rem;color:var(--muted)">Calories (kcal)<input id="coach-nutrition-target-kcal" class="inp" type="number" min="0" max="20000" step="10" style="margin-top:.25rem"></label>
         <label style="font-size:.62rem;color:var(--muted)">Protéines (g)<input id="coach-nutrition-target-protein" class="inp" type="number" min="0" max="1000" step="1" style="margin-top:.25rem"></label>
@@ -3047,7 +3815,9 @@ async function loadCoachNutritionEntries() {
   const clientId = currentClient?.id;
   if (!currentUser?.isCoach || !clientId) return;
   try {
-    const [targets, plan] = await Promise.all([nutritionFetchTargets(clientId), nutritionFetchPlan(clientId)]);
+    const [targets, plan, profile] = await Promise.all([
+      nutritionFetchTargets(clientId), nutritionFetchPlan(clientId), nutritionFetchProfile(clientId)
+    ]);
     const planStart = plan.startDate || nutritionLocalDate();
     const planEnd = nutritionPlanDate(planStart, Math.max(0, Math.min(52, Number(plan.weeks) || 8) * 7 - 1));
     const reportStart = [planStart, nutritionPlanDate(nutritionLocalDate(), -90)].sort()[0];
@@ -3072,6 +3842,8 @@ async function loadCoachNutritionEntries() {
     _coachNutritionEntries = entries;
     _nutritionCoachReports = reports;
     _nutritionTargets = targets;
+    _nutritionProfile = profile;
+    _nutritionProfileClientId = clientId;
     _coachNutritionPlan = plan;
     _coachNutritionPlanClientId = clientId;
     if (planNeedsRender) {
@@ -3083,6 +3855,8 @@ async function loadCoachNutritionEntries() {
       const input = document.getElementById(`coach-nutrition-target-${key}`);
       if (input && document.activeElement !== input) input.value = targets[key] || '';
     });
+    const profilePanel = document.getElementById('coach-nutrition-profile-entry');
+    if (profilePanel) profilePanel.innerHTML = nutritionProfileButtonMarkup('coach', profile);
     nutritionRenderCoachWeek(entries, targets, plan.startDate ? plan : { ...plan, startDate: nutritionLocalDate() });
     nutritionRenderCoachReports();
   } catch (error) {
