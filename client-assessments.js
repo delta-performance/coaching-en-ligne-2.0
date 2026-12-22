@@ -60,6 +60,7 @@ let _clientAssessmentCoachOpenId = null;
 let _clientPendingWellnessStart = null;
 let _clientWellnessSelectedZones = [];
 let _clientWellnessSaving = false;
+let _clientWellnessFormOpen = false;
 
 function clientAssessmentClientId() {
   if (currentUser?.isCoach && window._clientAppPreviewMode) return currentClient?.id || null;
@@ -149,7 +150,10 @@ function clientWellnessFormMarkup(readOnly) {
   </div>`;
   return `<section class="client-assessment-panel client-wellness-form">
     <header><span class="mobile-eyebrow">POINT À TOUT MOMENT</span><h3>Comment tu te sens aujourd’hui ?</h3>
-      <p>Fais ton point quand tu veux, pas seulement avant une séance. C’est facultatif et partagé avec ton coach après confirmation.</p></header>
+      <p>Tu choisis quand lancer ton point, sans attendre une demande du coach. Il sera partagé après ta confirmation.</p>
+      <button id="client-wellness-start" class="btn btn-primary" type="button" aria-expanded="${_clientWellnessFormOpen}"
+        aria-controls="client-wellness-form-content" onclick="clientAssessmentToggleWellnessForm()">${_clientWellnessFormOpen ? 'Replier mon wellness' : 'Faire mon point wellness'}</button></header>
+    <div id="client-wellness-form-content" class="${_clientWellnessFormOpen ? '' : 'hidden'}">
     <form class="client-wellness-entry-form" onsubmit="event.preventDefault();clientAssessmentSubmitWellness()">
       <div class="client-wellness-ratings">${scaleMarkup}</div>
       <fieldset class="client-wellness-pain-field">
@@ -174,7 +178,21 @@ function clientWellnessFormMarkup(readOnly) {
       </div>
       <p class="client-assessment-privacy">Ces repères ne sont pas un diagnostic médical. En cas de douleur importante ou persistante, demande conseil à un professionnel de santé.</p>
     </form>
+    </div>
   </section>`;
+}
+
+function clientAssessmentToggleWellnessForm() {
+  if (currentUser?.isCoach) return;
+  _clientWellnessFormOpen = !_clientWellnessFormOpen;
+  const content = document.getElementById('client-wellness-form-content');
+  const button = document.getElementById('client-wellness-start');
+  content?.classList.toggle('hidden', !_clientWellnessFormOpen);
+  if (button) {
+    button.setAttribute('aria-expanded', String(_clientWellnessFormOpen));
+    button.textContent = _clientWellnessFormOpen ? 'Replier mon wellness' : 'Faire mon point wellness';
+  }
+  if (_clientWellnessFormOpen) clientAssessmentUpdatePainSummary();
 }
 
 function clientAssessmentTogglePainZone(zone) {
@@ -275,6 +293,7 @@ async function clientAssessmentSubmitWellness() {
       await window.fdb.setDoc(ref, { entries: [...entries, entry].slice(-200), updatedAt: createdAt });
     }
     _clientWellnessSelectedZones = [];
+    _clientWellnessFormOpen = false;
     toast('Ton point wellness a été partagé avec ton coach.', 's');
     await renderClientPhysicalTests();
   } catch (error) {

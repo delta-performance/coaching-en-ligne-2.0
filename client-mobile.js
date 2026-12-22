@@ -1993,69 +1993,8 @@ function nutritionSetMobileDate(value) {
 function nutritionSelectMobileMeal(meal) {
   const select = document.getElementById('nutrition-meal');
   if (select) select.value = meal;
-  nutritionOpenCaptureSheet(meal);
-}
-
-function nutritionOpenCaptureSheet(meal = 'snack') {
-  const sheet = document.getElementById('nutrition-capture-sheet');
-  const select = document.getElementById('nutrition-meal');
-  if (!sheet) return;
-  window._nutritionCaptureOpener = document.activeElement;
-  if (select) select.value = meal;
-  sheet.dataset.meal = meal;
-  const label = NUTRITION_MEALS.find(([key]) => key === meal)?.[1] || 'Repas';
-  const title = sheet.querySelector('[data-capture-title]');
-  if (title) title.textContent = `Ajouter · ${label}`;
-  sheet.classList.remove('hidden');
-  sheet.setAttribute('aria-hidden', 'false');
-  document.body.classList.add('nutrition-capture-open');
-  sheet.querySelector('.nutrition-capture-close')?.focus();
-}
-
-function nutritionCloseCaptureSheet() {
-  const sheet = document.getElementById('nutrition-capture-sheet');
-  if (!sheet) return;
-  sheet.classList.add('hidden');
-  sheet.setAttribute('aria-hidden', 'true');
-  document.body.classList.remove('nutrition-capture-open');
-  const opener = window._nutritionCaptureOpener;
-  window._nutritionCaptureOpener = null;
-  if (opener?.isConnected && typeof opener.focus === 'function') opener.focus({ preventScroll: true });
-}
-
-function nutritionSelectCaptureMode(mode) {
-  const sheet = document.getElementById('nutrition-capture-sheet');
-  const meal = sheet?.dataset.meal || 'snack';
-  const select = document.getElementById('nutrition-meal');
-  if (select) select.value = meal;
-  nutritionCloseCaptureSheet();
-
-  if (mode === 'manual') {
-    const details = document.getElementById('nutrition-capture-details');
-    if (details) details.open = true;
-    details?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    document.getElementById('nutrition-food')?.focus({ preventScroll: true });
-    return;
-  }
-  if (mode === 'barcode') {
-    const details = document.getElementById('nutrition-capture-details');
-    if (details) details.open = true;
-    if (typeof nutritionStartBarcodeScanner === 'function') nutritionStartBarcodeScanner();
-    return;
-  }
-  if (mode === 'meal-photo') {
-    const details = document.getElementById('nutrition-photo-details');
-    if (details) details.open = true;
-    window._nutritionMobileAutoAnalyzeNextPhoto = true;
-    window.setTimeout(() => { window._nutritionMobileAutoAnalyzeNextPhoto = false; }, 60000);
-    document.getElementById('nutrition-meal-photo')?.click();
-  }
-}
-
-function nutritionAutoAnalyzeMobileMealPhoto() {
-  if (!window._nutritionMobileAutoAnalyzeNextPhoto) return;
-  window._nutritionMobileAutoAnalyzeNextPhoto = false;
-  window.setTimeout(() => nutritionAnalyzeMealPhoto(), 0);
+  const composer = document.getElementById('nutrition-entry-mode-picker');
+  composer?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 function switchNutritionMobileView(view) {
@@ -2118,15 +2057,17 @@ function decorateClientNutrition() {
   const root = document.getElementById('client-nutrition-section');
   const outer = root?.firstElementChild;
   if (!root || !outer || root.dataset.mobileDecorated === 'true') return;
-  const children = [...outer.children];
-  const summary = children[0];
-  const formCard = children[1];
-  const photoCard = children[2];
-  const entriesCard = children[3];
+  const summary = outer.firstElementChild;
+  const modePicker = outer.querySelector('#nutrition-entry-mode-picker');
+  const mealContext = outer.querySelector('.nutrition-meal-context');
+  const modePanels = [...outer.querySelectorAll('.nutrition-entry-mode-panel')];
+  const drinksCard = outer.querySelector('.nutrition-drinks-card');
+  const entriesCard = outer.querySelector('#nutrition-day-entries')?.parentElement;
   const totals = summary?.querySelector('#nutrition-day-totals');
   const progress = summary?.querySelector('#nutrition-day-progress');
   const plan = summary?.querySelector('#nutrition-client-plan');
-  if (!summary || !formCard || !photoCard || !entriesCard || !totals || !progress || !plan) return;
+  if (!summary || !modePicker || !mealContext || !modePanels.length || !drinksCard ||
+      !entriesCard || !totals || !progress || !plan) return;
   root.dataset.mobileDecorated = 'true';
   outer.classList.add('nutrition-mobile-shell');
 
@@ -2145,6 +2086,9 @@ function decorateClientNutrition() {
   meals.id = 'nutrition-mobile-meals';
   const score = document.createElement('div');
   score.id = 'nutrition-mobile-score';
+  const quickActions = document.createElement('div');
+  quickActions.className = 'nutrition-entry-shortcuts';
+  quickActions.innerHTML = `<span>AJOUT RAPIDE</span><button type="button" onclick="document.getElementById('nutrition-drinks-card')?.scrollIntoView({behavior:'smooth',block:'center'})">Ajouter une boisson ↓</button>`;
   const nav = document.createElement('div');
   nav.className = 'nutrition-mobile-subnav';
   nav.setAttribute('role', 'tablist');
@@ -2153,6 +2097,7 @@ function decorateClientNutrition() {
   ].map(([key, label], index) => `<button type="button" role="tab" data-nutrition-mobile-tab="${key}" aria-current="${index === 0 ? 'page' : 'false'}" onclick="switchNutritionMobileView('${key}')">${label}</button>`).join('');
 
   const dayView = document.createElement('section');
+  dayView.className = 'nutrition-mobile-day';
   dayView.dataset.nutritionView = 'day';
   const statsView = document.createElement('section');
   statsView.dataset.nutritionView = 'stats';
@@ -2171,47 +2116,9 @@ function decorateClientNutrition() {
   progressView.appendChild(progress);
   recipesView.appendChild(plan);
 
-  const captureDetails = document.createElement('details');
-  captureDetails.id = 'nutrition-capture-details';
-  captureDetails.className = 'nutrition-mobile-details';
-  captureDetails.innerHTML = '<summary>+ Ajouter un aliment</summary>';
-  captureDetails.appendChild(formCard);
-  const photoDetails = document.createElement('details');
-  photoDetails.id = 'nutrition-photo-details';
-  photoDetails.className = 'nutrition-mobile-details';
-  photoDetails.innerHTML = '<summary>Photo du repas · analyse sur cet appareil</summary>';
-  photoDetails.appendChild(photoCard);
   entriesCard.classList.add('nutrition-logged-meals');
-  dayView.append(summary, meals, score, entriesCard, captureDetails, photoDetails);
-  const captureSheet = document.createElement('div');
-  captureSheet.id = 'nutrition-capture-sheet';
-  captureSheet.className = 'nutrition-capture-sheet hidden';
-  captureSheet.setAttribute('role', 'dialog');
-  captureSheet.setAttribute('aria-modal', 'true');
-  captureSheet.setAttribute('aria-hidden', 'true');
-  captureSheet.setAttribute('aria-labelledby', 'nutrition-capture-title');
-  captureSheet.setAttribute('onclick', 'if(event.target===this)nutritionCloseCaptureSheet()');
-  captureSheet.addEventListener('keydown', event => {
-    if (event.key === 'Escape') nutritionCloseCaptureSheet();
-  });
-  captureSheet.innerHTML = `<div class="nutrition-capture-panel">
-    <div class="nutrition-capture-grabber" aria-hidden="true"></div>
-    <header class="nutrition-capture-heading">
-      <div><span class="mobile-eyebrow">AJOUT RAPIDE</span><h2 id="nutrition-capture-title" data-capture-title>Ajouter un repas</h2><p>Choisis une capture. Tu vérifieras les informations avant l’enregistrement.</p></div>
-      <button type="button" class="nutrition-capture-close" aria-label="Fermer" onclick="nutritionCloseCaptureSheet()">×</button>
-    </header>
-    <button type="button" class="nutrition-capture-choice" onclick="nutritionSelectCaptureMode('barcode')">
-      <span class="nutrition-capture-choice-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5v14M7 5v14m3-14v14m4-14v14m3-14v14m3-14v14"/></svg></span>
-      <span><strong>Scanner un code-barres</strong><small>Ouvre l’appareil photo pour lire l’étiquette du produit.</small></span><span aria-hidden="true">›</span>
-    </button>
-    <button type="button" class="nutrition-capture-choice" onclick="nutritionSelectCaptureMode('meal-photo')">
-      <span class="nutrition-capture-choice-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7.5h3l1.4-2h7.2l1.4 2h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></span>
-      <span><strong>Photographier mon repas</strong><small>L’analyse reste sur cet appareil. Vérifie les aliments et les portions.</small></span><span aria-hidden="true">›</span>
-    </button>
-    <button type="button" class="nutrition-capture-manual" onclick="nutritionSelectCaptureMode('manual')">Saisie manuelle</button>
-  </div>`;
-  outer.replaceChildren(nav, dayView, statsView, progressView, recipesView, captureSheet);
-  document.getElementById('nutrition-meal-photo')?.addEventListener('change', nutritionAutoAnalyzeMobileMealPhoto);
+  dayView.append(summary, modePicker, quickActions, mealContext, ...modePanels, drinksCard, meals, score, entriesCard);
+  outer.replaceChildren(nav, dayView, statsView, progressView, recipesView);
   renderNutritionMobileDashboard();
 }
 

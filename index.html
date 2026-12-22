@@ -7,7 +7,7 @@
 <link rel="icon" type="image/jpeg" href="Source%20de%20donne%CC%81es/LOGO%20DELTA%202023.jpg?v=523f951e41ee">
 <link rel="manifest" href="manifest.json?v=0c06a06c7f7a">
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=e71ccd590474">
-<link rel="stylesheet" href="client-mobile.css?v=9859ea70ee11">
+<link rel="stylesheet" href="client-mobile.css?v=7f347c74cb71">
 <meta name="theme-color" content="#080c12">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -67,9 +67,10 @@
   right: -0.25rem;
   min-width: 1.25rem;
   height: 1.25rem;
-  background: var(--gold);
-  color: #1a0900;
+  background: var(--brand);
+  color: white;
   border-radius: 50%;
+  border: 2px solid var(--card);
   font-family: 'Barlow Condensed', sans-serif;
   font-size: 0.75rem;
   font-weight: 900;
@@ -77,6 +78,13 @@
   align-items: center;
   justify-content: center;
   padding: 0 0.3rem;
+}
+#ctab-messages .chat-badge {
+  position: static;
+  min-width: 1.1rem;
+  height: 1.1rem;
+  padding: 0 0.25rem;
+  vertical-align: middle;
 }
 .chat-container {
   display: flex;
@@ -2315,7 +2323,7 @@ select.inp option{background:var(--surface);}
 <script src="coach-visu.js?v=21b7f4e54ca2"></script>
 <script src="coach-profiles.js?v=8397ab4d6fc7"></script>
 <script src="coach-extras.js?v=b19388cb54cf"></script>
-<script src="nutrition.js?v=ef24ed767c3d"></script>
+<script src="nutrition.js?v=e10b1b0640e5"></script>
 <script src="coach-database.js?v=4004e82875dd"></script>
 <!-- Modal add base program -->
 <div id="modal-add-baseprogram" class="modal-bg hidden">
@@ -2341,14 +2349,14 @@ select.inp option{background:var(--surface);}
 <script src="coach-baseprograms-editor.js?v=ccd019ddc2cc"></script>
 <script src="coach-baseprograms-visu.js?v=d3f420550949"></script>
 <script src="coach-baseprograms.js?v=515a321287af"></script>
-<script src="chat.js?v=04fa542f6f7b"></script>
+<script src="chat.js?v=2e59a0f7b8c4"></script>
 <script src="tunnel-config.js?v=6fe7d5e55678"></script>
 <script src="quiz-default.js?v=11321a809427"></script>
 <script src="quiz-editor.js?v=342d46c6c86c"></script>
 <script src="crm.js?v=bdf015a59f1a"></script>
 <script src="transfer.js?v=cc62bccc0c89"></script>
 <script src="client-data.js?v=80415ea9159b"></script>
-<script src="client-assessments.js?v=4621a775d421"></script>
+<script src="client-assessments.js?v=5740087cbbf3"></script>
 <script src="tests-catalog.js?v=78001fe212bd"></script>
 <script src="client-tests-module.js?v=ff033050babc"></script>
 
@@ -2368,6 +2376,6 @@ select.inp option{background:var(--surface);}
 </div>
 
 <script src="pwa.js?v=ecd794cc9afa"></script>
-<script src="client-mobile.js?v=b4214d5d4306"></script>
+<script src="client-mobile.js?v=3edb00ecd5c5"></script>
 </body>
 </html>

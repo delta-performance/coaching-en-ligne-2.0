@@ -9,6 +9,9 @@ let unreadCountClient = 0;
 let unreadCountCoach = 0;
 let currentChatClientId = null;
 let chatTemplates = [];
+let chatMessageMenu = null;
+let chatMessageMenuDismissHandler = null;
+let chatMessageMenuKeyHandler = null;
 
 // ── INITIALISATION ─────────────────────────────────────────
 
@@ -285,6 +288,7 @@ async function loadCoachChat(clientId) {
     
     // Mettre à jour le titre du chat
     updateChatTitle(unreadCount);
+    updateCoachChatBadge(unreadCount);
     
     // Rendre les messages
     renderCoachChat();
@@ -369,14 +373,89 @@ function canDeleteChatMessage(message) {
   return message.sender === ownSender && !message.read;
 }
 
-function renderChatDeleteButton(message) {
-  if (!canDeleteChatMessage(message)) return '';
-  return `<button type="button" data-chat-delete="${h(message.id)}" style="margin-top:.35rem;padding:0;border:0;background:none;color:var(--danger);font-size:.7rem;cursor:pointer">Supprimer</button>`;
+function closeChatMessageMenu() {
+  chatMessageMenu?.remove();
+  chatMessageMenu = null;
+  if (chatMessageMenuDismissHandler) {
+    document.removeEventListener('pointerdown', chatMessageMenuDismissHandler);
+    chatMessageMenuDismissHandler = null;
+  }
+  if (chatMessageMenuKeyHandler) {
+    document.removeEventListener('keydown', chatMessageMenuKeyHandler);
+    chatMessageMenuKeyHandler = null;
+  }
 }
 
-function bindChatDeleteButtons(container) {
-  container.querySelectorAll('[data-chat-delete]').forEach(button => {
-    button.addEventListener('click', () => deleteChatMessage(button.dataset.chatDelete));
+function showChatMessageMenu(messageId, x, y) {
+  const message = chatMessages.find(item => item.id === messageId);
+  if (!message || !canDeleteChatMessage(message)) return;
+
+  closeChatMessageMenu();
+  const menuWidth = 190;
+  const menuHeight = 54;
+  const left = Math.max(8, Math.min(Number(x) || 0, window.innerWidth - menuWidth - 8));
+  const top = Math.max(8, Math.min(Number(y) || 0, window.innerHeight - menuHeight - 8));
+  const menu = document.createElement('div');
+  menu.setAttribute('role', 'menu');
+  menu.setAttribute('aria-label', 'Actions du message');
+  menu.style.cssText = `position:fixed;z-index:10001;left:${left}px;top:${top}px;min-width:${menuWidth}px;padding:.35rem;background:var(--card);border:1px solid var(--border);border-radius:.75rem;box-shadow:0 12px 32px rgba(0,0,0,.35)`;
+  menu.innerHTML = `<button type="button" role="menuitem" style="width:100%;min-height:44px;padding:.65rem .8rem;border:0;border-radius:.5rem;background:transparent;color:var(--danger);font:800 .8rem 'Barlow',sans-serif;text-align:left;cursor:pointer">Supprimer le message</button>`;
+  menu.querySelector('button').addEventListener('click', () => {
+    closeChatMessageMenu();
+    deleteChatMessage(messageId);
+  });
+  document.body.appendChild(menu);
+  chatMessageMenu = menu;
+  chatMessageMenuDismissHandler = event => {
+    if (chatMessageMenu && !chatMessageMenu.contains(event.target)) closeChatMessageMenu();
+  };
+  chatMessageMenuKeyHandler = event => {
+    if (event.key === 'Escape') closeChatMessageMenu();
+  };
+  document.addEventListener('pointerdown', chatMessageMenuDismissHandler);
+  document.addEventListener('keydown', chatMessageMenuKeyHandler);
+  menu.querySelector('button').focus();
+}
+
+function bindChatMessageInteractions(container) {
+  container.querySelectorAll('[data-chat-message-id]').forEach(row => {
+    row.addEventListener('contextmenu', event => {
+      event.preventDefault();
+      showChatMessageMenu(row.dataset.chatMessageId, event.clientX, event.clientY);
+    });
+
+    let pressTimer = null;
+    let startX = 0;
+    let startY = 0;
+    let longPressTriggered = false;
+    const cancelLongPress = () => {
+      if (pressTimer) clearTimeout(pressTimer);
+      pressTimer = null;
+    };
+
+    row.addEventListener('pointerdown', event => {
+      if (!['touch', 'pen'].includes(event.pointerType) || !canDeleteChatMessage(
+        chatMessages.find(item => item.id === row.dataset.chatMessageId) || {}
+      )) return;
+      startX = event.clientX;
+      startY = event.clientY;
+      longPressTriggered = false;
+      pressTimer = setTimeout(() => {
+        longPressTriggered = true;
+        showChatMessageMenu(row.dataset.chatMessageId, startX, startY);
+      }, 600);
+    });
+    row.addEventListener('pointermove', event => {
+      if (Math.abs(event.clientX - startX) > 10 || Math.abs(event.clientY - startY) > 10) cancelLongPress();
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(type => row.addEventListener(type, cancelLongPress));
+    row.addEventListener('click', event => {
+      if (longPressTriggered) {
+        event.preventDefault();
+        event.stopPropagation();
+        longPressTriggered = false;
+      }
+    }, true);
   });
 }
 
@@ -452,14 +531,20 @@ function renderClientChat() {
           ${showName ? `<div class="chat-sender-name">${h(msg.senderName || 'Coach')}</div>` : ''}
           <div class="chat-text">${h(msg.text)}</div>
           <div class="chat-time">${msgTime} ${isClient && msg.read ? '✓✓' : ''}</div>
-          ${renderChatDeleteButton(msg)}
         </div>
       </div>
     `;
   });
   
   container.innerHTML = html;
-  bindChatDeleteButtons(container);
+  container.querySelectorAll('.chat-message-row').forEach((row, index) => {
+    const message = chatMessages[index];
+    if (message && canDeleteChatMessage(message)) {
+      row.dataset.chatMessageId = message.id;
+      row.title = 'Clic droit ou appui long pour supprimer ce message';
+    }
+  });
+  bindChatMessageInteractions(container);
   
   // Scroll to bottom
   container.scrollTop = container.scrollHeight;
@@ -549,14 +634,20 @@ function renderCoachChat() {
           ${showName ? `<div class="chat-sender-name">${h(msg.senderName || 'Client')}</div>` : ''}
           <div class="chat-text">${h(msg.text)}</div>
           <div class="chat-time">${msgTime} ${isCoach && msg.read ? '✓✓' : ''}</div>
-          ${renderChatDeleteButton(msg)}
         </div>
       </div>
     `;
   });
   
   container.innerHTML = html;
-  bindChatDeleteButtons(container);
+  container.querySelectorAll('.chat-message-row').forEach((row, index) => {
+    const message = chatMessages[index];
+    if (message && canDeleteChatMessage(message)) {
+      row.dataset.chatMessageId = message.id;
+      row.title = 'Clic droit ou appui long pour supprimer ce message';
+    }
+  });
+  bindChatMessageInteractions(container);
   
   // Scroll to bottom
   container.scrollTop = container.scrollHeight;
@@ -851,6 +942,7 @@ function updateGlobalChatBadge() {
   if (badge) {
     badge.textContent = totalUnread;
     badge.style.display = totalUnread > 0 ? 'inline-flex' : 'none';
+    badge.setAttribute('aria-label', `${totalUnread} message(s) non lu(s)`);
   }
   
   // Also update the Messages tab text
@@ -861,7 +953,20 @@ function updateGlobalChatBadge() {
     tabBtn.classList.remove('has-unread');
   }
 
+  updateCoachChatBadge(currentChatClientId ? clientsUnreadCounts[currentChatClientId] || 0 : 0);
   window.deltaDesktopNotifications?.setBadgeCount(totalUnread);
+}
+
+function updateCoachChatBadge(unreadCount) {
+  unreadCountCoach = Math.max(0, Number(unreadCount) || 0);
+  const badge = document.getElementById('chat-badge-coach');
+  const button = document.getElementById('btn-chat-coach');
+  if (badge) {
+    badge.textContent = unreadCountCoach;
+    badge.style.display = unreadCountCoach > 0 ? 'inline-flex' : 'none';
+    badge.setAttribute('aria-label', `${unreadCountCoach} message(s) non lu(s)`);
+  }
+  if (button) button.classList.toggle('has-unread', unreadCountCoach > 0);
 }
 
 function notifyIncomingChatMessage(client, message) {

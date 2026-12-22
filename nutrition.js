@@ -15,6 +15,8 @@ let _nutritionFoodSearchIndex = -1;
 let _nutritionFoodSearchRequest = 0;
 let _nutritionMealDraftItems = [];
 let _nutritionPlateDraft = [];
+let _nutritionPlateDrag = null;
+let _nutritionPlateSuppressClick = false;
 let _nutritionCoachReports = [];
 let _nutritionClientPreference = {};
 let _nutritionSegmenter = null;
@@ -27,6 +29,7 @@ let _nutritionBarcodeLoopBusy = false;
 let _nutritionBarcodeLastScanAt = 0;
 let _nutritionBarcodeNativeFailures = 0;
 let _nutritionMealPhotoUrl = '';
+let _nutritionSpeechRecognition = null;
 window._nutritionPhotoSuggestions = [];
 
 const NUTRITION_SEGMENTER_SIZE = 513;
@@ -448,30 +451,44 @@ function renderClientNutrition() {
     </section>
 
     <section id="nutrition-mode-plate" class="card nutrition-entry-mode-panel hidden" style="padding:1.25rem">
-      <span class="mobile-eyebrow">MODE ASSIETTE</span>
-      <h4>Compose toutes les portions de ton assiette</h4>
-      <p class="nutrition-mode-copy">Ajoute chaque partie de l’assiette. Pain, chips, sauces et autres extras pris à côté doivent aussi être ajoutés ici.</p>
-      <div class="nutrition-plate-controls">
-        <label>Famille<select id="nutrition-plate-category" class="inp"><option value="vegetables">Légumes</option><option value="protein">Sources de protéines</option><option value="legumes">Légumineuses</option><option value="carbs">Féculents / glucides</option><option value="extras">À côté · pain, chips, sauce…</option></select></label>
-        <label>Exemple ou aliment<input id="nutrition-plate-food" class="inp" maxlength="100" list="nutrition-plate-examples" placeholder="Ex. tomates, poulet, pâtes"></label>
-        <datalist id="nutrition-plate-examples"><option value="Salade / crudités"><option value="Légumes cuits"><option value="Poulet"><option value="Boeuf"><option value="Poisson"><option value="Oeufs"><option value="Lentilles"><option value="Pois chiches"><option value="Riz"><option value="Pâtes"><option value="Pommes de terre"><option value="Pain"><option value="Chips"><option value="Sauce"></datalist>
-        <label>Portion<select id="nutrition-plate-portion" class="inp"><option value="0.5">Petite · 1/2</option><option value="1" selected>Moyenne · 1</option><option value="1.5">Grande · 1 1/2</option><option value="2">Très grande · 2</option></select></label>
-        <button class="btn btn-ghost btn-sm" type="button" onclick="nutritionAddPlatePortion()">Ajouter à l’assiette</button>
+      <span class="mobile-eyebrow">MODE ASSIETTE · TOUCHER OU GLISSER</span>
+      <h4>Compose ton assiette</h4>
+      <p class="nutrition-mode-copy">Fais glisser les aliments dans l’assiette, ou touche-les pour les ajouter. Déplace les portions dans le cercle; ajuste les quantités et les détails juste en dessous.</p>
+      <div class="nutrition-plate-builder">
+        <div id="nutrition-plate-surface" class="nutrition-plate-surface" role="group" aria-label="Assiette à composer"></div>
+        <div class="nutrition-plate-palette" aria-label="Aliments à ajouter"></div>
+        <section class="nutrition-plate-adjustments" aria-labelledby="nutrition-plate-adjustments-title">
+          <header><div><span class="mobile-eyebrow">AJUSTEMENTS</span><h5 id="nutrition-plate-adjustments-title">Portions dans l’assiette</h5></div>
+            <span id="nutrition-plate-count" class="nutrition-plate-count">0 portion</span></header>
+          <div id="nutrition-plate-draft" class="nutrition-plate-draft"></div>
+        </section>
+        <details class="nutrition-plate-custom">
+          <summary>Ajouter un aliment ou un extra personnalisé</summary>
+          <div class="nutrition-plate-controls">
+            <label>Famille<select id="nutrition-plate-category" class="inp"><option value="vegetables">Légumes</option><option value="protein">Sources de protéines</option><option value="legumes">Légumineuses</option><option value="carbs">Féculents / glucides</option><option value="extras">À côté · pain, chips, sauce…</option></select></label>
+            <label>Aliment<input id="nutrition-plate-food" class="inp" maxlength="100" placeholder="Ex. courgettes, steak, semoule"></label>
+            <label>Portion<select id="nutrition-plate-portion" class="inp"><option value="0.5">Petite · 1/2</option><option value="1" selected>Moyenne · 1</option><option value="1.5">Grande · 1 1/2</option><option value="2">Très grande · 2</option></select></label>
+            <button class="btn btn-ghost btn-sm" type="button" onclick="nutritionAddPlatePortion()">Ajouter</button>
+          </div>
+        </details>
+        <label class="nutrition-plate-description">Description et détails (facultatif)
+          <textarea id="nutrition-plate-notes" class="inp" rows="3" maxlength="500" placeholder="Ex. légumes grillés, sauce à part, pain pris en plus…"></textarea>
+        </label>
       </div>
-      <div id="nutrition-plate-draft" class="nutrition-plate-draft"></div>
       <button id="nutrition-save-plate-button" class="btn btn-primary btn-sm" type="button" onclick="nutritionSubmitPlateReport()" disabled>Envoyer la composition au coach</button>
       <div id="nutrition-plate-report-status" class="nutrition-report-status" role="status" aria-live="polite"></div>
     </section>
 
-    <section class="card nutrition-drinks-card" style="padding:1rem">
+    <section id="nutrition-drinks-card" class="card nutrition-drinks-card" style="padding:1rem">
       <div><span class="mobile-eyebrow">AUSSI DANS CE REPAS</span><h4>Qu’est-ce que tu as bu ?</h4></div>
       <div class="nutrition-drink-controls">
-        <label>Boisson<select id="nutrition-drink-type" class="inp">${NUTRITION_DRINKS.map(([id,label]) => `<option value="${id}">${label}</option>`).join('')}</select></label>
-        <label>Verres<input id="nutrition-drink-count" class="inp" type="number" min="1" max="20" value="1" inputmode="numeric"></label>
-        <label>Volume / verre<select id="nutrition-drink-volume" class="inp"><option value="40">Dose · 40 ml</option><option value="150">Petit · 150 ml</option><option value="200" selected>Verre · 200 ml</option><option value="250">Grand · 250 ml</option><option value="330">Canette · 330 ml</option><option value="500">Bouteille · 500 ml</option></select></label>
-        <button class="btn btn-ghost btn-sm" type="button" onclick="nutritionAddDrinkToMeal()">Ajouter la boisson</button>
+        <label>Boisson<select id="nutrition-drink-type" class="inp" onchange="nutritionUpdateDrinkPreview()">${NUTRITION_DRINKS.map(([id,label]) => `<option value="${id}">${label}</option>`).join('')}</select></label>
+        <label>Verres<input id="nutrition-drink-count" class="inp" type="number" min="1" max="20" value="1" inputmode="numeric" oninput="nutritionUpdateDrinkPreview()"></label>
+        <label>Volume / verre<select id="nutrition-drink-volume" class="inp" onchange="nutritionUpdateDrinkPreview()"><option value="40">Dose · 40 ml</option><option value="150">Petit · 150 ml</option><option value="200" selected>Verre · 200 ml</option><option value="250">Grand · 250 ml</option><option value="330">Canette · 330 ml</option><option value="500">Bouteille · 500 ml</option></select></label>
+        <button id="nutrition-add-drink-button" class="btn btn-ghost btn-sm" type="button" onclick="nutritionAddDrinkToMeal()">Ajouter la boisson</button>
       </div>
       <p class="nutrition-mode-copy">Estimations moyennes; café/thé sans sucre. Ajoute le sucre ou le lait séparément si besoin.</p>
+      <div id="nutrition-drink-preview" class="nutrition-drink-preview" role="status" aria-live="polite"></div>
       <div id="nutrition-drink-feedback" class="nutrition-report-status" role="status" aria-live="polite"></div>
     </section>
 
@@ -482,7 +499,9 @@ function renderClientNutrition() {
   </div>`;
   nutritionHideFoodSuggestions();
   nutritionRenderMealDraft();
+  nutritionRenderPlatePalette();
   nutritionRenderPlateDraft();
+  nutritionUpdateDrinkPreview();
   loadClientNutritionEntries();
 }
 
@@ -522,13 +541,15 @@ async function loadClientNutritionEntries() {
 
 function nutritionAllowedEntryModes(targets = _nutritionTargets) {
   const all = NUTRITION_ENTRY_MODES.map(([id]) => id);
-  return Array.isArray(targets?.entryModes)
+  const configured = Array.isArray(targets?.entryModes)
     ? targets.entryModes.filter(mode => all.includes(mode))
-    : all;
+    : [];
+  return configured.length ? configured : all;
 }
 
 function nutritionCoachEntryModesMarkup(targets = _nutritionTargets) {
-  const enabled = Array.isArray(targets.entryModes) ? targets.entryModes : NUTRITION_ENTRY_MODES.map(([id]) => id);
+  const configured = Array.isArray(targets.entryModes) ? targets.entryModes : [];
+  const enabled = configured.length ? configured : NUTRITION_ENTRY_MODES.map(([id]) => id);
   const defaultMode = enabled.includes(targets.defaultEntryMode) ? targets.defaultEntryMode : enabled[0] || 'foods';
   return `<section class="nutrition-coach-entry-modes">
     <h5>Modes de saisie autorisés pour ce client</h5>
@@ -676,12 +697,18 @@ function nutritionStartDictation() {
   const status = document.getElementById('nutrition-voice-report-status');
   if (!SpeechRecognition) {
     if (status) status.textContent = 'La dictée vocale n’est pas disponible ici. Tu peux écrire dans le champ.';
+    document.getElementById('nutrition-meal-dictation')?.focus({ preventScroll: true });
     return;
   }
+  if (_nutritionSpeechRecognition) {
+    try { _nutritionSpeechRecognition.stop(); } catch (_) {}
+  }
   const recognition = new SpeechRecognition();
+  _nutritionSpeechRecognition = recognition;
   recognition.lang = 'fr-FR';
   recognition.interimResults = false;
   recognition.maxAlternatives = 1;
+  recognition.continuous = false;
   recognition.onresult = event => {
     const transcript = event.results?.[0]?.[0]?.transcript || '';
     const input = document.getElementById('nutrition-meal-dictation');
@@ -690,7 +717,17 @@ function nutritionStartDictation() {
   };
   recognition.onerror = () => { if (status) status.textContent = 'Dictée interrompue. Tu peux écrire ta description.'; };
   recognition.onstart = () => { if (status) status.textContent = 'Je t’écoute…'; };
-  recognition.start();
+  recognition.onend = () => {
+    if (_nutritionSpeechRecognition === recognition) _nutritionSpeechRecognition = null;
+    if (status?.textContent === 'Je t’écoute…') status.textContent = 'Dictée terminée. Tu peux relire ou compléter le texte.';
+  };
+  try {
+    recognition.start();
+  } catch (error) {
+    _nutritionSpeechRecognition = null;
+    console.warn('Démarrage de la dictée impossible', error);
+    if (status) status.textContent = 'Micro indisponible. Tu peux écrire ta description dans le champ.';
+  }
 }
 
 async function nutritionSubmitVoiceReport() {
@@ -731,37 +768,233 @@ const NUTRITION_PLATE_CATEGORIES = {
   extras: 'À côté / extras'
 };
 
-function nutritionAddPlatePortion() {
-  const food = document.getElementById('nutrition-plate-food')?.value.trim();
-  if (!food) {
-    toast('Ajoute un exemple ou un nom d’aliment.', 'w');
+const NUTRITION_PLATE_PALETTE = [
+  { category: 'vegetables', label: 'Légumes', foods: ['Crudités', 'Légumes cuits', 'Salade'] },
+  { category: 'protein', label: 'Protéines', foods: ['Poulet', 'Boeuf', 'Poisson', 'Oeufs'] },
+  { category: 'legumes', label: 'Légumineuses', foods: ['Lentilles', 'Pois chiches'] },
+  { category: 'carbs', label: 'Féculents', foods: ['Riz', 'Pâtes', 'Pommes de terre'] },
+  { category: 'extras', label: 'Extras à côté', foods: ['Pain', 'Chips', 'Sauce'] }
+];
+const NUTRITION_PLATE_COLORS = {
+  vegetables: '#73a37c',
+  protein: '#d77b5c',
+  legumes: '#bd9259',
+  carbs: '#d4bd78',
+  extras: '#9d8aac'
+};
+
+function nutritionRenderPlatePalette() {
+  const root = document.querySelector('.nutrition-plate-palette');
+  if (!root) return;
+  root.innerHTML = NUTRITION_PLATE_PALETTE.map(group => `<section class="nutrition-plate-palette-group">
+    <h5>${h(group.label)}</h5>
+    <div>${group.foods.map(food => `<button type="button" data-plate-add data-category="${group.category}" data-food="${h(food)}"
+      aria-label="Ajouter ${h(food)} à l’assiette" title="Touche pour ajouter ou glisse dans l’assiette">${h(food)}</button>`).join('')}</div>
+  </section>`).join('');
+  root.querySelectorAll('[data-plate-add]').forEach(button => {
+    button.addEventListener('pointerdown', event => nutritionPlatePointerStart(event, 'add', button.dataset.category, button.dataset.food));
+    button.addEventListener('click', event => {
+      if (_nutritionPlateSuppressClick) { event.preventDefault(); return; }
+      nutritionAddPlatePortion(button.dataset.category, button.dataset.food, 1);
+    });
+  });
+}
+
+function nutritionPlatePointerStart(event, kind, category, food, index = -1) {
+  if (event.isPrimary === false || (event.button != null && event.button !== 0)) return;
+  if (kind === 'move' && !_nutritionPlateDraft[index]) return;
+  _nutritionPlateDrag = {
+    kind, category, food, index,
+    pointerId: event.pointerId,
+    startX: event.clientX,
+    startY: event.clientY,
+    x: event.clientX,
+    y: event.clientY,
+    ghost: null
+  };
+  const ghost = document.createElement('div');
+  ghost.className = 'nutrition-plate-drag-ghost';
+  ghost.textContent = food;
+  ghost.style.left = `${event.clientX}px`;
+  ghost.style.top = `${event.clientY}px`;
+  document.body.appendChild(ghost);
+  _nutritionPlateDrag.ghost = ghost;
+  try { event.currentTarget.setPointerCapture(event.pointerId); } catch (_) {}
+  window.addEventListener('pointermove', nutritionPlatePointerMove, { passive: false });
+  window.addEventListener('pointerup', nutritionPlatePointerEnd, { once: true });
+  window.addEventListener('pointercancel', nutritionPlatePointerCancel, { once: true });
+}
+
+function nutritionPlatePointerMove(event) {
+  const drag = _nutritionPlateDrag;
+  if (!drag || drag.pointerId !== event.pointerId) return;
+  event.preventDefault();
+  drag.x = event.clientX;
+  drag.y = event.clientY;
+  if (drag.ghost) drag.ghost.style.transform = 'translate(-50%,-50%) scale(1.04)';
+  if (drag.ghost) {
+    drag.ghost.style.left = `${drag.x}px`;
+    drag.ghost.style.top = `${drag.y}px`;
+  }
+  document.getElementById('nutrition-plate-surface')?.classList.toggle(
+    'is-drop-target',
+    Boolean(document.elementFromPoint(drag.x, drag.y)?.closest('#nutrition-plate-surface'))
+  );
+}
+
+function nutritionPlatePointerEnd(event) {
+  const drag = _nutritionPlateDrag;
+  if (!drag || drag.pointerId !== event.pointerId) return;
+  const moved = Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) > 12;
+  const surface = document.elementFromPoint(event.clientX, event.clientY)?.closest('#nutrition-plate-surface');
+  if (moved) {
+    _nutritionPlateSuppressClick = true;
+    window.setTimeout(() => { _nutritionPlateSuppressClick = false; }, 0);
+    if (surface) {
+      const rect = surface.getBoundingClientRect();
+      const position = {
+        x: Math.max(19, Math.min(81, (event.clientX - rect.left) / rect.width * 100)),
+        y: Math.max(19, Math.min(81, (event.clientY - rect.top) / rect.height * 100))
+      };
+      if (drag.kind === 'add') nutritionAddPlatePortion(drag.category, drag.food, 1, position);
+      else if (_nutritionPlateDraft[drag.index]) {
+        Object.assign(_nutritionPlateDraft[drag.index], position);
+        nutritionRenderPlateDraft();
+      }
+    }
+  }
+  nutritionPlateEndDrag();
+}
+
+function nutritionPlatePointerCancel(event) {
+  if (_nutritionPlateDrag?.pointerId === event.pointerId) nutritionPlateEndDrag();
+}
+
+function nutritionPlateEndDrag() {
+  if (!_nutritionPlateDrag) return;
+  _nutritionPlateDrag.ghost?.remove();
+  document.getElementById('nutrition-plate-surface')?.classList.remove('is-drop-target');
+  window.removeEventListener('pointermove', nutritionPlatePointerMove);
+  window.removeEventListener('pointerup', nutritionPlatePointerEnd);
+  window.removeEventListener('pointercancel', nutritionPlatePointerCancel);
+  _nutritionPlateDrag = null;
+}
+
+function nutritionAddPlatePortion(category, food, portions, position = null) {
+  const custom = !food;
+  const value = String(food || document.getElementById('nutrition-plate-food')?.value || '').trim().slice(0, 100);
+  const group = category || document.getElementById('nutrition-plate-category')?.value || 'vegetables';
+  const amount = Number(portions ?? document.getElementById('nutrition-plate-portion')?.value);
+  if (!value || !Object.hasOwn(NUTRITION_PLATE_CATEGORIES, group) || !(amount > 0 && amount <= 8)) {
+    toast('Choisis un aliment et vérifie la quantité de sa portion.', 'w');
     return;
   }
+  const index = _nutritionPlateDraft.length;
+  const angle = -Math.PI / 2 + index * 2.39996;
+  const radius = 22 + (index % 2) * 9;
   _nutritionPlateDraft.push({
-    category: document.getElementById('nutrition-plate-category')?.value || 'vegetables',
-    food,
-    portions: Number(document.getElementById('nutrition-plate-portion')?.value) || 1
+    id: `portion_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    category: group,
+    food: value,
+    portions: amount,
+    ...(position || { x: 50 + Math.cos(angle) * radius, y: 50 + Math.sin(angle) * radius })
   });
-  document.getElementById('nutrition-plate-food').value = '';
+  if (custom) {
+    const input = document.getElementById('nutrition-plate-food');
+    if (input) input.value = '';
+  }
   nutritionRenderPlateDraft();
 }
 
-function nutritionRenderPlateDraft() {
-  const root = document.getElementById('nutrition-plate-draft');
-  const save = document.getElementById('nutrition-save-plate-button');
-  if (!root || !save) return;
-  if (!_nutritionPlateDraft.length) {
-    root.innerHTML = '<p class="nutrition-mode-copy">Ton assiette est vide. Ajoute légumes, protéines, féculents et les extras.</p>';
-    save.disabled = true;
-    return;
+function nutritionUpdatePlatePortion(index, field, value, render = false) {
+  const item = _nutritionPlateDraft[index];
+  if (!item) return;
+  if (field === 'food') {
+    item.food = String(value || '').slice(0, 100);
+    const chip = document.querySelector(`.nutrition-plate-item-chip[data-plate-index="${index}"]`);
+    const label = chip?.querySelector('span');
+    if (label) label.textContent = item.food;
+    if (chip) chip.setAttribute('aria-label', `${item.food}, ${nutritionFormat(item.portions)} portion(s); faire glisser pour déplacer`);
   }
-  const totals = Object.fromEntries(Object.keys(NUTRITION_PLATE_CATEGORIES).map(key => [
-    key, _nutritionPlateDraft.filter(item => item.category === key).reduce((sum, item) => sum + item.portions, 0)
+  else if (field === 'category' && Object.hasOwn(NUTRITION_PLATE_CATEGORIES, value)) item.category = value;
+  else if (field === 'portions') {
+    const amount = Number(value);
+    if (Number.isFinite(amount) && amount > 0 && amount <= 8) item.portions = amount;
+  }
+  const save = document.getElementById('nutrition-save-plate-button');
+  if (save) save.disabled = !_nutritionPlateDraft.length || _nutritionPlateDraft.some(portion => !String(portion.food || '').trim());
+  if (render) nutritionRenderPlateDraft();
+}
+
+function nutritionAdjustPlatePortion(index, delta) {
+  const item = _nutritionPlateDraft[index];
+  if (!item) return;
+  item.portions = Math.max(.25, Math.min(8, Math.round((item.portions + delta) * 4) / 4));
+  nutritionRenderPlateDraft();
+}
+
+function nutritionPlateTotals() {
+  return Object.fromEntries(Object.keys(NUTRITION_PLATE_CATEGORIES).map(key => [
+    key, _nutritionPlateDraft.filter(item => item.category === key)
+      .reduce((sum, item) => sum + (Number(item.portions) || 0), 0)
   ]));
-  root.innerHTML = `<div class="nutrition-plate-summary">${Object.entries(totals).map(([key, value]) =>
-    `<span><b>${nutritionFormat(value)}</b> ${h(NUTRITION_PLATE_CATEGORIES[key])}</span>`).join('')}</div>
-    ${_nutritionPlateDraft.map((item, index) => `<div class="nutrition-plate-row"><span>${h(item.food)} · ${h(NUTRITION_PLATE_CATEGORIES[item.category])} · ${nutritionFormat(item.portions)} portion(s)</span><button type="button" aria-label="Retirer ${h(item.food)}" onclick="nutritionRemovePlatePortion(${index})">×</button></div>`).join('')}`;
-  save.disabled = false;
+}
+
+function nutritionRenderPlateDraft() {
+  const surface = document.getElementById('nutrition-plate-surface');
+  const root = document.getElementById('nutrition-plate-draft');
+  const count = document.getElementById('nutrition-plate-count');
+  const save = document.getElementById('nutrition-save-plate-button');
+  if (!surface || !root || !save) return;
+  const totals = nutritionPlateTotals();
+  const totalPortions = Object.values(totals).reduce((sum, value) => sum + value, 0);
+  const segments = [];
+  let degree = 0;
+  if (totalPortions) {
+    Object.entries(totals).filter(([, amount]) => amount > 0).forEach(([category, amount]) => {
+      const end = degree + amount / totalPortions * 360;
+      segments.push(`${NUTRITION_PLATE_COLORS[category]} ${degree}deg ${end}deg`);
+      degree = end;
+    });
+  }
+  surface.style.setProperty('--plate-slices', segments.length
+    ? `conic-gradient(${segments.join(',')})`
+    : 'conic-gradient(#e8e5d9 0deg 360deg)');
+  surface.setAttribute('aria-label', totalPortions
+    ? `Assiette composée de ${Object.entries(totals).filter(([, amount]) => amount > 0)
+      .map(([category, amount]) => `${nutritionFormat(amount)} ${NUTRITION_PLATE_CATEGORIES[category].toLowerCase()}`).join(', ')}`
+    : 'Assiette vide. Fais glisser ou touche un aliment pour l’ajouter.');
+  surface.innerHTML = `<div class="nutrition-plate-center"><span>${totalPortions ? 'ASSIETTE' : 'À COMPOSER'}</span><strong>${nutritionFormat(totalPortions)}</strong><small>${totalPortions ? 'portion(s)' : 'glisse un aliment ici'}</small></div>
+    ${_nutritionPlateDraft.map((item, index) => `<button type="button" class="nutrition-plate-item-chip" data-plate-drag-kind="move" data-plate-index="${index}"
+      style="left:${Number(item.x) || 50}%;top:${Number(item.y) || 50}%" aria-label="${h(item.food)}, ${nutritionFormat(item.portions)} portion(s); faire glisser pour déplacer">
+      <span>${h(item.food)}</span><small>${nutritionFormat(item.portions)}×</small></button>`).join('')}`;
+  surface.querySelectorAll('[data-plate-drag-kind="move"]').forEach(button => {
+    button.addEventListener('pointerdown', event => nutritionPlatePointerStart(
+      event, 'move', _nutritionPlateDraft[Number(button.dataset.plateIndex)]?.category,
+      _nutritionPlateDraft[Number(button.dataset.plateIndex)]?.food,
+      Number(button.dataset.plateIndex)
+    ));
+  });
+  root.innerHTML = totalPortions
+    ? `<div class="nutrition-plate-summary">${Object.entries(totals).filter(([, amount]) => amount > 0).map(([key, value]) =>
+      `<span style="--category-color:${NUTRITION_PLATE_COLORS[key]}"><b></b>${h(NUTRITION_PLATE_CATEGORIES[key])}<strong>${nutritionFormat(value)} part(s)</strong></span>`).join('')}</div>
+      ${_nutritionPlateDraft.map((item, index) => `<article class="nutrition-plate-adjust-row">
+        <label>Aliment<input class="inp" type="text" maxlength="100" value="${h(item.food)}"
+          oninput="nutritionUpdatePlatePortion(${index},'food',this.value)" onchange="setTimeout(nutritionRenderPlateDraft,0)"></label>
+        <label>Famille<select class="inp" onchange="nutritionUpdatePlatePortion(${index},'category',this.value);setTimeout(nutritionRenderPlateDraft,0)">
+          ${Object.entries(NUTRITION_PLATE_CATEGORIES).map(([key, label]) => `<option value="${key}" ${item.category === key ? 'selected' : ''}>${h(label)}</option>`).join('')}
+        </select></label>
+        <label>Portions<input class="inp" type="number" min="0.25" max="8" step="0.25" value="${Number(item.portions) || 1}"
+          oninput="nutritionUpdatePlatePortion(${index},'portions',this.value)" onchange="setTimeout(nutritionRenderPlateDraft,0)"></label>
+        <div class="nutrition-plate-adjust-actions">
+          <button type="button" class="nutrition-plate-step" aria-label="Retirer un quart de portion de ${h(item.food)}" onclick="nutritionAdjustPlatePortion(${index},-.25)">−</button>
+          <button type="button" class="nutrition-plate-step" aria-label="Ajouter un quart de portion de ${h(item.food)}" onclick="nutritionAdjustPlatePortion(${index},.25)">+</button>
+          <button type="button" class="nutrition-plate-remove" aria-label="Retirer ${h(item.food)}" onclick="nutritionRemovePlatePortion(${index})">Retirer</button>
+        </div>
+      </article>`).join('')}`
+    : '<p class="nutrition-mode-copy">Aucune portion pour le moment. Touche un aliment ou glisse-le dans l’assiette.</p>';
+  if (count) count.textContent = `${nutritionFormat(totalPortions)} portion${totalPortions === 1 ? '' : 's'}`;
+  save.disabled = !_nutritionPlateDraft.length || _nutritionPlateDraft.some(item => !String(item.food || '').trim());
 }
 
 function nutritionRemovePlatePortion(index) {
@@ -779,16 +1012,20 @@ async function nutritionSubmitPlateReport() {
     const context = nutritionReportContext();
     const id = `plate_${context.date}_${context.meal}_${Date.now()}`;
     const items = _nutritionPlateDraft.map(item => ({ ...item }));
+    const description = document.getElementById('nutrition-plate-notes')?.value.trim().slice(0, 500) || '';
     await window.fdb.setDoc(window.fdb.doc(window.db, 'apps', APP_ID, 'clients', clientId, 'photos', id), {
       ...context,
       id,
       nutritionMode: 'plate',
       reportType: 'plate-composition',
       items,
+      description,
       status: 'submitted',
       updatedBy: nutritionActorId()
     });
     _nutritionPlateDraft = [];
+    const notes = document.getElementById('nutrition-plate-notes');
+    if (notes) notes.value = '';
     nutritionRenderPlateDraft();
     if (status) status.textContent = 'Composition envoyée au coach.';
   } catch (error) {
@@ -921,14 +1158,34 @@ async function nutritionCoachApproveReport(reportId) {
   }
 }
 
+function nutritionUpdateDrinkPreview() {
+  const preview = document.getElementById('nutrition-drink-preview');
+  const button = document.getElementById('nutrition-add-drink-button');
+  const drink = NUTRITION_DRINKS.find(item => item[0] === document.getElementById('nutrition-drink-type')?.value);
+  const glasses = Number(document.getElementById('nutrition-drink-count')?.value);
+  const volume = Number(document.getElementById('nutrition-drink-volume')?.value);
+  const totalMl = glasses * volume;
+  const valid = Boolean(drink) && Number.isInteger(glasses) && glasses >= 1 && glasses <= 20 &&
+    volume >= 50 && volume <= 1000 && totalMl <= 5000;
+  if (button) button.disabled = !valid;
+  if (!preview) return;
+  if (!valid) {
+    preview.textContent = 'Choisis une boisson et un volume valide.';
+    return;
+  }
+  const calories = drink[2] * totalMl / 100;
+  preview.textContent = `${glasses} verre${glasses > 1 ? 's' : ''} · ${nutritionFormat(totalMl)} ml · environ ${nutritionFormat(calories)} kcal`;
+}
+
 async function nutritionAddDrinkToMeal() {
   const status = document.getElementById('nutrition-drink-feedback');
-  const [id, label, kcal, protein, carbs, fat] = NUTRITION_DRINKS.find(drink =>
+  const [, label, kcal, protein, carbs, fat] = NUTRITION_DRINKS.find(drink =>
     drink[0] === document.getElementById('nutrition-drink-type')?.value) || [];
   const glasses = Number(document.getElementById('nutrition-drink-count')?.value);
   const volume = Number(document.getElementById('nutrition-drink-volume')?.value);
   const ml = glasses * volume;
-  if (!label || !(glasses >= 1 && glasses <= 20) || !(volume >= 50 && volume <= 1000) || ml > 5000) {
+  if (!label || !Number.isInteger(glasses) || !(glasses >= 1 && glasses <= 20) ||
+      !(volume >= 50 && volume <= 1000) || ml > 5000) {
     if (status) status.textContent = 'Vérifie le nombre de verres et leur volume.';
     return;
   }
@@ -962,6 +1219,9 @@ async function nutritionAddDrinkToMeal() {
       ...(actorId ? { updatedBy: actorId } : {})
     });
     if (status) status.textContent = `${glasses} verre${glasses > 1 ? 's' : ''} de ${label.toLowerCase()} ajouté${glasses > 1 ? 's' : ''}.`;
+    const countInput = document.getElementById('nutrition-drink-count');
+    if (countInput) countInput.value = '1';
+    nutritionUpdateDrinkPreview();
     await loadClientNutritionEntries();
   } catch (error) {
     console.error('Ajout boisson nutritionnelle impossible', error);
