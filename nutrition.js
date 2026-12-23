@@ -3073,7 +3073,7 @@ function nutritionCalculateProfile(profile = {}) {
     : goal === 'muscleGain' ? Math.max(0, targetWeightKg - weightKg) : 0;
   const weeks = Math.max(0, Math.min(104, Number(profile.targetWeeks) || 0));
   const safeForSelf = age >= 18;
-  const bodyFatPercent = Number(profile.bodyFatPercent);
+  let bodyFatPercent = Number(profile.bodyFatPercent);
   const hasBodyFat = Number.isFinite(bodyFatPercent) && bodyFatPercent >= 2 && bodyFatPercent <= 70;
   const fatMassKg = safeForSelf && hasBodyFat ? weightKg * bodyFatPercent / 100 : null;
   const mcdonaldFatLossMaximumKg = fatMassKg == null ? null : fatMassKg * 31 * 7 / 3500;
@@ -3248,7 +3248,7 @@ function nutritionClientProfileButtonMarkup(profile = _nutritionProfile) {
 
 function nutritionPhysiqueTargetRange(profile = {}) {
   const weightKg = Number(profile.weightKg);
-  const bodyFatPercent = Number(profile.bodyFatPercent);
+  let bodyFatPercent = Number(profile.bodyFatPercent);
   const age = Number(profile.age);
   const sex = profile.sexForEquation;
   const physique = ['athletic', 'fit', 'balanced', 'muscular'].includes(profile.physiqueGoal)
@@ -3484,6 +3484,19 @@ const NUTRITION_MANNEQUIN_ZONES = [
   'Bras', 'Pectoraux / poitrine', 'Dos', 'Menton'
 ];
 
+function nutritionRefreshMannequinProfiles() {
+  const select = document.getElementById('nutrition-profile-mannequin-profile');
+  const wrap = document.getElementById('nutrition-profile-mannequin-profile-wrap');
+  const profiles = window.listNutritionMannequinProfiles?.() || [];
+  if (!select || !profiles.length) return;
+  const selected = window.NUTRITION_MANNEQUIN_SELECTED_PROFILE ||
+    window.NUTRITION_MANNEQUIN_DEFAULT_PROFILE || profiles[0].id;
+  select.innerHTML = profiles.map(profile =>
+    `<option value="${h(profile.id)}">${h(profile.label || profile.id)}</option>`).join('');
+  select.value = selected;
+  wrap?.classList.toggle('hidden', profiles.length < 2);
+}
+
 function nutritionProfileCompositionScenario(profile = {}) {
   const weightKg = Number(profile.weightKg);
   const bodyFatPercent = Number(profile.bodyFatPercent);
@@ -3492,10 +3505,22 @@ function nutritionProfileCompositionScenario(profile = {}) {
       !['female', 'male'].includes(profile.sexForEquation)) return null;
   const range = nutritionPhysiqueTargetRange(profile);
   if (!range) return null;
-  const targetBodyFatPercent = (range.lowBodyFat + range.highBodyFat) / 2;
+  let targetBodyFatPercent = (range.lowBodyFat + range.highBodyFat) / 2;
   const requestedWeight = Number(profile.goalTargetWeightKg);
   const targetWeightKg = requestedWeight >= 25 && requestedWeight <= 400
     ? requestedWeight : range.recommendedWeightKg;
+  const currentLimits = window.nutritionMannequinCompositionLimits?.({
+    sex: profile.sexForEquation, heightCm: profile.heightCm, weightKg, bodyFatPercent
+  });
+  if (currentLimits) bodyFatPercent = Math.max(currentLimits.minBodyFatPercent,
+    Math.min(currentLimits.maxBodyFatPercent, bodyFatPercent));
+  const targetLimits = window.nutritionMannequinCompositionLimits?.({
+    sex: profile.sexForEquation, heightCm: profile.heightCm, weightKg: targetWeightKg,
+    bodyFatPercent: targetBodyFatPercent
+  });
+  const requestedTargetBodyFatPercent = targetBodyFatPercent;
+  if (targetLimits) targetBodyFatPercent = Math.max(targetLimits.minBodyFatPercent,
+    Math.min(targetLimits.maxBodyFatPercent, targetBodyFatPercent));
   const currentFatMassKg = weightKg * bodyFatPercent / 100;
   const currentLeanMassKg = weightKg - currentFatMassKg;
   const targetFatMassKg = targetWeightKg * targetBodyFatPercent / 100;
@@ -3516,7 +3541,8 @@ function nutritionProfileCompositionScenario(profile = {}) {
     leanToGainKg: Math.max(0, leanChangeKg),
     leanToPreserveKg: Math.max(0, -leanChangeKg),
     range,
-    targetOutsidePhysiqueRange: targetWeightKg < range.minWeightKg || targetWeightKg > range.maxWeightKg
+    targetOutsidePhysiqueRange: targetWeightKg < range.minWeightKg || targetWeightKg > range.maxWeightKg,
+    targetOutsideCompositionLimits: requestedTargetBodyFatPercent !== targetBodyFatPercent
   };
 }
 
@@ -3556,6 +3582,10 @@ function nutritionProfileMannequinBeforeMarkup(profile = {}, visualFat = null) {
       <div class="nutrition-mannequin-buttons" role="group" aria-label="Options du mannequin">
         <button type="button" id="nutrition-mannequin-grid" aria-pressed="false">Quadrillage</button>
       </div>
+      <label id="nutrition-profile-mannequin-profile-wrap" class="nutrition-mannequin-slider hidden" for="nutrition-profile-mannequin-profile">
+        Profil du mannequin
+        <select id="nutrition-profile-mannequin-profile" class="inp"></select>
+      </label>
       <label class="nutrition-mannequin-slider" for="nutrition-profile-body-fat-range">
         <span>Masse grasse <output id="nutrition-profile-body-fat-label">${nutritionFormat(fat)} %</output></span>
         <input id="nutrition-profile-body-fat-range" type="range" min="4" max="55" step=".1" value="${fat}" aria-label="Ajouter ou retirer de la masse grasse">
@@ -3637,6 +3667,12 @@ async function nutritionEnsureMannequin() {
   }
   try {
     await _nutritionMannequinAssetsPromise;
+    const profileAdapters = [...document.querySelectorAll('meta[name^="nutrition-mannequin-profile-"]')];
+    await Promise.all(profileAdapters.map(meta => {
+      const id = meta.name.slice('nutrition-mannequin-profile-'.length);
+      return nutritionLoadMannequinScript(meta.name, () => Boolean(window.getNutritionMannequinProfile?.(id)));
+    }));
+    nutritionRefreshMannequinProfiles();
     const liveContainer = document.getElementById('nutrition-mannequin-view');
     if (!liveContainer || !liveContainer.isConnected) return;
     const profile = nutritionProfileWizardRead();
@@ -3655,7 +3691,8 @@ async function nutritionEnsureMannequin() {
       ? { ...before, fat: scenario.targetBodyFatPercent, weightKg: scenario.targetWeightKg }
       : before;
     _nutritionMannequinController = window.createNutritionMannequinComparison(liveContainer, {
-      before, after, heightCm: profile.heightCm, comparisonMode: _nutritionProfileWizardStep === 12
+      before, after, heightCm: profile.heightCm, comparisonMode: _nutritionProfileWizardStep === 12,
+      profileId: window.NUTRITION_MANNEQUIN_SELECTED_PROFILE || window.NUTRITION_MANNEQUIN_DEFAULT_PROFILE
     });
     NUTRITION_MANNEQUIN_ZONES.forEach((_, index) => {
       const slider = document.querySelector(`[data-mannequin-zone="${index}"]`);
@@ -3673,11 +3710,21 @@ function nutritionUpdateMannequin({ useAsEstimate = false } = {}) {
   const sex = document.querySelector('input[name="nutrition-profile-sex"]:checked')?.value || 'male';
   const fatSlider = document.getElementById('nutrition-profile-body-fat-range');
   const fatInput = document.getElementById('nutrition-profile-body-fat');
-  const fat = Number(fatSlider?.value) || (sex === 'female' ? 28 : 18);
+  let fat = Number(fatSlider?.value) || (sex === 'female' ? 28 : 18);
   const cupInput = document.getElementById('nutrition-profile-breast-cup');
   const cup = Number.isFinite(Number(cupInput?.value)) ? Number(cupInput.value) : 2;
-  if (useAsEstimate && fatInput) fatInput.value = String(fat);
-  const profile = nutritionProfileWizardRead();
+  let profile = nutritionProfileWizardRead();
+  const limits = window.nutritionMannequinCompositionLimits?.({
+    sex, weightKg: profile.weightKg, heightCm: profile.heightCm, bodyFatPercent: fat
+  });
+  if (limits && fatSlider) {
+    fatSlider.min = String(Math.max(4, limits.minBodyFatPercent));
+    fatSlider.max = String(Math.min(55, limits.maxBodyFatPercent));
+    fat = Math.max(Number(fatSlider.min), Math.min(Number(fatSlider.max), fat));
+    fatSlider.value = String(fat);
+  }
+  if ((useAsEstimate || fatInput?.value) && fatInput) fatInput.value = String(fat);
+  profile = nutritionProfileWizardRead();
   const scenario = nutritionProfileCompositionScenario(profile);
   const before = { fat, cup, sex, weightKg: Number(profile.weightKg), heightCm: Number(profile.heightCm) };
   const after = scenario
@@ -3720,9 +3767,17 @@ function nutritionUpdateMannequin({ useAsEstimate = false } = {}) {
       const ffmiMax = (female ? 21.5 + Math.max(0, fat - 35) * .12 : 25 + Math.max(0, fat - 25) * .1) - correction;
       const minWeight = ffmiMin * heightM * heightM / (1 - fat / 100);
       const maxWeight = ffmiMax * heightM * heightM / (1 - fat / 100);
-      const plausibility = weight > maxWeight ? ' · au-dessus du repère FFMI haut, volume du modèle plafonné'
-        : weight < minWeight ? ' · sous le repère FFMI bas' : '';
-      massEstimate.textContent = `Estimations : ${nutritionFormat(fatMassKg)} kg de masse grasse · ${nutritionFormat(leanMassKg)} kg de masse maigre (eau, os et organes inclus) · FMI ${nutritionFormat(fmi)} · FFMI ${nutritionFormat(ffmi)} (ajusté ${nutritionFormat(adjustedFFMI)}) · repère de poids ${nutritionFormat(minWeight)}–${nutritionFormat(maxWeight)} kg${plausibility}.`;
+      const waterKg = leanMassKg * .73;
+      const boneMineralKg = leanMassKg * .06;
+      const skeletalMuscleKg = leanMassKg * (female ? .46 : .52);
+      const plausibility = limits && !limits.feasible
+        ? ' · profil hors plage de composition modélisée'
+        : weight > maxWeight ? ' · au-dessus du repère FFMI haut; morphologie plafonnée'
+          : weight < minWeight ? ' · sous le repère FFMI bas' : '';
+      const validFatRange = limits
+        ? `masse grasse permise ${nutritionFormat(limits.minBodyFatPercent)}–${nutritionFormat(limits.maxBodyFatPercent)} % · `
+        : '';
+      massEstimate.textContent = `Estimations : ${nutritionFormat(fatMassKg)} kg de graisse · ${nutritionFormat(leanMassKg)} kg de masse maigre · FMI ${nutritionFormat(fmi)} · FFMI ${nutritionFormat(ffmi)} (ajusté ${nutritionFormat(adjustedFFMI)}). ${validFatRange}Repère de poids ${nutritionFormat(minWeight)}–${nutritionFormat(maxWeight)} kg${plausibility}. Eau ≈ ${nutritionFormat(waterKg)} kg, minéraux osseux ≈ ${nutritionFormat(boneMineralKg)} kg, muscles squelettiques ≈ ${nutritionFormat(skeletalMuscleKg)} kg; repères inclus dans la masse maigre, non additionnables ni mesurés directement.`;
     } else {
       massEstimate.textContent = 'Choisis une estimation de masse grasse pour calculer les masses grasse et maigre.';
     }
@@ -3757,9 +3812,14 @@ function nutritionUpdateMannequin({ useAsEstimate = false } = {}) {
       : scenario.leanToPreserveKg >= .1
         ? `; la cible impliquerait aussi ${nutritionFormat(scenario.leanToPreserveKg)} kg de masse maigre en moins`
         : 'avec la masse maigre estimée préservée';
-    const warning = scenario.targetOutsidePhysiqueRange
-      ? `<p class="nutrition-mannequin-warning">Le poids choisi sort de la fourchette indicative ${nutritionFormat(scenario.range.minWeightKg)}–${nutritionFormat(scenario.range.maxWeightKg)} kg pour le physique sélectionné; vérifie la cible.</p>`
-      : '';
+    const warnings = [];
+    if (scenario.targetOutsidePhysiqueRange) {
+      warnings.push(`Le poids choisi sort de la fourchette indicative ${nutritionFormat(scenario.range.minWeightKg)}–${nutritionFormat(scenario.range.maxWeightKg)} kg pour le physique sélectionné; vérifie la cible.`);
+    }
+    if (scenario.targetOutsideCompositionLimits) {
+      warnings.push('Le taux cible a été ramené dans la plage de composition compatible avec le poids, la taille et les bornes FFMI.');
+    }
+    const warning = warnings.map(message => `<p class="nutrition-mannequin-warning">${h(message)}</p>`).join('');
     const massSummary = `Actuel : ${nutritionFormat(scenario.currentFatMassKg)} kg de graisse et ${nutritionFormat(scenario.currentLeanMassKg)} kg de masse maigre estimée. Cible : ${nutritionFormat(scenario.targetFatMassKg)} kg de graisse et ${nutritionFormat(scenario.targetLeanMassKg)} kg de masse maigre estimée.`;
     recommendation.innerHTML = `<strong>${h(fatText)} ${h(leanText)}</strong><p>${h(massSummary)}</p><p>Scénario à ${nutritionFormat(scenario.targetWeightKg)} kg et ${nutritionFormat(scenario.targetBodyFatPercent)} % de masse grasse, dérivé du poids et du physique choisis. La masse maigre inclut eau, os et organes : ce n’est pas une mesure du muscle.</p>${warning}`;
   }
@@ -4315,6 +4375,12 @@ function nutritionOpenProfileWizard(role = 'client') {
     nutritionProfileWizardSyncGoalTarget('body-fat');
   });
   modal.querySelector('#nutrition-profile-breast-cup')?.addEventListener('input', () => nutritionUpdateMannequin());
+  modal.querySelector('#nutrition-profile-mannequin-profile')?.addEventListener('change', event => {
+    window.NUTRITION_MANNEQUIN_SELECTED_PROFILE = event.target.value;
+    _nutritionMannequinController?.destroy();
+    _nutritionMannequinController = null;
+    nutritionEnsureMannequin();
+  });
   modal.querySelector('#nutrition-profile-fat-distribution')?.addEventListener('change', event => {
     const presets = {
       balanced: [1, 1, 1, 1, 1, 1, 1, 1, 1],

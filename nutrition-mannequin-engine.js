@@ -299,7 +299,11 @@
     const female = state.sex === 1;
     const heightM = Number(state.heightCm) > 0 ? Number(state.heightCm) / 100 : 1.748;
     const weightKg = Number(state.weightKg) >= 25 ? Number(state.weightKg) : 75;
-    const fat = state.fat;
+    const limits = nutritionMannequinCompositionLimits({
+      sex: female ? 'female' : 'male', heightCm: heightM * 100,
+      weightKg, bodyFatPercent: state.fat
+    });
+    const fat = Math.max(limits.minBodyFatPercent, Math.min(limits.maxBodyFatPercent, state.fat));
     const breastMassKg = curve(state.cup, [[0, .25], [1, .4], [2, .6], [3, .9], [4, 1.25], [5, 1.7]]);
     const adjustedFat = Math.max(3, fat - 100 * state.sex * (breastMassKg - .6) / weightKg);
     const fatMassIndex = weightKg * adjustedFat / 100 / (heightM * heightM);
@@ -319,8 +323,70 @@
     const striationFactor = Math.max(0, definitionFactor - 1) * 2;
     const fatMorph = curve(fatMassIndex, GRAS[sexIndex]);
     const obesity = bound((adjustedFat - (female ? 37 : 28)) / 20);
-    return { heightM, weightKg, fatMassIndex, ffmi, correctedFFMI, adiposity, obesity, muscleMorph, definitionFactor, striationFactor, fatMorph, adjustedFat, breastMassKg };
+    return {
+      heightM, weightKg, fatMassIndex, ffmi, correctedFFMI, adiposity, obesity,
+      muscleMorph, definitionFactor, striationFactor, fatMorph, adjustedFat, breastMassKg,
+      minBodyFatPercent: limits.minBodyFatPercent, maxBodyFatPercent: limits.maxBodyFatPercent,
+      minWeightKg: limits.minWeightKg, maxWeightKg: limits.maxWeightKg,
+      fatMassKg: weightKg * fat / 100, leanMassKg: weightKg * (1 - fat / 100),
+      waterKg: weightKg * (1 - fat / 100) * .73,
+      boneMineralKg: weightKg * (1 - fat / 100) * .06,
+      skeletalMuscleEstimateKg: weightKg * (1 - fat / 100) * (female ? .46 : .52)
+    };
   }
+
+  function nutritionMannequinCompositionLimits(profile = {}) {
+    const female = profile.sex === 'female' || profile.sex === 1;
+    const heightM = Number(profile.heightCm) > 0 ? Number(profile.heightCm) / 100 : 1.748;
+    const weightKg = Number(profile.weightKg) >= 25 ? Number(profile.weightKg) : 75;
+    const correction = 6.1 * (1.8 - heightM);
+    const ffmiBounds = fat => {
+      const min = (female ? 12.8 + Math.max(0, fat - 30) * .17 : 15.5 + Math.max(0, fat - 20) * .15) - correction;
+      const max = (female ? 21.5 + Math.max(0, fat - 35) * .12 : 25 + Math.max(0, fat - 25) * .1) - correction;
+      const leanFactor = 1 - fat / 100;
+      return {
+        minWeightKg: min * heightM * heightM / leanFactor,
+        maxWeightKg: max * heightM * heightM / leanFactor
+      };
+    };
+    let minBodyFatPercent = 4, maxBodyFatPercent = 55;
+    if (weightKg > ffmiBounds(minBodyFatPercent).maxWeightKg) {
+      if (weightKg > ffmiBounds(55).maxWeightKg) minBodyFatPercent = 55;
+      else {
+        let low = 4, high = 55;
+        for (let i = 0; i < 28; i++) {
+          const mid = (low + high) / 2;
+          if (weightKg <= ffmiBounds(mid).maxWeightKg) high = mid;
+          else low = mid;
+        }
+        minBodyFatPercent = high;
+      }
+    }
+    if (weightKg < ffmiBounds(maxBodyFatPercent).minWeightKg) {
+      if (weightKg < ffmiBounds(4).minWeightKg) maxBodyFatPercent = 4;
+      else {
+        let low = 4, high = 55;
+        for (let i = 0; i < 28; i++) {
+          const mid = (low + high) / 2;
+          if (weightKg >= ffmiBounds(mid).minWeightKg) low = mid;
+          else high = mid;
+        }
+        maxBodyFatPercent = low;
+      }
+    }
+    const feasible = minBodyFatPercent <= maxBodyFatPercent;
+    if (!feasible) {
+      const fallback = Math.min(55, Math.max(4, Number(profile.bodyFatPercent) || 24));
+      minBodyFatPercent = fallback;
+      maxBodyFatPercent = fallback;
+    }
+    const range = ffmiBounds(profile.bodyFatPercent == null
+      ? Math.min(55, Math.max(4, (minBodyFatPercent + maxBodyFatPercent) / 2))
+      : Math.min(maxBodyFatPercent, Math.max(minBodyFatPercent, Number(profile.bodyFatPercent))));
+    return { minBodyFatPercent, maxBodyFatPercent, feasible, ...range, heightM, weightKg, correction };
+  }
+
+  root.nutritionMannequinCompositionLimits = nutritionMannequinCompositionLimits;
 
   function volumeAndArea(positions, triangles) {
     let signedVolume = 0, area = 0;
@@ -595,5 +661,49 @@
     };
   }
 
-  root.createNutritionMannequinComparison = createComparison;
+  const profileRegistry = root.NUTRITION_MANNEQUIN_PROFILES instanceof Map
+    ? root.NUTRITION_MANNEQUIN_PROFILES : new Map();
+  root.NUTRITION_MANNEQUIN_PROFILES = profileRegistry;
+  const profileApi = {
+    version: 1,
+    register(profile) {
+      if (!profile || !/^[a-z0-9-]+$/.test(profile.id || '') ||
+          profile.apiVersion !== 1 || typeof profile.createComparison !== 'function') {
+        throw new Error('Profil de mannequin invalide : API v1 requise.');
+      }
+      profileRegistry.set(profile.id, profile);
+      if (profile.default || !root.NUTRITION_MANNEQUIN_DEFAULT_PROFILE) root.NUTRITION_MANNEQUIN_DEFAULT_PROFILE = profile.id;
+      return profile.id;
+    },
+    list() {
+      return [...profileRegistry.values()].map(({ id, label, sourceHtml, apiVersion }) => ({ id, label, sourceHtml, apiVersion }));
+    },
+    get(id) { return profileRegistry.get(id) || null; },
+    active() {
+      return profileRegistry.get(root.NUTRITION_MANNEQUIN_SELECTED_PROFILE || root.NUTRITION_MANNEQUIN_DEFAULT_PROFILE) || null;
+    }
+  };
+  root.NUTRITION_MANNEQUIN_PROFILE_API = profileApi;
+  root.registerNutritionMannequinProfile = profileApi.register;
+  root.listNutritionMannequinProfiles = profileApi.list;
+  root.getNutritionMannequinProfile = profileApi.get;
+  profileApi.register({
+    id: 'makehuman-mass-fat',
+    label: 'MakeHuman · masse grasse',
+    sourceHtml: 'Source de données/Mannequin 3D _ masse grasse.html',
+    apiVersion: 1,
+    default: true,
+    createComparison,
+    compositionLimits: nutritionMannequinCompositionLimits
+  });
+  root.nutritionMannequinCompositionLimits = profile => {
+    const active = profileApi.active();
+    return (active?.compositionLimits || nutritionMannequinCompositionLimits)(profile);
+  };
+  root.createNutritionMannequinComparison = (container, initial = {}) => {
+    const id = initial.profileId || root.NUTRITION_MANNEQUIN_SELECTED_PROFILE || root.NUTRITION_MANNEQUIN_DEFAULT_PROFILE;
+    const active = profileApi.get(id);
+    if (!active) throw new Error(`Profil de mannequin inconnu : ${id}.`);
+    return active.createComparison(container, initial);
+  };
 })(window);

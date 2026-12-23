@@ -7,7 +7,7 @@
   <meta name="nutrition-three-js" content="three-r128.min.js?v=three-r128">
   <meta name="nutrition-mannequin-data" content="nutrition-mannequin-data.js?v=makehuman-v1">
   <meta name="nutrition-mannequin-breast-data" content="nutrition-mannequin-breast-data.js?v=makehuman-breast-v1">
-  <meta name="nutrition-mannequin-engine" content="nutrition-mannequin-engine.js?v=mass-aware-15">
+  <meta name="nutrition-mannequin-engine" content="nutrition-mannequin-engine.js?v=mass-aware-16">
   <link rel="stylesheet" href="client-mobile.css?v=mannequin-two-step">
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;700;900&family=Barlow:wght@400;500;600&display=swap');
@@ -67,7 +67,7 @@
     window.h = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
     window.toast = message => { document.getElementById('preview-toast').textContent = message; };
   </script>
-  <script src="nutrition.js?v=mass-aware-15"></script>
+  <script src="nutrition.js?v=mass-aware-16"></script>
   <script>
     const sampleHistory = [-8, -6, -4, -2, 0].map((weeksAgo, index) => {
       const date = new Date();
