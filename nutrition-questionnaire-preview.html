@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Aperçu questionnaire nutrition — DELTA</title>
+  <meta name="nutrition-three-js" content="three-r128.min.js?v=three-r128">
+  <meta name="nutrition-mannequin-data" content="nutrition-mannequin-data.js?v=makehuman-v1">
+  <meta name="nutrition-mannequin-breast-data" content="nutrition-mannequin-breast-data.js?v=makehuman-breast-v1">
+  <meta name="nutrition-mannequin-engine" content="nutrition-mannequin-engine.js?v=mass-aware-15">
+  <link rel="stylesheet" href="client-mobile.css?v=mannequin-two-step">
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;700;900&family=Barlow:wght@400;500;600&display=swap');
+    :root {
+      color-scheme: dark;
+      --bg: #091018;
+      --surface: #111c28;
+      --card: #172432;
+      --text: #f2f3ec;
+      --muted: #a5b1bc;
+      --border: rgba(205,220,230,.16);
+      --gold: #ffc857;
+      --green: #75c69b;
+      --orange: #efa36a;
+      font-family: 'Barlow', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    * { box-sizing: border-box; }
+    .hidden { display: none !important; }
+    body { min-height: 100vh; margin: 0; background: radial-gradient(ellipse at 82% 12%,rgba(255,200,87,.13),transparent 34%),linear-gradient(145deg,#0b1720,#091018 65%); }
+    .preview-shell { width: min(100% - 2rem, 900px); margin: 0 auto; padding: clamp(1.5rem,6vw,4rem) 0; }
+    .preview-eyebrow { color: var(--gold); font-size: .65rem; font-weight: 900; letter-spacing: .18em; }
+    .preview-shell h1 { margin: .5rem 0; font: 900 clamp(2rem,7vw,4.2rem)/.95 'Barlow Condensed',sans-serif; text-transform: uppercase; }
+    .preview-shell p { max-width: 60ch; color: var(--muted); font-size: .9rem; line-height: 1.6; }
+    .preview-card { margin-top: 1.5rem; padding: 1.2rem; border: 1px solid var(--border); border-radius: 1.2rem; background: color-mix(in srgb,var(--surface) 90%,transparent); }
+    .preview-card strong { color: var(--gold); }
+    .preview-open { margin-top: 1rem; padding: .8rem 1rem; border: 1px solid var(--gold); border-radius: .8rem; background: var(--gold); color: #131a20; font: 800 .8rem 'Barlow Condensed',sans-serif; text-transform: uppercase; cursor: pointer; }
+    .preview-toast { position: fixed; z-index: 2100; right: 1rem; bottom: 1rem; max-width: 26rem; padding: .8rem 1rem; border: 1px solid var(--gold); border-radius: .8rem; background: var(--surface); color: var(--text); font-size: .72rem; }
+    .preview-toast:empty { display: none; }
+    .nutrition-profile-wizard { z-index: 5000; }
+    @media (min-width: 700px) { .nutrition-profile-panel { max-height: 90vh; } }
+  </style>
+</head>
+<body>
+  <main class="preview-shell">
+    <span class="preview-eyebrow">APERÇU INTERACTIF · DONNÉES FICTIVES</span>
+    <h1>Une question<br>à la fois</h1>
+    <p>Le questionnaire affiché est le même composant et les mêmes calculs que dans l’espace client et l’espace coach. Parcours les étapes, modifie la cible, le délai et la silhouette; aucune donnée n’est enregistrée depuis cette maquette.</p>
+    <section class="preview-card">
+      <strong>Scénario de démonstration</strong>
+      <p>Profil adulte fictif · 15 écrans, une question par étape · une étape « avant » puis une étape « après », après le choix du physique. L’avatar est illustratif; seule une valeur confirmée entre dans le calcul.</p>
+      <button class="preview-open" type="button" id="preview-open">Ouvrir le questionnaire</button>
+    </section>
+    <section class="preview-card">
+      <strong>Comment lire les suggestions</strong>
+      <p>Les catégories athlétique, fit et équilibré utilisent des fourchettes adultes ACE indicatives. La cible est dérivée de la masse maigre estimée, jamais de l’IMC. Si la masse grasse n’est pas renseignée, le questionnaire le dit au lieu d’inventer un « poids idéal ».</p>
+    </section>
+  </main>
+  <div id="preview-toast" class="preview-toast" role="status" aria-live="polite"></div>
+
+  <script>
+    window.APP_ID = 'nutrition-preview';
+    window._clientAppPreviewMode = true;
+    window.currentUser = { id: 'preview-client', uid: 'preview-client', isCoach: false, birthday: '1993-06-15', gender: 'homme' };
+    window.currentClient = { id: 'preview-client', birthday: '1993-06-15', gender: 'homme', height: 178, weight: 86 };
+    window.h = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+    window.toast = message => { document.getElementById('preview-toast').textContent = message; };
+  </script>
+  <script src="nutrition.js?v=mass-aware-15"></script>
+  <script>
+    const sampleHistory = [-8, -6, -4, -2, 0].map((weeksAgo, index) => {
+      const date = new Date();
+      date.setDate(date.getDate() + weeksAgo * 7);
+      return { date: date.toISOString(), weight: [89.2, 88.1, 87.3, 86.7, 86][index], bodyFat: [26, 25.5, 25, 24.6, 24][index] };
+    });
+    _nutritionProfile = {
+      age: 32, sexForEquation: 'male', bodyType: 'broad', heightCm: 178, weightKg: 86,
+      bodyFatPercent: 24, waistCm: 92, method: 'mifflin', mcdonaldFactor: 15,
+      physiqueGoal: 'athletic', targetLeanGainKg: 0,
+      activity: { workPattern: 'mixed', neatLevel: 'moderate', stepsPerDay: 8200, sportDaysPerWeek: 3, sportMinutesPerSession: 60, sportHoursPerWeek: 3, sportMet: 6 },
+      goalType: 'fatLoss', goalTargetWeightKg: 72, goalChangeKg: 14, targetWeeks: 24
+    };
+    _nutritionProfileClientId = 'preview-client';
+    _nutritionWeightHistory = sampleHistory;
+    _nutritionWeightHistoryClientId = 'preview-client';
+    _nutritionProfile.estimate = nutritionCalculateProfile(_nutritionProfile);
+
+    function openQuestionnairePreview() {
+      nutritionOpenProfileWizard('client');
+      nutritionProfileWizardSetStep(12);
+    }
+    document.getElementById('preview-open').addEventListener('click', openQuestionnairePreview);
+    document.addEventListener('click', event => {
+      if (event.target.id !== 'nutrition-profile-save') return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      document.getElementById('nutrition-profile-error').textContent = 'Aperçu seulement : aucune donnée n’a été enregistrée.';
+    }, true);
+    openQuestionnairePreview();
+  </script>
+</body>
+</html>

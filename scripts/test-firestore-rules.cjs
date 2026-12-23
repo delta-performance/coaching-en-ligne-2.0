@@ -116,13 +116,14 @@ async function main() {
     email: outsider.email, coachUid: otherCoach.localId, code: 'JKLM2345'
   });
   const nutritionProfileTest = {
-    age: 30, sexForEquation: 'unspecified', heightCm: 170, weightKg: 75,
+    age: 30, sexForEquation: 'male', bodyType: 'average', heightCm: 170, weightKg: 75,
     bodyFatPercent: null, waistCm: null, method: 'mcdonald', mcdonaldFactor: 15,
     activity: {
       workPattern: 'mostlySitting', neatLevel: 'moderate', stepsPerDay: 7000,
       sportDaysPerWeek: 3, sportMinutesPerSession: 45, sportHoursPerWeek: 2.25, sportMet: 6
     },
     goalType: 'fatLoss', goalChangeKg: 5, targetWeeks: 12,
+    physiqueGoal: 'athletic', goalTargetWeightKg: 70, targetLeanGainKg: 0,
     schemaVersion: 1, updatedAt: new Date().toISOString(), updatedBy: client.localId
   };
   await seed(`${base}/clients/${clientId}/chat`, 'client_unread', {
@@ -175,6 +176,13 @@ async function main() {
     await call('GET', `${base}/clients/${outsiderClientId}`, outsider.idToken), [403]);
   await expectStatus('assigned coach reads assigned profile',
     await call('GET', `${base}/clients/${clientId}`, coach.idToken), [200]);
+  const catalogWrite = await call('POST', `${base}/settings?documentId=physicalTestCatalog`, coach.idToken,
+    fields({ tests: [{ id: 'cmj', name: 'CMJ' }], updatedAt: new Date().toISOString(), updatedBy: coach.localId }));
+  await expectStatus('coach writes shared physical test catalog', catalogWrite, [200]);
+  await expectStatus('another coach reads shared physical test catalog',
+    await call('GET', `${base}/settings/physicalTestCatalog`, otherCoach.idToken), [200]);
+  await expectStatus('outsider cannot read shared physical test catalog',
+    await call('GET', `${base}/settings/physicalTestCatalog`, outsider.idToken), [403]);
   await expectStatus('coach cannot read unassigned profile',
     await call('GET', `${base}/clients/${otherClientId}`, coach.idToken), [403]);
   await expectStatus('admin reads any profile',
@@ -192,6 +200,12 @@ async function main() {
   await expectStatus('client cannot save an out-of-range nutrition profile',
     await call('PATCH', `${base}/clients/${clientId}/data/nutritionProfile`, client.idToken,
       fields({ ...nutritionProfileTest, weightKg: 401, updatedAt: new Date().toISOString() })), [403]);
+  await expectStatus('legacy client can update an older nutrition profile with unspecified sex',
+    await call('PATCH', `${base}/clients/${clientId}/data/nutritionProfile`, client.idToken,
+      fields({ ...nutritionProfileTest, sexForEquation: 'unspecified', updatedAt: new Date().toISOString() })), [200]);
+  await expectStatus('client cannot set an out-of-range physique target',
+    await call('PATCH', `${base}/clients/${clientId}/data/nutritionProfile`, client.idToken,
+      fields({ ...nutritionProfileTest, goalTargetWeightKg: 401, updatedAt: new Date().toISOString() })), [403]);
   await expectStatus('client cannot write another nutrition questionnaire',
     await call('PATCH', `${base}/clients/${otherClientId}/data/nutritionProfile`, client.idToken,
       fields({ ...nutritionProfileTest, weightKg: 74.5, updatedAt: new Date().toISOString() })), [403]);

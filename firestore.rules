@@ -169,23 +169,28 @@ service cloud.firestore {
       let data = request.resource.data;
       let activity = data.get('activity', {});
       return data.keys().hasOnly([
-          'age', 'sexForEquation', 'heightCm', 'weightKg', 'bodyFatPercent', 'waistCm',
+          'age', 'sexForEquation', 'bodyType', 'heightCm', 'weightKg', 'bodyFatPercent', 'waistCm',
           'method', 'mcdonaldFactor', 'activity', 'goalType', 'goalChangeKg', 'targetWeeks',
+          'physiqueGoal', 'goalTargetWeightKg', 'targetLeanGainKg',
           'schemaVersion', 'updatedAt', 'updatedBy'
         ])
         && data.keys().hasAll([
-          'age', 'sexForEquation', 'heightCm', 'weightKg', 'bodyFatPercent', 'waistCm',
+          'age', 'sexForEquation', 'bodyType', 'heightCm', 'weightKg', 'bodyFatPercent', 'waistCm',
           'method', 'mcdonaldFactor', 'activity', 'goalType', 'goalChangeKg', 'targetWeeks',
           'schemaVersion', 'updatedAt'
         ])
         && data.age is int && data.age >= 13 && data.age <= 110
         && data.sexForEquation in ['unspecified', 'female', 'male']
+        && data.bodyType in ['fine', 'average', 'broad', 'unknown']
         && data.heightCm is number && data.heightCm >= 80 && data.heightCm <= 250
         && data.weightKg is number && data.weightKg >= 25 && data.weightKg <= 400
         && (data.bodyFatPercent == null || (data.bodyFatPercent is number && data.bodyFatPercent >= 2 && data.bodyFatPercent <= 70))
         && (data.waistCm == null || (data.waistCm is number && data.waistCm >= 20 && data.waistCm <= 250))
         && data.method in ['mcdonald', 'mifflin']
         && data.mcdonaldFactor in [14, 15, 16]
+        && (!data.keys().hasAny(['physiqueGoal']) || data.physiqueGoal in ['athletic', 'fit', 'balanced', 'muscular'])
+        && (!data.keys().hasAny(['goalTargetWeightKg']) || (data.goalTargetWeightKg is number && data.goalTargetWeightKg >= 25 && data.goalTargetWeightKg <= 400))
+        && (!data.keys().hasAny(['targetLeanGainKg']) || (data.targetLeanGainKg is number && data.targetLeanGainKg >= 0 && data.targetLeanGainKg <= 20))
         && activity is map
         && activity.keys().hasOnly([
           'workPattern', 'neatLevel', 'stepsPerDay', 'sportDaysPerWeek',
@@ -568,6 +573,20 @@ service cloud.firestore {
     match /apps/{appId}/settings/tunnel {
       allow read: if isDeltaApp(appId);
       allow write: if isAdmin(appId);
+    }
+
+    match /apps/{appId}/settings/physicalTestCatalog {
+      allow read: if isDeltaApp(appId) && isCoach(appId);
+      allow create, update: if isDeltaApp(appId)
+        && isCoach(appId)
+        && request.resource.data.keys().hasOnly(['tests', 'updatedAt', 'updatedBy'])
+        && request.resource.data.keys().hasAll(['tests', 'updatedAt', 'updatedBy'])
+        && request.resource.data.tests is list
+        && request.resource.data.tests.size() <= 100
+        && request.resource.data.updatedAt is string
+        && request.resource.data.updatedAt.size() <= 40
+        && request.resource.data.updatedBy == request.auth.uid;
+      allow delete: if isAdmin(appId);
     }
 
     match /apps/{appId}/tunnel_slots/{slotId} {

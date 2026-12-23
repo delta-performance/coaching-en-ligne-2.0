@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mannequin 3D : masse grasse</title>
+<meta name="claude:search" content="Un mannequin humain adulte réaliste en 3D, homme ou femme, dont la morphologie change en direct avec des curseurs de masse grasse et de muscle. On le fait tourner. Rendu studio gris, maillage MakeHuman.">
+<style>
+:root{--bg:#eceeef;--ink:#1d2225;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1b1f22;--ink:#eceeef;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#1b1f22;--ink:#eceeef;color-scheme:dark}
+:root{box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,sans-serif;display:flex;flex-direction:column}
+#vue{flex:1;min-height:0;overflow:hidden;touch-action:none;cursor:grab}
+.p{width:min(520px,100% - 40px);margin:0 auto;padding:6px 0 16px}
+.r{display:flex;gap:8px;margin-bottom:8px}
+button{flex:1;font:inherit;padding:7px;border:1px solid var(--ink);border-radius:6px;background:none;color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+label{display:flex;justify-content:space-between}output{font-weight:700;font-size:1.3rem}
+input{width:100%;accent-color:var(--ink);height:30px}
+#z{max-height:22vh;overflow:auto}small{display:block;opacity:.75}
+</style>
+</head>
+<body>
+<div id="vue" aria-label="Mannequin 3D, glisser pour tourner"></div>
+<div class="p">
+<div class="r"><button id="h" aria-pressed="true">Homme</button><button id="f" aria-pressed="false">Femme</button><button id="w" aria-pressed="true">Quadrillage</button></div>
+<label for="g">Masse grasse <output id="og">18 %</output></label><input id="g" type="range" min="4" max="55" step="0.5" value="18">
+<small id="n">Moyen : abdos non visibles</small>
+<label for="m">Masse musculaire <output id="om">50 / 100</output></label><input id="m" type="range" min="0" max="100" value="50">
+<details><summary>Zones de stockage</summary><div id="z"></div><small>Leur effet apparaît au-dessus d’environ 12 % (homme) ou 21 % (femme).</small></details>
+</div>
+<script src="../three-r128.min.js"></script>
+<script src="../nutrition-mannequin-data.js"></script>
+<script>
+const N=13380, $=i=>document.getElementById(i);
+const dec=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer;
+const DATA=window.NUTRITION_MAKEHUMAN_DATA;const S=new Int16Array(dec(DATA.positions));const Q=new Uint16Array(dec(DATA.quads));
+// subdivision : sommets d'origine + milieux d'arêtes + centres de faces
+const par=[], cle=new Map(), tri=[], ar=[];
+for(let i=0;i<N;i++) par.push([i]);
+const mil=(u,v)=>{const k=u<v?u*N+v:v*N+u;let m=cle.get(k);if(m===undefined){m=par.push([u,v])-1;cle.set(k,m);ar.push(u,m,m,v)}return m};
+for(let i=0;i<Q.length;i+=4){
+  const q=[...Q.subarray(i,i+4)], e=q.map((v,j)=>mil(v,q[(j+1)%4])), c=par.push(q)-1;
+  for(let j=0;j<4;j++){const a=q[j],b=e[j],d=e[(j+3)%4];tri.push(a,b,c,a,c,d)}
+}
+const M=par.length, pos=new Float32Array(M*3), base=new Float32Array(N*3);
+function affiner(src,out){
+  for(let v=0;v<M;v++){const p=par[v];let x=0,y=0,z=0;
+    for(const i of p){x+=src[i*3];y+=src[i*3+1];z+=src[i*3+2]}
+    out[v*3]=x/p.length;out[v*3+1]=y/p.length;out[v*3+2]=z/p.length}
+}
+function normales(a){
+  const n=new Float32Array(M*3);
+  for(let t=0;t<tri.length;t+=3){
+    const i=tri[t]*3,j=tri[t+1]*3,k=tri[t+2]*3;
+    const ux=a[j]-a[i],uy=a[j+1]-a[i+1],uz=a[j+2]-a[i+2],vx=a[k]-a[i],vy=a[k+1]-a[i+1],vz=a[k+2]-a[i+2];
+    const x=uy*vz-uz*vy,y=uz*vx-ux*vz,z=ux*vy-uy*vx;
+    for(const o of [i,j,k]){n[o]+=x;n[o+1]+=y;n[o+2]+=z}
+  }
+  for(let i=0;i<M*3;i+=3){const l=Math.hypot(n[i],n[i+1],n[i+2])||1;n[i]/=l;n[i+1]/=l;n[i+2]/=l}
+  return n;
+}
+const ZONES=[['Ventre',34,18],['Poignées d’amour',26,15],['Hanches',9,26],['Fesses',13,27],['Cuisses',8,18],['Bras',9,13],['Pectoraux / poitrine',18,12],['Dos',10,10],['Menton',10,7]];
+const borne=v=>Math.max(0,Math.min(1,v));
+// cartes de relief : muscles (volume), sillons (définition), zones de graisse
+const cartes=[4,13].map(k=>{
+  const src=new Float32Array(N*3);let h=0;
+  for(let i=0;i<N*3;i++){src[i]=S[k*N*3+i]/1e4;if(i%3===1&&src[i]>h)h=src[i]}
+  const r=new Float32Array(M*3);affiner(src,r);const n=normales(r);
+  for(let i=0;i<M*3;i++) r[i]*=1.748/h;
+  const vol=new Float32Array(M), sil=new Float32Array(M), zo=ZONES.map(()=>new Float32Array(M));
+  for(let v=0;v<M;v++){
+    const x=Math.abs(r[v*3]),y=r[v*3+1],z=r[v*3+2],nz=n[v*3+2];
+    const av=borne((nz-.1)/.4), dos=borne((-nz-.1)/.4);
+    const tronc=borne((.19-x)/.03)*(y>.86?1:0), jambe=y<.88&&x<.25?1:0;
+    const d=(cx,cy,rx,ry,p=2)=>Math.exp(-(Math.abs((x-cx)/rx)**p+Math.abs((y-cy)/ry)**p));
+    const entre=(a,b)=>borne((y-a)/.02)*borne((b-y)/.02);
+    let abdos=0;
+    for(const yy of [1.198,1.145,1.092]) abdos+=d(.035,yy,.028,.024,4);
+    abdos+=.7*d(.03,1.025,.028,.035,4);
+    let m=av*tronc*(5*abdos+11*d(.085,1.312,.068,.048,4)+4*d(.115,1.1,.03,.07));
+    let c=av*tronc*(3.5*d(0,1.12,.007,.13,8)+3*(d(.035,1.171,.035,.006)+d(.035,1.118,.035,.006))+3*d(.072,1.13,.008,.1,4)
+      +6*Math.exp(-(((y-1.258-3*(x-.075)**2)/.01)**2))*borne((.15-x)/.03)+4*d(0,1.32,.008,.055,4)
+      +5*Math.exp(-(((x-.035-(y-.93)*.75)/.008)**2))*entre(.93,1.05)
+      +3*Math.max(0,Math.sin((y+x*.7)*180))*d(.125,1.19,.018,.045));
+    // épaules et bras
+    const br=(cx,cy,rx)=>Math.exp(-(((x-cx)**2+(y-cy)**2)/(rx*rx)));
+    m+=11*br(.215,1.385,.048)+(8*av+9*dos)*br(.268,1.30,.042)+5*br(.365,1.165,.042);
+    c+=4*Math.exp(-(((Math.hypot(x-.215,y-1.39)-.062)/.009)**2))*borne((x-.16)/.03)*borne((1.39-y)/.02);
+    // jambes
+    m+=jambe*(av*(7*d(.105,.72,.028,.13)+6*d(.155,.70,.026,.13)+8*d(.078,.56,.022,.045))+dos*(9*d(.14,.40,.04,.07)+4*d(.11,.70,.05,.13)));
+    c+=jambe*(av*4*d(.13-(.75-y)*.1,.70,.008,.11,4)+dos*4*d(.14,.40,.006,.06,4));
+    // dos et fessiers
+    m+=dos*(tronc*(5*d(.04,1.39,.04,.06)+7*d(.11,1.24,.05,.09)+4*d(.035,1.1,.022,.09))+6*d(.075,.91,.055,.06));
+    c+=dos*tronc*(5*d(0,1.22,.01,.19,8)+3*d(.085,1.29,.04,.008));
+    vol[v]=m/1000; sil[v]=c/1000;
+    const w=[av*tronc*d(0,1.06,.11,.11), (1-.6*av)*d(.125,1.075,.05,.055)*borne((.22-x)/.03), d(.16,.93,.055,.075)*borne((.25-x)/.03),
+      dos*d(.08,.91,.075,.07), d(.11,.73,.09,.15,4)*jambe, br(.27,1.30,.075)*borne((x-.19)/.03),
+      av*tronc*d(.095,1.285,.06,.05), dos*tronc*d(.09,1.2,.08,.07), av*d(0,1.50,.055,.03)];
+    w.forEach((a,i)=>zo[i][v]=a);
+  }
+  return {vol,sil,zo};
+});
+const courbe=(v,p)=>{let i=1;while(i<p.length-1&&v>p[i][0])i++;const [a,b]=p[i-1],[c,d]=p[i];return b+(d-b)*(v-a)/(c-a)};
+const POIDS=[[[4,-.5],[10,-.35],[15,-.2],[20,0],[30,.45],[40,.9],[55,1.35]],[[4,-.75],[12,-.55],[20,-.3],[27,0],[35,.4],[45,.9],[55,1.2]]];
+const parts=t=>t<0?[-t,1+t,0]:[0,1-t,t];
+// g : % de gras, m : muscle (-1 à 1.5), s : 0 homme, 1 femme, zm : réglage par zone
+function former(g,m,s,zm){
+  base.fill(0);
+  [1-s,s].forEach((ps,sx)=>{
+    if(!ps) return;
+    const pm=parts(m), pw=parts(courbe(g,POIDS[sx]));
+    for(let i=0;i<3;i++)for(let j=0;j<3;j++){
+      const k=ps*pm[i]*pw[j]/1e4;if(!k)continue;const o=(sx*9+i*3+j)*N*3;
+      for(let v=0;v<N*3;v++) base[v]+=S[o+v]*k;
+    }
+  });
+  affiner(base,pos);
+  const n=normales(pos);
+  const sec=borne((23+9*s-g)/15), mu=borne((m+1)/2.5), f=Math.max(0,g-(12+9*s))/30;
+  const kv=(1-.5*s)*(mu*1.5-.15)*(.35+.65*sec), ks=(1-.45*s)*sec*(.55+.9*mu);
+  for(let v=0;v<M;v++){
+    let h=0;
+    [1-s,s].forEach((ps,sx)=>{
+      if(!ps) return;const c=cartes[sx];let e=c.vol[v]*kv-c.sil[v]*ks;
+      for(let z=0;z<9;z++) e+=c.zo[z][v]*ZONES[z][1+sx]/1000*f*zm[z];
+      h+=ps*e;
+    });
+    pos[v*3]+=n[v*3]*h;pos[v*3+1]+=n[v*3+1]*h;pos[v*3+2]+=n[v*3+2]*h;
+  }
+}
+const geo=new THREE.BufferGeometry(), att=new THREE.BufferAttribute(pos,3);
+geo.setAttribute('position',att); geo.setIndex(tri);
+const fil=new THREE.BufferGeometry(); fil.setAttribute('position',att); fil.setIndex(ar);
+const mat=new THREE.MeshStandardMaterial({color:0xaeb1b3,roughness:.6,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1});
+const vue=$('vue'), renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2)); renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+vue.appendChild(renderer.domElement);
+const scene=new THREE.Scene(), cam=new THREE.PerspectiveCamera(28,1,.1,20);
+scene.add(new THREE.HemisphereLight(0xffffff,0x777777,.62));
+const l1=new THREE.DirectionalLight(0xffffff,.55); l1.position.set(2,2.6,2.4); l1.castShadow=true;
+l1.shadow.mapSize.set(1024,1024); l1.shadow.bias=-.0004; l1.shadow.normalBias=.012;
+Object.assign(l1.shadow.camera,{left:-1.2,right:1.2,top:2,bottom:-1.2}); scene.add(l1);
+const l2=new THREE.DirectionalLight(0xdde6ff,.25); l2.position.set(-3,1.5,-1); scene.add(l2);
+const perso=new THREE.Group(), corps=new THREE.Mesh(geo,mat);
+corps.castShadow=corps.receiveShadow=true; corps.frustumCulled=false;
+const lignes=new THREE.LineSegments(fil,new THREE.LineBasicMaterial({color:0x4d5356,transparent:true,opacity:.22}));
+lignes.frustumCulled=false;
+perso.add(corps,lignes); scene.add(perso);
+const sol=new THREE.Mesh(new THREE.PlaneGeometry(6,6),new THREE.ShadowMaterial({opacity:.18}));
+sol.rotation.x=-Math.PI/2; sol.receiveShadow=true; scene.add(sol);
+new ResizeObserver(()=>{
+  const w=vue.clientWidth,h=vue.clientHeight; renderer.setSize(w,h); cam.aspect=w/h;
+  cam.position.set(0,1,Math.max(.98,.6/cam.aspect)/Math.tan(14*Math.PI/180)); cam.lookAt(0,.86,0); cam.updateProjectionMatrix();
+}).observe(vue);
+
+let angle=0, px=null;
+vue.onpointerdown=e=>{px=e.clientX;vue.setPointerCapture(e.pointerId)};
+vue.onpointermove=e=>{if(px!==null){angle+=(e.clientX-px)*.01;px=e.clientX}};
+vue.onpointerup=vue.onpointercancel=()=>px=null;
+
+const but={g:18,m:0,s:0}, cur={...but}, zm=ZONES.map(()=>1);
+let sale=true;
+function niveau(){
+  const e=+$('g').value-9*but.s;
+  $('n').textContent=e<9?'Très sec : muscles et stries très marqués':e<14?'Sec : abdos bien visibles':e<18?'Athlétique : abdos discrets':e<25?'Moyen : abdos non visibles':e<32?'Surpoids : graisse au ventre et aux hanches':'Obésité : stockage important partout';
+}
+ZONES.forEach(([nom],i)=>{
+  const l=document.createElement('label');l.textContent=nom;
+  const r=document.createElement('input');r.type='range';r.min=0;r.max=200;r.value=100;r.setAttribute('aria-label',nom);
+  r.oninput=()=>{zm[i]=r.value/100;sale=true};$('z').append(l,r);
+});
+$('g').oninput=e=>{but.g=+e.target.value;$('og').textContent=e.target.value.replace('.',',')+' %';niveau()};
+$('m').oninput=e=>{const v=e.target.value/50-1;but.m=v>0?v*1.5:v;$('om').textContent=e.target.value+' / 100'};
+for(const [id,s] of [['h',0],['f',1]]) $(id).onclick=()=>{but.s=s;$('h').setAttribute('aria-pressed',!s);$('f').setAttribute('aria-pressed',!!s);niveau()};
+$('w').onclick=()=>{lignes.visible=!lignes.visible;$('w').setAttribute('aria-pressed',lignes.visible)};
+let avant=0;
+function boucle(t){
+  const a=1-Math.exp(-Math.min((t-avant)/1000,.1)*10); avant=t;
+  for(const c in cur) if(cur[c]!==but[c]){
+    cur[c]+=(but[c]-cur[c])*a; if(Math.abs(but[c]-cur[c])<.004) cur[c]=but[c]; sale=true;
+  }
+  if(sale){former(cur.g,cur.m,cur.s,zm);att.needsUpdate=true;geo.computeVertexNormals();sale=false}
+  perso.rotation.y=angle; renderer.render(scene,cam); requestAnimationFrame(boucle);
+}
+niveau();requestAnimationFrame(boucle);
+</script>
+</body>
+</html>

@@ -11,6 +11,9 @@ let _deltaClientTestRenderToken = 0;
 let _deltaClientSharedSeenIds = new Set();
 let _deltaQuestionnaireDraft = [];
 let _deltaQuestionnaireSelectedTemplateId = '';
+let _deltaPhysicalTestCatalogLoaded = false;
+let _deltaPhysicalTestCatalogEditingId = '';
+let _deltaPhysicalTestCatalogNotice = '';
 
 function deltaTestEscape(value) {
   return typeof h === 'function' ? h(String(value ?? '')) : String(value ?? '');
@@ -293,9 +296,10 @@ function deltaTestApplyCatalog(testId) {
     return;
   }
   if (name) name.value = test.name;
-  if (label) label.value = test.inputMode === 'number' ? 'Valeur' : test.name;
+  if (label) label.value = test.resultLabel || (test.inputMode === 'number' ? 'Valeur' : test.name);
   if (unit) unit.value = test.unit;
-  if (instructions) instructions.value = `Matériel : ${test.equipment}. Résultat à noter : ${test.unit}. Progression : ${test.progress === 'lower' ? 'une valeur plus basse est préférable.' : test.progress === 'higher' ? 'une valeur plus haute est préférable.' : 'compare le résultat à ton objectif.'} Arrête en cas de douleur, vertige ou malaise.`;
+  if (instructions) instructions.value = test.instructions ||
+    `Matériel : ${test.equipment}. Note le résultat en ${test.unit}. ${test.progress === 'lower' ? 'Une valeur plus basse est préférable.' : test.progress === 'higher' ? 'Une valeur plus haute est préférable.' : 'Compare le résultat à ton objectif.'} Arrête en cas de douleur, vertige ou malaise.`;
   if (maximal) {
     maximal.checked = false;
     maximal.disabled = !test.maximal;
@@ -315,6 +319,217 @@ function deltaTestCategoriesMarkup() {
         <option value="">Tous</option>${Object.entries(DELTA_TEST_OBJECTIVES).map(([key, label]) => `<option value="${key}">${key} · ${label}</option>`).join('')}
       </select>
     </label>`;
+}
+
+function deltaTestCatalogRef() {
+  return window.fdb.doc(window.db, 'apps', APP_ID, 'settings', 'physicalTestCatalog');
+}
+
+const DELTA_TEST_PROTOCOLS = {
+  cmj: 'Après échauffement, mains sur les hanches, effectue un contre-mouvement puis saute verticalement. Réalise 3 essais avec 60 à 90 secondes de repos et note le meilleur. Garde le même appareil et le même cadrage.',
+  'squat-jump': 'Après échauffement, mains sur les hanches, maintiens une position de squat constante 2 secondes puis saute verticalement sans contre-mouvement. Réalise 3 essais avec récupération complète et note le meilleur.',
+  'broad-jump': 'Après échauffement, pieds derrière la ligne et sans élan, saute le plus loin possible. Mesure la distance entre la ligne et le talon le plus proche. Réalise 3 essais et note le meilleur.',
+  'sprint-20m': 'Après échauffement, pars arrêté et accélère sur une piste mesurée. Chronomètre le départ, le passage intermédiaire et l’arrivée avec le même dispositif. Réalise 2 à 3 essais espacés de 3 minutes et note le meilleur.',
+  'shuttle-5-10-5': 'Place trois repères espacés de 5 m. Depuis le repère central, cours 5 m, touche la ligne, repars sur 10 m, touche l’autre ligne puis reviens au centre. Chronomètre 2 essais dans chaque sens et note le meilleur.',
+  'leger-20m': 'Sur une distance de 20 m mesurée, cours d’une ligne à l’autre en suivant les bips et augmente progressivement l’allure. Arrête lorsque tu ne peux plus atteindre la ligne au signal. Note le dernier palier complet; réalise ce test accompagné.',
+  'six-minute-walk': 'Sur un parcours plat mesuré, marche ou cours à une allure soutenue mais régulière pendant 6 minutes. Note la distance totale et le mode choisi. Arrête immédiatement en cas de douleur, vertige ou malaise.',
+  'estimated-5rm': 'Après échauffement et avec une technique maîtrisée, réalise une série de 5 répétitions avec une charge permettant de terminer proprement. Estime le 1RM avec la même formule et dans les mêmes conditions; ne tente pas une charge maximale sans encadrement.',
+  'pull-ups-max': 'Depuis une suspension contrôlée, réalise le maximum de tractions complètes sans élan, avec la même prise et la même amplitude. Arrête lorsque la technique se dégrade. Note les répétitions valides.',
+  'push-ups-60s': 'En position de pompe, réalise autant de répétitions techniquement valides que possible en 60 secondes. Garde la même profondeur et le même standard d’amplitude à chaque mesure.',
+  plank: 'En position de planche, maintiens l’alignement tête-bassin-talons sans douleur. Chronomètre jusqu’à la première rupture de posture et note le temps; ne prolonge pas en compensant.',
+  'sit-to-stand-30s': 'Assis au milieu d’une chaise stable, pieds au sol et bras croisés si possible, lève-toi complètement puis rassieds-toi pendant 30 secondes. Compte uniquement les répétitions complètes.',
+  'knee-to-wall': 'Pied à plat face au mur, avance le genou jusqu’au mur sans décoller le talon. Éloigne progressivement le pied et mesure la distance maximale valide. Mesure les deux côtés avec le même repère.',
+  'sit-and-reach': 'Assis jambes tendues et pieds contre un repère, mains superposées, penche-toi lentement sans rebond. Note la meilleure distance après 2 à 3 essais et utilise toujours le même appareil.',
+  'weight-7-day': 'Pèse-toi chaque matin après être allé aux toilettes, avant de manger, avec la même balance et dans des conditions similaires. Note les mesures de 7 jours et utilise leur moyenne, pas une valeur isolée.',
+  'body-measurements': 'Mesure les mêmes sites anatomiques avec un mètre ruban non serré, à heure et conditions comparables. Note chaque site séparément et répète une mesure incohérente avant de la valider.',
+  'progress-photos': 'Prends les vues face, profil et dos dans la même tenue, au même endroit, avec une lumière, une distance et une posture comparables. Utilise-les uniquement avec l’accord de la personne et conserve-les de façon privée.',
+  'resting-heart-rate': 'Au réveil, reste allongé ou assis au calme 5 minutes puis relève le pouls pendant 60 secondes, ou utilise le même capteur. Note la mesure et les conditions; compare des moyennes plutôt qu’une seule journée.',
+  ruffier: 'Après 5 minutes au repos, relève le pouls (P1). Effectue 30 flexions régulières en 45 secondes puis relève immédiatement le pouls (P2), puis après 1 minute de récupération (P3). Calcule (P1 + P2 + P3 - 200) / 10. Ne réalise pas ce test en cas de symptôme ou contre-indication.',
+  'single-leg-balance': 'Debout près d’un support stable, mains sur les hanches si possible, tiens en équilibre sur un pied sans appui. Arrête au premier contact du pied libre ou perte d’équilibre. Réalise 2 essais par côté et note le meilleur temps.'
+};
+
+function deltaTestCatalogDefaultInstructions(test) {
+  return test.instructions || DELTA_TEST_PROTOCOLS[test.id] ||
+    `Matériel : ${test.equipment || 'aucun matériel spécifique'}. Note le résultat en ${test.unit || 'unité à préciser'}. Respecte la fréquence conseillée et garde les mêmes conditions de mesure. Arrête en cas de douleur, vertige ou malaise.`;
+}
+
+async function deltaTestLoadPhysicalCatalog() {
+  if (_deltaPhysicalTestCatalogLoaded) return window.DELTA_TEST_CATALOG || [];
+  const defaults = (window.DELTA_TEST_CATALOG || []).map(test => ({
+    ...test,
+    resultLabel: test.resultLabel || (test.inputMode === 'number' ? 'Valeur' : test.name),
+    instructions: deltaTestCatalogDefaultInstructions(test)
+  }));
+  try {
+    const snapshot = await window.fdb.getDoc(deltaTestCatalogRef());
+    const savedTests = snapshot.exists && Array.isArray(snapshot.data()?.tests) ? snapshot.data().tests : [];
+    const merged = new Map(defaults.map(test => [test.id, test]));
+    savedTests.forEach(test => {
+      if (test && typeof test.id === 'string' && test.id) {
+        merged.set(test.id, {
+          ...merged.get(test.id),
+          ...test,
+          instructions: deltaTestCatalogDefaultInstructions(test)
+        });
+      }
+    });
+    window.DELTA_TEST_CATALOG = [...merged.values()];
+  } catch (error) {
+    console.warn('Lecture du catalogue de tests impossible, utilisation des modèles intégrés.', error);
+    window.DELTA_TEST_CATALOG = defaults;
+    _deltaPhysicalTestCatalogNotice = 'Catalogue non synchronisé : affichage des modèles intégrés.';
+  }
+  _deltaPhysicalTestCatalogLoaded = true;
+  return window.DELTA_TEST_CATALOG;
+}
+
+function deltaTestCatalogFieldValue(test, key, fallback = '') {
+  return deltaTestEscape(test?.[key] ?? fallback);
+}
+
+function deltaTestCatalogEditorMarkup() {
+  const catalog = window.DELTA_TEST_CATALOG || [];
+  const test = _deltaPhysicalTestCatalogEditingId
+    ? catalog.find(item => item.id === _deltaPhysicalTestCatalogEditingId)
+    : null;
+  const draft = test || {
+    name: '', category: '', resultLabel: '', unit: '', frequency: '', equipment: '',
+    inputMode: 'number', progress: 'higher', objectives: [], plausible: null,
+    maximal: false, instructions: ''
+  };
+  const bounds = Array.isArray(draft.plausible) ? draft.plausible : ['', ''];
+  const objectives = ['P', 'F', 'M', 'W'];
+  const inputModes = [
+    ['number', 'Valeur numérique'], ['measurement', 'Mesure'], ['video', 'Vidéo'],
+    ['beeps', 'Bips / paliers'], ['timer', 'Chronomètre'], ['timer-counter', 'Temps + répétitions'],
+    ['load-reps', 'Charge + répétitions'], ['measurements', 'Mensurations'], ['photos', 'Photos'],
+    ['ruffier', 'Indice de Ruffier']
+  ];
+  return `<section class="card delta-test-catalog-manager">
+    <header class="delta-test-catalog-header">
+      <div><span class="mobile-eyebrow">BIBLIOTHÈQUE PARTAGÉE</span><h3>Catalogue des tests</h3>
+        <p>Les ${catalog.length} protocoles ci-dessous sont disponibles dans les fiches client. Modifie leurs modalités ou ajoute tes propres tests.</p></div>
+      <button class="btn btn-primary btn-sm" type="button" onclick="deltaTestCatalogAdd()">+ Ajouter un test</button>
+    </header>
+    ${_deltaPhysicalTestCatalogNotice ? `<p class="client-assessment-empty">${deltaTestEscape(_deltaPhysicalTestCatalogNotice)}</p>` : ''}
+    ${_deltaPhysicalTestCatalogEditingId === 'new' || test ? `<form class="delta-test-catalog-form" onsubmit="event.preventDefault();deltaTestCatalogSave()">
+      <h4>${test ? 'Modifier un test' : 'Nouveau test'}</h4>
+      <div class="client-assessment-fields">
+        <label>Nom du test<input id="delta-catalog-name" class="inp" maxlength="100" required value="${deltaTestCatalogFieldValue(draft, 'name')}" placeholder="Ex. Test de vitesse 30 m"></label>
+        <label>Catégorie<input id="delta-catalog-category" class="inp" maxlength="40" required value="${deltaTestCatalogFieldValue(draft, 'category')}" placeholder="Ex. Vitesse"></label>
+        <label>Résultat mesuré<input id="delta-catalog-label" class="inp" maxlength="40" required value="${deltaTestCatalogFieldValue(draft, 'resultLabel')}" placeholder="Ex. Temps"></label>
+        <label>Unité<input id="delta-catalog-unit" class="inp" maxlength="12" required value="${deltaTestCatalogFieldValue(draft, 'unit')}" placeholder="s, cm, kg…"></label>
+        <label>Fréquence conseillée<input id="delta-catalog-frequency" class="inp" maxlength="60" value="${deltaTestCatalogFieldValue(draft, 'frequency')}" placeholder="Ex. toutes les 4 à 8 semaines"></label>
+        <label>Matériel nécessaire<input id="delta-catalog-equipment" class="inp" maxlength="120" value="${deltaTestCatalogFieldValue(draft, 'equipment')}" placeholder="Ex. piste mesurée, chronomètre"></label>
+        <label>Mode de saisie
+          <select id="delta-catalog-input-mode" class="inp">${inputModes.map(([value, label]) =>
+            `<option value="${value}"${draft.inputMode === value ? ' selected' : ''}>${label}</option>`
+          ).join('')}</select>
+        </label>
+        <label>Progression attendue
+          <select id="delta-catalog-progress" class="inp">
+            <option value="higher"${draft.progress === 'higher' ? ' selected' : ''}>Plus haut = mieux</option>
+            <option value="lower"${draft.progress === 'lower' ? ' selected' : ''}>Plus bas = mieux</option>
+            <option value="goal-dependent"${draft.progress === 'goal-dependent' ? ' selected' : ''}>Selon l’objectif</option>
+            <option value="compare-only"${draft.progress === 'compare-only' ? ' selected' : ''}>Comparer uniquement</option>
+          </select>
+        </label>
+        <label>Valeur plausible min. (facultatif)<input id="delta-catalog-min" class="inp" type="number" step="any" value="${deltaTestEscape(bounds[0] ?? '')}"></label>
+        <label>Valeur plausible max. (facultatif)<input id="delta-catalog-max" class="inp" type="number" step="any" value="${deltaTestEscape(bounds[1] ?? '')}"></label>
+      </div>
+      <fieldset class="delta-test-catalog-objectives"><legend>Objectifs concernés</legend>
+        ${objectives.map(key => `<label><input type="checkbox" name="delta-catalog-objective" value="${key}" ${(draft.objectives || []).includes(key) ? 'checked' : ''}> ${key} · ${DELTA_TEST_OBJECTIVES[key]}</label>`).join('')}
+      </fieldset>
+      <label class="client-assessment-consent"><input id="delta-catalog-maximal" type="checkbox" ${draft.maximal ? 'checked' : ''}> Ce test demande un effort maximal (confirmation obligatoire à l’assignation).</label>
+      <label>Protocole et consignes client<textarea id="delta-catalog-instructions" class="inp" rows="3" maxlength="500" required placeholder="Échauffement, déroulement, essais et méthode de mesure">${deltaTestCatalogFieldValue(draft, 'instructions')}</textarea></label>
+      <div class="delta-test-actions">
+        <button class="btn btn-primary btn-sm" type="submit">Enregistrer les modalités</button>
+        <button class="btn btn-ghost btn-sm" type="button" onclick="deltaTestCatalogCancelEdit()">Annuler</button>
+      </div>
+    </form>` : ''}
+    <div class="delta-test-catalog-list">
+      ${catalog.map(item => `<article class="delta-test-catalog-item">
+        <div><strong>${deltaTestEscape(item.name)}</strong><small>${deltaTestEscape(item.category)} · ${deltaTestEscape(item.resultLabel || item.unit)} (${deltaTestEscape(item.unit)})${item.maximal ? ' · Effort maximal' : ''}</small>
+          <p>${deltaTestEscape(item.instructions || item.equipment || '')}</p>
+          <small>Matériel : ${deltaTestEscape(item.equipment || 'aucun')} · Fréquence : ${deltaTestEscape(item.frequency || 'à définir')} · Saisie : ${deltaTestEscape(item.inputMode || 'numérique')} · Progression : ${deltaTestEscape(item.progress || 'selon objectif')}</small></div>
+        <button class="btn btn-ghost btn-sm" type="button" data-test-id="${deltaTestEscape(item.id)}" onclick="deltaTestCatalogEdit(this.dataset.testId)">Modifier</button>
+      </article>`).join('')}
+    </div>
+  </section>`;
+}
+
+function deltaTestCatalogRenderManager() {
+  const root = document.getElementById('coach-test-catalog-manager');
+  if (root) root.innerHTML = deltaTestCatalogEditorMarkup();
+}
+
+function deltaTestCatalogAdd() {
+  _deltaPhysicalTestCatalogEditingId = 'new';
+  deltaTestCatalogRenderManager();
+  document.getElementById('delta-catalog-name')?.focus();
+}
+
+function deltaTestCatalogEdit(testId) {
+  _deltaPhysicalTestCatalogEditingId = testId;
+  deltaTestCatalogRenderManager();
+}
+
+function deltaTestCatalogCancelEdit() {
+  _deltaPhysicalTestCatalogEditingId = '';
+  deltaTestCatalogRenderManager();
+}
+
+async function deltaTestCatalogSave() {
+  const name = document.getElementById('delta-catalog-name')?.value.trim() || '';
+  const category = document.getElementById('delta-catalog-category')?.value.trim() || '';
+  const resultLabel = document.getElementById('delta-catalog-label')?.value.trim() || '';
+  const unit = document.getElementById('delta-catalog-unit')?.value.trim() || '';
+  const equipment = document.getElementById('delta-catalog-equipment')?.value.trim() || '';
+  const frequency = document.getElementById('delta-catalog-frequency')?.value.trim() || '';
+  const instructions = document.getElementById('delta-catalog-instructions')?.value.trim() || '';
+  const inputMode = document.getElementById('delta-catalog-input-mode')?.value || 'number';
+  const progress = document.getElementById('delta-catalog-progress')?.value || 'goal-dependent';
+  const minText = document.getElementById('delta-catalog-min')?.value ?? '';
+  const maxText = document.getElementById('delta-catalog-max')?.value ?? '';
+  const objectives = [...document.querySelectorAll('input[name="delta-catalog-objective"]:checked')].map(input => input.value);
+  const maximal = document.getElementById('delta-catalog-maximal')?.checked === true;
+  if (name.length < 2 || !category || !resultLabel || !unit || instructions.length < 20 ||
+      ((minText !== '') !== (maxText !== '')) || (minText !== '' && Number(minText) > Number(maxText))) {
+    toast('Complète les modalités, ajoute des consignes précises et vérifie les bornes.', 'w');
+    return;
+  }
+  const catalog = [...(window.DELTA_TEST_CATALOG || [])];
+  const isNew = _deltaPhysicalTestCatalogEditingId === 'new';
+  const previous = isNew ? null : catalog.find(item => item.id === _deltaPhysicalTestCatalogEditingId);
+  if (!isNew && !previous) return;
+  if (isNew && catalog.length >= 100) {
+    toast('Le catalogue est limité à 100 tests.', 'w');
+    return;
+  }
+  const id = previous?.id || `custom-${name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 45)}-${Date.now().toString(36)}`;
+  const test = {
+    ...(previous || {}),
+    id, name, category, resultLabel, unit, equipment, frequency, instructions,
+    inputMode, progress, objectives, maximal,
+    plausible: minText === '' ? null : [Number(minText), Number(maxText)]
+  };
+  if (previous) catalog[catalog.indexOf(previous)] = test;
+  else catalog.push(test);
+  const now = new Date().toISOString();
+  try {
+    await window.fdb.setDoc(deltaTestCatalogRef(), {
+      tests: catalog, updatedAt: now, updatedBy: currentUser?.uid || currentUser?.id || null
+    });
+    window.DELTA_TEST_CATALOG = catalog;
+    _deltaPhysicalTestCatalogLoaded = true;
+    _deltaPhysicalTestCatalogEditingId = '';
+    _deltaPhysicalTestCatalogNotice = '';
+    deltaTestCatalogRenderManager();
+    toast(isNew ? 'Test ajouté au catalogue partagé.' : 'Modalités du test enregistrées.', 's');
+  } catch (error) {
+    console.error('Enregistrement du catalogue impossible', error);
+    toast('Impossible d’enregistrer le catalogue. Vérifie les droits Firestore.', 'e');
+  }
 }
 
 function deltaTestQuestionnaireComposerMarkup() {
@@ -346,6 +561,8 @@ async function renderCoachPhysicalTests() {
   if (!root || !currentUser?.isCoach || !clientId) return;
   root.innerHTML = '<div class="card client-assessment-empty">Chargement des tests…</div>';
   try {
+    await deltaTestLoadPhysicalCatalog();
+    if (currentClient?.id !== clientId) return;
     const assignments = await clientAssessmentReadTests(clientId);
     if (currentClient?.id !== clientId) return;
     const active = assignments.filter(test => !test.archived);
@@ -436,6 +653,8 @@ async function renderCoachTestsDashboard() {
   const root = document.getElementById('coach-tests-dashboard');
   const summary = document.getElementById('coach-tests-summary');
   if (!root || !currentUser?.isCoach) return;
+  await deltaTestLoadPhysicalCatalog();
+  deltaTestCatalogRenderManager();
   const clients = (typeof getVisibleClients === 'function' ? getVisibleClients() : allClients || []).filter(client => !client.archived);
   const token = ++_coachTestsDashboardToken;
   if (!clients.length) {

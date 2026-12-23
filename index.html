@@ -7,12 +7,16 @@
 <link rel="icon" type="image/jpeg" href="Source%20de%20donne%CC%81es/LOGO%20DELTA%202023.jpg?v=523f951e41ee">
 <link rel="manifest" href="manifest.json?v=0c06a06c7f7a">
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=e71ccd590474">
-<link rel="stylesheet" href="client-mobile.css?v=989b0f41c439">
+<link rel="stylesheet" href="client-mobile.css?v=b010d2fa53d3">
 <meta name="theme-color" content="#080c12">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="DELTA">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="nutrition-three-js" content="three-r128.min.js?v=9274bbcec8d9">
+<meta name="nutrition-mannequin-data" content="nutrition-mannequin-data.js?v=4d455d86e28b">
+<meta name="nutrition-mannequin-breast-data" content="nutrition-mannequin-breast-data.js?v=af5fe4c24660">
+<meta name="nutrition-mannequin-engine" content="nutrition-mannequin-engine.js?v=a31d1b363844">
 <meta property="og:title" content="DELTA Performance">
 <meta property="og:image" content="Source%20de%20donne%CC%81es/LOGO%20DELTA%202023.jpg?v=523f951e41ee">
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
@@ -1286,6 +1290,7 @@ select.inp option{background:var(--surface);}
           </div>
           <p id="coach-tests-summary" style="margin:.8rem 0 0;color:var(--muted);font-size:.7rem" aria-live="polite"></p>
         </section>
+        <div id="coach-test-catalog-manager"></div>
         <div id="coach-tests-dashboard" class="grid-auto" aria-live="polite"></div>
       </div>
 
@@ -2323,7 +2328,7 @@ select.inp option{background:var(--surface);}
 <script src="coach-visu.js?v=21b7f4e54ca2"></script>
 <script src="coach-profiles.js?v=8397ab4d6fc7"></script>
 <script src="coach-extras.js?v=b19388cb54cf"></script>
-<script src="nutrition.js?v=87badd5bee19"></script>
+<script src="nutrition.js?v=08717a64eac5"></script>
 <script src="coach-database.js?v=4004e82875dd"></script>
 <!-- Modal add base program -->
 <div id="modal-add-baseprogram" class="modal-bg hidden">
@@ -2358,7 +2363,7 @@ select.inp option{background:var(--surface);}
 <script src="client-data.js?v=80415ea9159b"></script>
 <script src="client-assessments.js?v=5740087cbbf3"></script>
 <script src="tests-catalog.js?v=78001fe212bd"></script>
-<script src="client-tests-module.js?v=ff033050babc"></script>
+<script src="client-tests-module.js?v=dab46a83ea26"></script>
 
 <!-- Modal assigner client à programme de base -->
 <div id="modal-assign-client-bp" class="modal-bg hidden">
@@ -2376,6 +2381,6 @@ select.inp option{background:var(--surface);}
 </div>
 
 <script src="pwa.js?v=ecd794cc9afa"></script>
-<script src="client-mobile.js?v=85cf2c974bcf"></script>
+<script src="client-mobile.js?v=98bb62a46467"></script>
 </body>
 </html>

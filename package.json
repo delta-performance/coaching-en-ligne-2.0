@@ -35,6 +35,8 @@
       "icon-512.png",
       "apple-touch-icon.png",
       "zxing-barcode-LICENSE.txt",
+      "THREE-LICENSE.txt",
+      "NUTRITION-MANNEQUIN-ATTRIBUTION.md",
       "Source de données/**/*",
       "models/**/*",
       "nutrition-foods.json",

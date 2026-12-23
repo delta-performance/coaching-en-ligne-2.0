@@ -2067,6 +2067,7 @@ function decorateClientNutrition() {
   if (!root || !outer || root.dataset.mobileDecorated === 'true') return;
   const summary = outer.firstElementChild;
   const modePicker = outer.querySelector('#nutrition-entry-mode-picker');
+  const mealToolbar = outer.querySelector('#nutrition-active-meal-toolbar');
   const mealContext = outer.querySelector('.nutrition-meal-context');
   const modePanels = [...outer.querySelectorAll('.nutrition-entry-mode-panel')];
   const drinksCard = outer.querySelector('.nutrition-drinks-card');
@@ -2074,7 +2075,7 @@ function decorateClientNutrition() {
   const totals = summary?.querySelector('#nutrition-day-totals');
   const progress = summary?.querySelector('#nutrition-day-progress');
   const plan = summary?.querySelector('#nutrition-client-plan');
-  if (!summary || !modePicker || !mealContext || !modePanels.length || !drinksCard ||
+  if (!summary || !modePicker || !mealToolbar || !mealContext || !modePanels.length || !drinksCard ||
       !entriesCard || !totals || !progress || !plan) return;
   root.dataset.mobileDecorated = 'true';
   outer.classList.add('nutrition-mobile-shell');
@@ -2094,9 +2095,6 @@ function decorateClientNutrition() {
   meals.id = 'nutrition-mobile-meals';
   const score = document.createElement('div');
   score.id = 'nutrition-mobile-score';
-  const quickActions = document.createElement('div');
-  quickActions.className = 'nutrition-entry-shortcuts';
-  quickActions.innerHTML = `<span>AJOUT RAPIDE</span><button type="button" onclick="document.getElementById('nutrition-drinks-card')?.scrollIntoView({behavior:'smooth',block:'center'})">Ajouter une boisson ↓</button>`;
   const nav = document.createElement('div');
   nav.className = 'nutrition-mobile-subnav';
   nav.setAttribute('role', 'tablist');
@@ -2125,8 +2123,9 @@ function decorateClientNutrition() {
   recipesView.appendChild(plan);
 
   entriesCard.classList.add('nutrition-logged-meals');
-  dayView.append(summary, meals, modePicker, quickActions, mealContext, ...modePanels, drinksCard, score, entriesCard);
+  dayView.append(summary, meals, mealToolbar, mealContext, ...modePanels, drinksCard, score, entriesCard);
   outer.replaceChildren(nav, dayView, statsView, progressView, recipesView);
+  nutritionSetMealComposerVisibility(false);
   renderNutritionMobileDashboard();
 }
 
